@@ -26,9 +26,9 @@ const ecran = (p, width, height) => p.setViewport ? p.setViewport({ width, heigh
 
 // styles calculés de tous les éléments (clé : chemin dans l'arbre) ; une jauge de mémoire qui varie seule est ignorée
 function stylesDansLaPage() {
-  const out = {}, cle = e => { const a = []; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { let i = 0, s = x; while ((s = s.previousElementSibling)) i++; a.push(x.tagName + (x.id ? '#' + x.id : '') + ':' + i); } return a.reverse().join('/'); };
+  const out = {}, NV = /^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT)$/, cle = e => { const a = []; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { let i = 0, s = x; while ((s = s.previousElementSibling)) if (!NV.test(s.tagName)) i++; a.push(x.tagName + (x.id ? '#' + x.id : '') + ':' + i); } return a.reverse().join('/'); }; // feuilles de style et scripts ignorés : les déplacer dans des fichiers ne change pas l'affichage
   for (const e of document.querySelectorAll('html, body, body *')) {
-    const k = cle(e); if (k.includes('#toast')) continue; // messages passagers : leur présence dépend du moment
+    if (NV.test(e.tagName)) continue; const k = cle(e); if (k.includes('#toast')) continue; // messages passagers : leur présence dépend du moment
     for (const ps of [null, '::before', '::after']) {
       const cs = getComputedStyle(e, ps); if (ps && (cs.content === 'none' || cs.content === 'normal')) continue;
       const o = []; for (let i = 0; i < cs.length; i++) { const n = cs[i]; if (n.startsWith('transition') || n.startsWith('animation')) continue; o.push(n + ':' + cs.getPropertyValue(n)); }
