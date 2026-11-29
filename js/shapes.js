@@ -98,12 +98,13 @@ function refresh(s) {
 }
 const nodesFromPts = pts => pts.map(p => NODE(p[0], p[1]));
 function ellipseNodes(c, rx, ry) {
+  if (Math.abs(rx - ry) <= 1e-9 * Math.max(rx, ry)) return arcNodes(c, rx, 0, 2 * Math.PI).slice(0, 4).map((n, j, A) => { if (j === 0) { n.i = [0, -K4 * rx]; n.sm = true; } return n; }); // cercle : 4 vrais arcs de 90°
   const kx = K4 * rx, ky = K4 * ry;
   return [NODE(c[0] + rx, c[1], [0, -ky], [0, ky], true), NODE(c[0], c[1] + ry, [kx, 0], [-kx, 0], true), NODE(c[0] - rx, c[1], [0, ky], [0, -ky], true), NODE(c[0], c[1] - ry, [-kx, 0], [kx, 0], true)];
 }
 function arcNodes(C, r, a0, sweep) {
   const m = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9)), ph = sweep / m, hl = 4 / 3 * Math.tan(ph / 4) * r, out = [];
-  for (let j = 0; j <= m; j++) { const a = a0 + ph * j, t = [-Math.sin(a), Math.cos(a)]; out.push(NODE(C[0] + r * Math.cos(a), C[1] + r * Math.sin(a), j > 0 ? [-t[0] * hl, -t[1] * hl] : null, j < m ? [t[0] * hl, t[1] * hl] : null, j > 0 && j < m)); }
+  for (let j = 0; j <= m; j++) { const a = a0 + ph * j, t = [-Math.sin(a), Math.cos(a)]; out.push(NODE(C[0] + r * Math.cos(a), C[1] + r * Math.sin(a), j > 0 ? [-t[0] * hl, -t[1] * hl] : null, j < m ? [t[0] * hl, t[1] * hl] : null, j > 0 && j < m)); if (j < m && r > 1e-9) out[j].b = Math.tan(ph / 4); } // vrais arcs (morceaux de 90° au plus)
   return out;
 }
 const polyNodes = (c, r, n, rot) => Array.from({ length: n }, (_, i) => { const a = rot + 2 * Math.PI * i / n; return NODE(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); });
@@ -111,7 +112,7 @@ const starNodes = (c, r1, r2, n, rot) => Array.from({ length: 2 * n }, (_, i) =>
 const rectNodes = (x0, y0, x1, y1) => [NODE(x0, y0), NODE(x1, y0), NODE(x1, y1), NODE(x0, y1)];
 // rectangle à coins en rayon interne (arcs creusés, centrés sur les coins)
 function rectInnerNodes(x0, y0, x1, y1, r) { r = Math.max(0, Math.min(r, (x1 - x0) / 2 - 1e-6, (y1 - y0) / 2 - 1e-6)); if (!(r > 0)) return rectNodes(x0, y0, x1, y1); const P = Math.PI, h = -P / 2;
-  return [...arcNodes([x0, y0], r, P / 2, h), ...arcNodes([x1, y0], r, P, h), ...arcNodes([x1, y1], r, -P / 2, h), ...arcNodes([x0, y1], r, 0, h)].filter((n, i, A) => !i || Math.hypot(n.x - A[i - 1].x, n.y - A[i - 1].y) > 1e-9); }
+  return [...arcNodes([x0, y0], r, P / 2, h), ...arcNodes([x1, y0], r, P, h), ...arcNodes([x1, y1], r, -P / 2, h), ...arcNodes([x0, y1], r, 0, h)].reduce((A, n) => { const l = A[A.length - 1]; if (l && Math.hypot(n.x - l.x, n.y - l.y) <= 1e-9) { l.o = n.o; if ('b' in n) l.b = n.b; else delete l.b; } else A.push(n); return A; }, []); } // nœud en double (rayon = demi-côté) : fusionné, en gardant l'arc qui en part
 function circle3(a, b, c) {
   const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])); if (Math.abs(d) < 1e-9) return null;
   const A = a[0] * a[0] + a[1] * a[1], B = b[0] * b[0] + b[1] * b[1], Cc = c[0] * c[0] + c[1] * c[1];
@@ -209,7 +210,7 @@ function applyCorner(s, i, kind, val, frac) {
   if (kind !== 'chamfer') {
     const a0 = Math.atan2(TA[1] - C[1], TA[0] - C[0]); let sw = Math.atan2(TB[1] - C[1], TB[0] - C[0]) - a0;
     while (sw > Math.PI) sw -= 2 * Math.PI; while (sw <= -Math.PI) sw += 2 * Math.PI;
-    mid = arcNodes(C, r, a0, sw); mid[0].i = nA.i; mid[mid.length - 1].o = nB.o;
+    mid = arcNodes(C, r, a0, sw); mid[0].i = nA.i; mid[mid.length - 1].o = nB.o; if ('b' in nB) mid[mid.length - 1].b = nB.b;
   }
   s.nodes.splice(i, 1, ...mid); refresh(s); return true;
 }

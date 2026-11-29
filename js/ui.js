@@ -441,7 +441,10 @@ function tabChanged(tp) {
 }
 function shapeToSvgD(s, X, Y) {
   const f = v => String(Math.round(v * 10000) / 10000), P = (x, y) => f(X(x)) + ' ' + f(Y(y)), n0 = s.nodes[0]; let d = 'M' + P(n0.x, n0.y);
-  for (let k = 0; k < nseg(s); k++) { const g = segOf(s, k); d += g.line ? ' L' + P(g.p3[0], g.p3[1]) : ' C' + P(g.c1[0], g.c1[1]) + ' ' + P(g.c2[0], g.c2[1]) + ' ' + P(g.p3[0], g.p3[1]); }
+  const sx = X(1) - X(0), sy = Y(1) - Y(0), same = Math.abs(Math.abs(sx) - Math.abs(sy)) <= 1e-9 * Math.abs(sx);
+  for (let k = 0; k < nseg(s); k++) { const g = segOf(s, k);
+    if (g.arc && same) { const A = g.arc; d += ' A' + f(A.r * Math.abs(sx)) + ' ' + f(A.r * Math.abs(sx)) + ' 0 ' + (Math.abs(A.sw) > Math.PI ? 1 : 0) + ' ' + (A.sw * sx * sy > 0 ? 1 : 0) + ' ' + P(g.p3[0], g.p3[1]); continue; } // vrai arc
+    d += g.line ? ' L' + P(g.p3[0], g.p3[1]) : ' C' + P(g.c1[0], g.c1[1]) + ' ' + P(g.c2[0], g.c2[1]) + ' ' + P(g.p3[0], g.p3[1]); }
   return d + (s.closed ? ' Z' : '');
 }
 function exportSVG(onlySel) { const svg = svgString(onlySel); if (svg) { const b = projBase(); saveFile(onlySel ? (b ? b + '-selection' : 'selection-copo') + '.svg' : (b || 'dessin-copo') + '.svg', svg, 'SVG'); } }
@@ -1708,7 +1711,7 @@ function arcFitRun(P, tol, push) {
     push(i, lo, f); i = lo;
   }
 }
-function fitNodesPush(out, seg) { if (out.length && Math.hypot(out[out.length - 1].x - seg[0].x, out[out.length - 1].y - seg[0].y) < 1e-6) { out[out.length - 1].o = seg[0].o; out.push(...seg.slice(1)); } else out.push(...seg); }
+function fitNodesPush(out, seg) { if (out.length && Math.hypot(out[out.length - 1].x - seg[0].x, out[out.length - 1].y - seg[0].y) < 1e-6) { out[out.length - 1].o = seg[0].o; if ('b' in seg[0]) out[out.length - 1].b = seg[0].b; out.push(...seg.slice(1)); } else out.push(...seg); }
 function fitShape(s, o) {
   let P = s.pts.map(q => q.slice()); const closed = s.closed && P.length > 2;
   if (P.length < 2) return null;

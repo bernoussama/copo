@@ -323,7 +323,8 @@ function parsePathNodes(d) {
     const m = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2) - 1e-9)), ph = dt / m, al = 4 / 3 * Math.tan(ph / 4);
     const E = t => [cx + cp * rx * Math.cos(t) - sp * ry * Math.sin(t), cy + sp * rx * Math.cos(t) + cp * ry * Math.sin(t)];
     const Ed = t => [-cp * rx * Math.sin(t) - sp * ry * Math.cos(t), -sp * rx * Math.sin(t) + cp * ry * Math.cos(t)];
-    for (let k = 0; k < m; k++) { const ta = t1 + ph * k, tb = ta + ph, A = E(ta), B = E(tb), da = Ed(ta), db = Ed(tb); cubic(A[0] + al * da[0], A[1] + al * da[1], B[0] - al * db[0], B[1] - al * db[1], k === m - 1 ? x2 : B[0], k === m - 1 ? y2 : B[1]); }
+    const circ = Math.abs(rx - ry) <= 1e-9 * Math.max(rx, ry); // arc de cercle : vrais arcs
+    for (let k = 0; k < m; k++) { const ta = t1 + ph * k, tb = ta + ph, A = E(ta), B = E(tb), da = Ed(ta), db = Ed(tb); ensure(); const l = last(); cubic(A[0] + al * da[0], A[1] + al * da[1], B[0] - al * db[0], B[1] - al * db[1], k === m - 1 ? x2 : B[0], k === m - 1 ? y2 : B[1]); if (circ) l.b = Math.tan(ph / 4); }
   };
   try {
     while (true) {
@@ -435,10 +436,12 @@ const dxfGet = (e, c, d) => { const p = e.g.find(x => x[0] === c); return p ? (i
 const dxfAll = (e, c) => e.g.filter(x => x[0] === c).map(x => +x[1]);
 // arc de cercle unité transformé par une matrice affine (a,b,c,d,e,f) : x' = a x + c y + e ; y' = b x + d y + f
 function dxfArcNodes(cx, cy, r, a0, sweep, M) { return arcNodes([cx, cy], r, a0, sweep).map(n => dxfTN(n, M)); }
-function dxfTN(n, M) { const x = M[0] * n.x + M[2] * n.y + M[4], y = M[1] * n.x + M[3] * n.y + M[5], tv = h => h ? [M[0] * h[0] + M[2] * h[1], M[1] * h[0] + M[3] * h[1]] : null; return NODE(x, y, tv(n.i), tv(n.o), n.sm); }
+function dxfTN(n, M) { const x = M[0] * n.x + M[2] * n.y + M[4], y = M[1] * n.x + M[3] * n.y + M[5], tv = h => h ? [M[0] * h[0] + M[2] * h[1], M[1] * h[0] + M[3] * h[1]] : null, o = NODE(x, y, tv(n.i), tv(n.o), n.sm);
+  if (isArcB(n.b)) { const l1 = Math.hypot(M[0], M[1]), l2 = Math.hypot(M[2], M[3]), det = M[0] * M[3] - M[1] * M[2]; if (Math.abs(l1 - l2) <= 1e-9 * Math.max(l1, l2) && Math.abs(M[0] * M[2] + M[1] * M[3]) <= 1e-9 * l1 * l2) o.b = det < 0 ? -n.b : n.b; } // arc : gardé si la transformation garde les cercles (miroir = sens inversé)
+  return o; }
 const dxfMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
 // ajoute un tronçon (liste de nœuds) à une suite en fusionnant le point commun
-function dxfAppend(path, seg) { if (!seg.length) return; if (!path.length) { path.push(...seg); return; } const t = path[path.length - 1]; t.o = seg[0].o; for (let k = 1; k < seg.length; k++) path.push(seg[k]); }
+function dxfAppend(path, seg) { if (!seg.length) return; if (!path.length) { path.push(...seg); return; } const t = path[path.length - 1]; t.o = seg[0].o; if ('b' in seg[0]) t.b = seg[0].b; else delete t.b; for (let k = 1; k < seg.length; k++) path.push(seg[k]); }
 function dxfBulgeSeg(p1, p2, b, M) {
   if (!b || Math.abs(b) < 1e-9) return [dxfTN(NODE(p1[0], p1[1]), M), dxfTN(NODE(p2[0], p2[1]), M)];
   const vx = p2[0] - p1[0], vy = p2[1] - p1[1], L = Math.hypot(vx, vy); if (L < 1e-12) return [dxfTN(NODE(p1[0], p1[1]), M)];
@@ -524,7 +527,7 @@ function dxfChain(items, tol) {
         if (ch.length > 2 && Math.hypot(ch[0].x - ch[ch.length - 1].x, ch[0].y - ch[ch.length - 1].y) <= tol) break;
         const tip = side ? ch[0] : ch[ch.length - 1], j = find(tip, layer); if (j < 0) break; used[j] = 1;
         let add = open[j].nodes.map(cloneNode); const a0 = add[0];
-        if (side === 0) { if (Math.hypot(a0.x - tip.x, a0.y - tip.y) > tol) add = reverseNodes(add); tip.o = add[0].o; tip.sm = false; ch = ch.concat(add.slice(1)); }
+        if (side === 0) { if (Math.hypot(a0.x - tip.x, a0.y - tip.y) > tol) add = reverseNodes(add); tip.o = add[0].o; if ('b' in add[0]) tip.b = add[0].b; else delete tip.b; tip.sm = false; ch = ch.concat(add.slice(1)); }
         else { if (Math.hypot(add[add.length - 1].x - tip.x, add[add.length - 1].y - tip.y) > tol) add = reverseNodes(add); tip.i = add[add.length - 1].i; ch = add.slice(0, -1).concat(ch); }
       }
     }
