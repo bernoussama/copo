@@ -1017,3 +1017,77 @@ function nestParts(parts, sheet, o) {
   return { placed, failed, usage: used / Math.max(1, Gw * Gh) };
 }
 
+// ---------- incrustation en V sur relief : mâle calculé d'après la cavité réelle de la femelle ----------
+// femelle : gravure en V projetée sur le relief. Cavité F = min(relief, enveloppe des cônes de la fraise le long du parcours femelle).
+// Surface que le mâle doit épouser : Fm = max(min(relief + E, enveloppe), relief − D + J) (E : écart au support, D : profondeur, J : jeu au fond).
+// Cible du mâle : −Fm en miroir (axe de l'extension), le haut de la cible au dessus de la planche, puis pente limitée à celle du flanc de la fraise
+// (une fraise en V ne creuse pas plus raide) ; usinage en balayage avec la même fraise, posée sur la cible (paliers, puis passe finale).
+function ilRelMale(tp, tool, M) {
+  const P = tp.p, warns = [];
+  const fem = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'fem');
+  if (!fem) throw new Error(tr('Incrustation sur relief : le parcours femelle n’existe plus.'));
+  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  const fc = { ...JSON.parse(JSON.stringify({ ...fem, moves: null, dmoves: null, loops: null, holes: null, tabs: null, threads: null, stats: null })) }; computeTP(fc);
+  if (fc.err) throw new Error(trf('Incrustation sur relief : le parcours femelle a une erreur ({e}).', { e: fc.err }));
+  const fm = fc.dmoves || fc.moves; if (!fm || !fm.length) throw new Error(tr('Incrustation sur relief : le parcours femelle est vide.'));
+  const face = fem.face === 2 ? 2 : 1, items = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === face);
+  if (!items.length) throw new Error(face === 2 ? tr('Projection sur le relief : aucun relief visible sur la face 2.') : tr('Projection sur le relief : aucun relief visible.'));
+  const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0), mxA = +P.ilMx, pf = toolProf(tool), g = coneGeom(tool), th = g.th, R = tool.dia / 2;
+  const frames = (P.ilFrames || []).map(shapeById).filter(Boolean), mot = tp.shapeIds.map(shapeById).filter(s => s && !frames.includes(s));
+  const reg = frames.length ? frames : mot; if (!reg.length) throw new Error('Les vecteurs de ce parcours ont été supprimés.');
+  const bb = bbox(reg), regL = baseLoops(reg);
+  // grille dans le repère du mâle, pas ≤ 0,1 mm ; la case (i, j) du mâle correspond au point (mxA − x, y) de la femelle
+  const pad = R + 1, X0 = bb.x0 - pad, Y0 = bb.y0 - pad, W = bb.x1 - bb.x0 + 2 * pad, Hh = bb.y1 - bb.y0 + 2 * pad;
+  let c = 0.1; while ((W / c + 1) * (Hh / c + 1) > 3.5e6) c *= 1.15;
+  const nx = Math.ceil(W / c) + 1, ny = Math.ceil(Hh / c) + 1, N = nx * ny, XM = i => X0 + i * c, YM = j => Y0 + j * c, XF = i => mxA - XM(i);
+  const hz = relHeightFn(items, false), ZR = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = hz(XF(i), YM(j)); ZR[j * nx + i] = v === v ? v : 0; }
+  // enveloppe des cônes de la fraise femelle (le bord de la fraise compte jusqu'à la hauteur utile : D + E + marge)
+  const ENV = new Float32Array(N).fill(Infinity), rK = Math.min(R, g.r(D + E + 2) + c), nk = Math.ceil(rK / c) + 1, fx0 = mxA - XM(nx - 1); // x femelle de la case i = nx − 1
+  const stamp = (x, y, z) => { const ci = (mxA - x - X0) / c, cj = (y - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
+    const i0 = Math.max(0, Math.ceil(ci - nk)), i1 = Math.min(nx - 1, Math.floor(ci + nk)), j0 = Math.max(0, Math.ceil(cj - nk)), j1 = Math.min(ny - 1, Math.floor(cj + nk));
+    for (let j = j0; j <= j1; j++) { const dy = (j - cj) * c, dy2 = dy * dy, row = j * nx; for (let i = i0; i <= i1; i++) { const dx = (i - ci) * c, d2 = dx * dx + dy2; if (d2 > rK * rK) continue; const v = z + pf(Math.sqrt(d2)); if (v < ENV[row + i]) ENV[row + i] = v; } } };
+  let px = null, py = 0, pz = 0, nst = 0;
+  for (const m of fm) { if ((m.g !== 0 && m.g !== 1) || typeof m.x !== 'number') continue;
+    if (m.g === 1 && px !== null && (m.z < 0.5 || pz < 0.5)) { const L = Math.hypot(m.x - px, m.y - py), n = Math.max(1, Math.ceil(L / c)); for (let k = 1; k <= n; k++) { const t = k / n; stamp(px + (m.x - px) * t, py + (m.y - py) * t, pz + (m.z - pz) * t); } nst += n; }
+    else if (m.g === 1 && m.z < 0.5) stamp(m.x, m.y, m.z);
+    px = m.x; py = m.y; pz = m.z; }
+  // surface que le mâle doit épouser, puis cible (retournée) : le haut de la cible au dessus de la planche
+  const T = new Float32Array(N); let top = -Infinity; const inReg = new Uint8Array(N);
+  // cases dans des contours (règle pair-impair), ligne par ligne
+  const scan = (L, msk, v) => { for (let j = 0; j < ny; j++) { const y = YM(j), xs = []; for (const l of L) for (let k = 0; k < l.length; k++) { const a = l[k], b2 = l[(k + 1) % l.length]; if ((a[1] <= y) !== (b2[1] <= y)) xs.push(a[0] + (y - a[1]) * (b2[0] - a[0]) / (b2[1] - a[1])); } xs.sort((u, w) => u - w);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil((xs[k] - X0) / c)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - X0) / c)); for (let i = i0; i <= i1; i++) msk[j * nx + i] = v; } } };
+  scan(regL, inReg, 1);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, zr = ZR[q], fmv = Math.max(Math.min(zr + E, ENV[q]), zr - D + J); T[q] = -fmv; if (inReg[q] && T[q] > top) top = T[q]; }
+  if (!(top > -Infinity)) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
+  for (let q = 0; q < N; q++) T[q] -= top;
+  // pente limitée à celle du flanc : L(p) = min_q (T(q) + |p − q| / tan(demi-angle)), voisinage de 16 cases (écart < 2 % à la distance vraie)
+  const k1 = c / th, OF = [[1, 0], [0, 1], [1, 1], [-1, 1], [2, 1], [1, 2], [-1, 2], [-2, 1]].map(([a, b]) => [a, b, Math.hypot(a, b) * k1]);
+  for (let it = 0; it < 2; it++) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i - a, j2 = j - b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; }
+    for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i + a, j2 = j + b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; } }
+  // fraise posée sur la cible (pointe la plus basse sans entrer dans la cible)
+  const K = toolKernel(tool, c, c, Math.min(0.05, c * 0.5)), memo = new Float32Array(N).fill(NaN);
+  const hc = (i, j) => { const q = j * nx + i; let v = memo[q]; if (v === v) return v; v = -Infinity; const { di, dj, dz, n } = K; for (let k = 0; k < n; k++) { const a = i + di[k], b = j + dj[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const h = T[b * nx + a] - dz[k]; if (h > v) v = h; } return memo[q] = v; };
+  // balayage en X, lignes espacées du pas ; seulement dans le cadre
+  // pas fin (0,15 mm) dans la bande des parois du motif, où l'ajustement se joue ; pas large ailleurs (fond et support : jeu J et écart E)
+  const band = new Uint8Array(N), mb0 = baseLoops(mot); if (mb0.length) { scan(offLoops(mb0, g.r(E) + 0.6), band, 1); scan(offLoops(mb0, -(g.r(D) + 0.6)), band, 0); }
+  const st = Math.max(0.1, +P.ilStep || 0.6), stF = Math.min(st, Math.max(c, +P.ilStepF || 0.15)), sj = Math.max(1, Math.round(stF / c)), kc = Math.max(1, Math.round(st / (sj * c))), rows = []; let zmin = 0;
+  for (let j = 0, r = 0, rr = 0; j < ny; j += sj, rr++) { const full = rr % kc === 0, spans = []; let a = -1; for (let i = 0; i <= nx; i++) { const q = j * nx + i, ins = i < nx && inReg[q] && (full || band[q]); if (ins && a < 0) a = i; if (!ins && a >= 0) { spans.push([a, i - 1]); a = -1; } } r++;
+    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; L.push([XM(i), YM(j), z]); } return L; }); rows.push(r % 2 ? pts.reverse().map(L => L.reverse()) : pts); }
+  if (!rows.length) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
+  const mb = new MB(M), feed = tool.feed, plunge = tool.plunge, ps = +tool.pass > 0 ? +tool.pass : 2;
+  // liaison directe vers le début de la ligne suivante quand elle est proche : à la hauteur de la fraise la plus haute sur le trajet (pas de remontée à chaque ligne)
+  const zLine = (a, b) => { const n = Math.max(1, Math.ceil(hyp(a, b) / c)); let z = -Infinity; for (let k = 0; k <= n; k++) { const t = k / n, i = Math.round((a[0] + (b[0] - a[0]) * t - X0) / c), j = Math.round((a[1] + (b[1] - a[1]) * t - Y0) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) z = Math.max(z, hc(i, j)); } return Math.min(0, z); };
+  const run = (L, zf, link) => { let on = false; for (const p of L) { const z = zf(p); if (!on) { if (link && mb.x !== null && mb.z < 0 && Math.hypot(p[0] - mb.x, p[1] - mb.y) <= 2.5 * st) { const zl = Math.max(zLine([mb.x, mb.y], p), z, mb.z); mb.g1(mb.x, mb.y, zl, feed); mb.g1(p[0], p[1], zl, feed); mb.g1(p[0], p[1], z, plunge); } else { mb.approach(p[0], p[1], Math.max(z, 0), plunge); if (z < 0) mb.g1(p[0], p[1], z, plunge); } on = true; } else mb.g1(p[0], p[1], z, feed); } };
+  const lv = depthLevels(-zmin, ps); lv.pop(); // paliers, la passe finale suit la cible
+  for (const zl of lv) for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) { run(seg, p => zl); mb.up(M.clearZ); } seg = []; }; for (const p of L) { if (p[2] < zl - 1e-3) seg.push(p); else flush(); } flush(); }
+  for (const R2 of rows) for (const L of R2) { run(L, p => p[2], true); }
+  mb.up(M.safeZ);
+  // contrôles : pente du relief sous le contour, épaisseur de planche
+  const half = Math.atan(th) * 180 / Math.PI; let smax = 0; const fl = baseLoops(mot);
+  for (const l of fl) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], n = Math.max(1, Math.ceil(hyp(a, b) / 1)); for (let s = 0; s < n; s++) { const x = mxA - (a[0] + (b[0] - a[0]) * s / n), y = a[1] + (b[1] - a[1]) * s / n, e = 0.5, zx = (hz(x + e, y) - hz(x - e, y)) / (2 * e), zy = (hz(x, y + e) - hz(x, y - e)) / (2 * e); if (zx === zx && zy === zy) smax = Math.max(smax, Math.atan(Math.hypot(zx, zy)) * 180 / Math.PI); } }
+  if (smax > half - 1) warns.push(trf('Incrustation sur relief : la pente du relief sous le motif atteint {a}°, plus que le demi-angle de la fraise ({h}°). L’ajustement sera moins bon : prenez une fraise plus pointue.', { a: Math.round(smax), h: Math.round(half) }));
+  const need = -zmin; if (need > S.stock.t - 0.5) warns.push(trf('Incrustation sur relief : le mâle demande une planche d’au moins {e} mm d’épaisseur (brut : {t} mm).', { e: fr(need + 1, 1), t: fr(S.stock.t, 1) }));
+  const F2 = v => LANG === 'fr' ? fr(v, 2) : v.toFixed(2), info = trf('mâle calculé d’après la cavité de la femelle · prof. max {d} mm · pas {s} mm ({f} mm le long des parois) · après collage, refaites la finition du relief pour araser le mâle', { d: F2(need), s: F2(st), f: F2(sj * c) });
+  return { moves: mb.m, warns, info };
+}

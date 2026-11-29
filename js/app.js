@@ -744,6 +744,8 @@ function computeTP(tp) {
   try {
     if (!window.ClipperLib) throw new Error('Bibliothèque de calcul absente.');
     if (!tool) throw new Error("L'outil de ce parcours n'existe plus.");
+    if (tp.type === 'vcarve' && tp.p.ilRole === 'male' && tp.p.ilRel) { // incrustation sur relief : mâle d'après la cavité de la femelle (balayage 3D)
+      const r = ilRelMale(tp, tool, S.machine); tp.moves = mvSimplify(r.moves); tp.warns = r.warns; tp.info = r.info; tp.dmoves = null; tp.loops = null; tp.holes = null; tp.narrow = null; tp.threads = null; tp.tabs = null; tp.relVer = S.relief.ver || 0; tp.stats = moveStats(tp.moves, S.machine.rapid); return; }
     if (!shapes.length && (tp.type !== 'relief' || tp.shapeIds.length)) throw new Error(tp.relIds && tp.relIds.length ? tr('Le relief de ce parcours a été supprimé ou n’a pas d’emprise sur le brut.') : 'Les vecteurs de ce parcours ont été supprimés.');
     const fn = { profile: buildProfile, pocket: buildPocket, vcarve: buildVcarve, drill: buildDrill, thread: buildThread, relief: buildRelief }[tp.type];
     const f2 = tp.face === 2, sh = f2 ? shapes.map(sp => ({ ...sp, pts: sp.pts.map(q => flipPt(q)) })) : shapes;
@@ -789,8 +791,8 @@ let gcDirty = true;
 const shapeHash = (() => { const W = new WeakMap(); return s => { const P = s.pts || []; let h = W.get(P); if (h === undefined) { h = P.length * 0.913 + (s.closed ? 0.5 : 0); for (let i = 0; i < P.length; i++) h += P[i][0] * (1.37 + (i % 7) * 0.011) + P[i][1] * (2.11 + (i % 5) * 0.017); W.set(P, h); } return h; }; })();
 function tpSig(tp) {
   const par = tp.vclrOf ? S.tps.find(x => x.id === tp.vclrOf) : null, src = par || tp, ids = src.shapeIds || []; let h = 0; for (const id of ids) { const sh = shapeById(id); h += sh ? shapeHash(sh) : 7.7; }
-  const rel = tp.type === 'relief' || src.p.proj || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut])]) : '';
-  return JSON.stringify([tp.type, tp.toolId, tp.face, tp.p, tp.relIds, S.tools.find(t => t.id === tp.toolId), S.stock, S.machine, h.toFixed(5), ids.length, rel, par ? [par.p, par.toolId, par.face, S.tools.find(t => t.id === ((par.p || {}).clrTool || (par.p || {}).roughTool)), vcClrIds(par.p || {}).map(i => S.tools.find(t => t.id === i)), tp.clrIdx || 0] : 0, S.tools.find(t => t.id === (tp.p || {}).roughTool) || 0, (q => q ? [q.toolId, q.p.allow, q.p.finish, S.tools.find(t => t.id === q.toolId), S.tps.indexOf(q) > S.tps.indexOf(tp)] : 0)(tp.p && tp.p.restFrom && S.tps.find(x => x.id === tp.p.restFrom))]);
+  const rel = tp.type === 'relief' || src.p.proj || src.p.ilRel || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut])]) : '';
+  return JSON.stringify([tp.type, tp.toolId, tp.face, tp.p, tp.relIds, S.tools.find(t => t.id === tp.toolId), S.stock, S.machine, h.toFixed(5), ids.length, rel, par ? [par.p, par.toolId, par.face, S.tools.find(t => t.id === ((par.p || {}).clrTool || (par.p || {}).roughTool)), vcClrIds(par.p || {}).map(i => S.tools.find(t => t.id === i)), tp.clrIdx || 0] : 0, S.tools.find(t => t.id === (tp.p || {}).roughTool) || 0, (q => q ? [q.toolId, q.p.allow, q.p.finish, S.tools.find(t => t.id === q.toolId), S.tps.indexOf(q) > S.tps.indexOf(tp)] : 0)(tp.p && tp.p.restFrom && S.tps.find(x => x.id === tp.p.restFrom)), tp.p && tp.p.ilRel ? (f => f ? tpSig(f) : 0)(S.tps.find(x => x !== tp && x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'fem')) : 0]);
 }
 const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer'];
 /* cache par parcours : les 6 derniers résultats (annuler / rétablir les retrouvent sans recalcul) */

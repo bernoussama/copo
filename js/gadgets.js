@@ -199,7 +199,7 @@ function ilOpen() {
   const ss = ilSel(); if (!ss.length) return toast('Sélectionnez d’abord le motif à incruster (formes fermées).');
   let o = { D: 4, gap: 0.5, Sg: 1.5, name: tr('Incrustation V'), clr: false, margin: '', tp: true }; try { const q = JSON.parse(LS.get('copo.inlay') || '{}'); if (q.F != null && q.Sg == null) q.Sg = Math.max(0, q.F - (q.D || 4) + (q.gap || 0)); o = { ...o, ...q }; } catch { }
   ilFill('#ilTool', 'v', o.tool); ilClrIds = (o.clrTools || (o.clrTool ? [o.clrTool] : [])).filter(id => S.tools.some(t => t.id === id)); ilClrRender();
-  $('#ilD').value = o.D; $('#ilGap').value = o.gap; $('#ilB').value = +(+o.Sg).toFixed(3); $('#ilName').value = o.name && o.name !== tr('Incrustation V') ? o.name : ''; $('#ilClr').checked = !!o.clr; $('#ilMargin').value = o.margin === '' || o.margin == null ? '' : o.margin; $('#ilTp').checked = o.tp !== false; ilShape = o.shape === 'follow' ? 'follow' : 'rect'; ilShapeUi();
+  $('#ilD').value = o.D; $('#ilGap').value = o.gap; $('#ilB').value = +(+o.Sg).toFixed(3); $('#ilName').value = o.name && o.name !== tr('Incrustation V') ? o.name : ''; $('#ilClr').checked = !!o.clr; $('#ilMargin').value = o.margin === '' || o.margin == null ? '' : o.margin; $('#ilTp').checked = o.tp !== false; $('#ilRel').checked = !!o.rel; ilShape = o.shape === 'follow' ? 'follow' : 'rect'; ilShapeUi();
   $('#ilSel').textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ss.length });
   gadSec('il'); ilInfo();
 }
@@ -207,7 +207,7 @@ let ilClrIds = [], ilShape = 'rect';
 function ilShapeUi() { document.querySelectorAll('#ilShapeB button').forEach(b => b.classList.toggle('on', b.dataset.v === ilShape)); }
 function ilClrTools() { const seen = new Set(); return ilClrIds.map(id => S.tools.find(t => t.id === id)).filter(Boolean).sort((a, b) => b.dia - a.dia).filter(t => { const k = t.dia.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }); } // une fraise par diamètre
 function ilClrRender() { const L = $('#ilClrList'); if (!L) return; const T = ilClrTools(); ilClrIds = T.map(t => t.id); L.innerHTML = ''; T.forEach((t, i) => { const li = document.createElement('li'); li.innerHTML = '<b>' + (i + 1) + '</b><span></span><button type="button" title="Retirer" aria-label="Retirer">✕</button>'; li.querySelector('span').textContent = t.name; li.querySelector('button').onclick = () => { ilClrIds = ilClrIds.filter(x => x !== t.id); ilClrRender(); ilInfo(); }; L.appendChild(li); }); }
-function ilVals() { const tool = S.tools.find(t => t.id === $('#ilTool').value), D = +$('#ilD').value, gap = Math.max(0, +$('#ilGap').value || 0), Sg = +$('#ilB').value || 0, clr = $('#ilClr').checked, clrTools = ilClrTools(), clrTool = clrTools[0], mg = $('#ilMargin').value; return { tool, D, gap, Sg, S: D - gap, F: D - gap + Sg, clr, clrTool, clrTools, margin: mg === '' ? null : Math.max(0, +mg || 0), name: $('#ilName').value.trim(), tp: $('#ilTp').checked, shape: ilShape }; }
+function ilVals() { const tool = S.tools.find(t => t.id === $('#ilTool').value), D = +$('#ilD').value, gap = Math.max(0, +$('#ilGap').value || 0), Sg = +$('#ilB').value || 0, clr = $('#ilClr').checked, clrTools = ilClrTools(), clrTool = clrTools[0], mg = $('#ilMargin').value; return { rel: $('#ilRel').checked, tool, D, gap, Sg, S: D - gap, F: D - gap + Sg, clr, clrTool, clrTools, margin: mg === '' ? null : Math.max(0, +mg || 0), name: $('#ilName').value.trim(), tp: $('#ilTp').checked, shape: ilShape }; }
 function ilCheck(v) {
   if (!v.tool) return tr('Choisissez une fraise en V.'); if (!(v.D > 0)) return tr('Indiquez la profondeur de la poche femelle.');
   if (!(v.S > 0)) return tr('Le jeu doit être plus petit que la profondeur de la poche.'); if (!(v.Sg > 0)) return tr('Indiquez l’écart entre la pièce et le support (b) : au moins l’épaisseur du trait de scie.');
@@ -216,9 +216,9 @@ function ilCheck(v) {
   return '';
 }
 function pickSync() { document.querySelectorAll('[data-pickof]').forEach(sp => { const sel = document.getElementById(sp.dataset.pickof), o = sel && sel.selectedOptions[0]; sp.textContent = o && o.value ? o.textContent : tr('Choisir une fraise…'); sp.closest('.toolpick').classList.toggle('bad', !(o && o.value)); }); }
-function ilInfo() { pickSync(); const v = ilVals(), e = ilCheck(v), F = x => LANG === 'fr' ? fr(x, 2) : x.toFixed(2); $('#ilClrRow').hidden = !$('#ilClr').checked; const sl = $('#ilSel'); if (sl) sl.textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ilSel().length }); $('#ilInfo').textContent = e || trf('Le mâle s’enfonce de {s} mm et laisse {g} mm de jeu au fond ; il reste {p} mm entre la pièce et le support (hauteur totale du mâle : {h} mm).', { s: F(v.S), g: F(v.gap), p: F(v.Sg), h: F(v.F) }); }
+function ilInfo() { pickSync(); const v = ilVals(), e = ilCheck(v), F = x => LANG === 'fr' ? fr(x, 2) : x.toFixed(2); $('#ilClrRow').hidden = !$('#ilClr').checked; $('#ilRelHint').hidden = !$('#ilRel').checked; const sl = $('#ilSel'); if (sl) sl.textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ilSel().length }); $('#ilInfo').textContent = e || trf('Le mâle s’enfonce de {s} mm et laisse {g} mm de jeu au fond ; il reste {p} mm entre la pièce et le support (hauteur totale du mâle : {h} mm).', { s: F(v.S), g: F(v.gap), p: F(v.Sg), h: F(v.F) }); }
 document.getElementById('ilShapeB').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; ilShape = b.dataset.v; ilShapeUi(); });
-['#ilTool', '#ilD', '#ilGap', '#ilB', '#ilClr', '#ilMargin'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', ilInfo); el.addEventListener('change', ilInfo); } });
+['#ilTool', '#ilD', '#ilGap', '#ilB', '#ilClr', '#ilMargin', '#ilRel'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', ilInfo); el.addEventListener('change', ilInfo); } });
 /* charge du vidage des fonds plats par la fraise en V seule (sans fraise de dégagement) : surface, longueur et durée estimées */
 function ilLoad(v, ss, margin) { const cg = coneGeom(v.tool); if (!(cg.rho > 0)) return null;
   const sa = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]); return a / 2; }, la = L => Math.abs(L.reduce((a, l) => a + sa(l), 0));
@@ -227,11 +227,12 @@ function ilLoad(v, ss, margin) { const cg = coneGeom(v.tool); if (!(cg.rho > 0))
   const len = aF / st * depthLevels(v.D, ps).length + aM / st * depthLevels(v.F, ps).length; return { a: aF + aM, st, len, min: len / Math.max(100, +v.tool.feed || 1000) }; }
 function ilMake(force) {
   const v = ilVals(), e = ilCheck(v); if (e) return toast(e);
-  if (!force && v.tp && !(v.clr && v.clrTools.length)) { const ss0 = ilSel(), cg0 = coneGeom(v.tool), m0 = v.margin != null ? v.margin : Math.max(3, 2 * cg0.r(v.Sg) + 1.5), L = ss0.length ? ilLoad(v, ss0, m0) : null;
+  if (v.rel && v.tp && !S.relief.items.some(i => i.visible && relGrid[i.id] && relFace(i) === (faceOf(ilSel()[0]) === 2 ? 2 : 1))) return toast(tr('Incrustation sur le relief : aucun relief visible sur cette face.'));
+  if (!force && v.tp && !v.rel && !(v.clr && v.clrTools.length)) { const ss0 = ilSel(), cg0 = coneGeom(v.tool), m0 = v.margin != null ? v.margin : Math.max(3, 2 * cg0.r(v.Sg) + 1.5), L = ss0.length ? ilLoad(v, ss0, m0) : null;
     if (L && L.min > 45) return notice(trf('Sans fraise de dégagement, la fraise en V doit vider {a} cm² de fonds plats avec un pas de {s} mm : environ {l} m de parcours et {t} d’usinage, et un calcul très long. Activez une fraise de dégagement (par exemple une fraise droite de 6 mm) : elle vide les fonds, la fraise en V ne fait que les parois.', { a: Math.round(L.a / 100), s: fL(L.st, 2), l: Math.round(L.len / 1000), t: fmtTime(L.min) }), [
       { t: tr('Activer le dégagement'), primary: 1, fn: () => { const c = $('#ilClr'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); toast(tr('Choisissez la fraise de dégagement, puis cliquez de nouveau sur « Créer l’incrustation ».')); } },
       ...(L.len < 300000 ? [{ t: tr('Créer quand même'), fn: () => ilMake(true) }] : [])]); }
-  try { LS.set('copo.inlay', JSON.stringify({ tool: v.tool.id, D: v.D, gap: v.gap, Sg: v.Sg, name: v.name, clr: v.clr, clrTools: v.clrTools.map(t => t.id), margin: v.margin == null ? '' : v.margin, shape: v.shape, tp: v.tp })); } catch { }
+  try { LS.set('copo.inlay', JSON.stringify({ tool: v.tool.id, D: v.D, gap: v.gap, Sg: v.Sg, name: v.name, clr: v.clr, clrTools: v.clrTools.map(t => t.id), margin: v.margin == null ? '' : v.margin, shape: v.shape, tp: v.tp, rel: v.rel })); } catch { }
   const ss = ilSel(), cg = coneGeom(v.tool), rW = h => cg.r(h), bb = bbox(ss), margin = v.margin != null ? v.margin : Math.max(3, 2 * rW(v.Sg) + 1.5, v.clr && v.clrTools.length ? rW(v.Sg) + rW(v.F) + 1.5 : 0); // avec dégagement : assez de marge pour que la fraise en V ne grave pas le cadre du mâle
   const nf0 = { ...newForm(), type: 'vcarve', dir: 'climb', vstep: 0.1 }, face = faceOf(ss[0]) === 2 ? 2 : 1, out = [];
   const lay = (name, color, vis = true) => { let l = S.layers.find(x => x.name === name); if (l) l.visible = true; if (!l) { l = { id: uid(), name, visible: vis, locked: false, color }; S.layers.push(l); } return l; };
@@ -246,18 +247,19 @@ function ilMake(force) {
     femSh = mk(rt); maleSh = mk(rt.map(l => l.map(q => [2 * cx - q[0] + dx, q[1]]))); if (!femSh.length || !maleSh.length) { femSh = ss; maleSh = made; } }
   if (v.tp) {
     const pre = v.name ? v.name.replace(/\s+/g, '-') + '_' : '', fL = pre + tpnLayer(ss.map(x => x.id)), mL = pre + lm.name.replace(/\s+/g, '-'), ck = v.clr && v.clrTools.length ? { clrTools: v.clrTools.map(t => t.id), clrTool: v.clrTools[0].id, clrExt: true } : {}; // la fraise en V ne refait pas les fonds vidés par le dégagement
-    const fem = { ...(femSh !== ss ? { ownShapes: true } : {}), id: uid(), name: tpAutoName('vcarve', fL, v.tool, face), nameAuto: false, type: 'vcarve', toolId: v.tool.id, shapeIds: femSh.map(x => x.id), p: { ...nf0, depth: v.D, vstart: 0, zrel: 1, ilId: g, ilRole: 'fem', ...ck }, visible: true, face };
+    const fem = { ...(femSh !== ss ? { ownShapes: true } : {}), id: uid(), name: tpAutoName('vcarve', fL, v.tool, face), nameAuto: false, type: 'vcarve', toolId: v.tool.id, shapeIds: femSh.map(x => x.id), p: { ...nf0, depth: v.D, vstart: 0, zrel: 1, ilId: g, ilRole: 'fem', ...ck, ...(v.rel ? { proj: true } : {}) }, visible: true, face };
     const male = { ownShapes: true, id: uid(), name: tpAutoName('vcarve', mL, v.tool, 1), nameAuto: false, type: 'vcarve', toolId: v.tool.id, shapeIds: [...frames.map(f => f.id), ...maleSh.map(x => x.id)], p: { ...nf0, depth: v.F, vstart: 0, vOff: v.S, zrel: 1, ilId: g, ilRole: 'male', ...ck }, visible: true, face: 1 };
+    if (v.rel) { male.p = { ...male.p, ilRel: 1, ilD: v.D, ilE: v.Sg, ilJ: v.gap, ilMx: 2 * cx + dx, ilFrames: frames.map(f => f.id), ilStep: 0.6, vOff: 0, clrTools: [], clrTool: '', clrExt: false }; male.name = tpAutoName('vcarve', mL, v.tool, 1); } // sur relief : le mâle se calcule d'après la cavité de la femelle (balayage 3D), sans dégagement
     if (v.clr && v.clrTools.length) { // fonds plats vidés d'abord : la plus grosse fraise, puis chaque suivante en reprise de la précédente
       const lc = lay(tr('dégagement'), '#7a8a99'), n = v.clrTools.length;
       const chain = (L, base, depth, vis, fc, extra = []) => { const sh = [...extra, ...L.map(l => mkShape(dedupe(l, true).map(q => NODE(q[0], q[1])), true, { layer: lc.id })).filter(Boolean)]; if (!sh.length) return []; let prev = null;
         return v.clrTools.map((t, i) => { const tp = { ownShapes: true, id: uid(), name: tpAutoName('clr', base, t, fc), nameAuto: false, type: 'pocket', toolId: t.id, shapeIds: sh.map(x => x.id), p: { ...newForm(), type: 'pocket', depth, vstart: 0, zrel: 1, allow: 0, dir: 'climb', ...(prev ? { rest: true, restFrom: prev.id } : {}) }, visible: vis, face: fc }; prev = tp; return tp; }); };
-      const cf = chain(offLoops(baseLoops(femSh), -rW(v.D)), fL, v.D, true, face);
+      const cf = chain(offLoops(baseLoops(femSh), -rW(v.D)), fL, v.D, true, face); if (v.rel) cf.forEach(t => { t.p = { ...t.p, proj: true }; }); // sur relief : la poche suit aussi la surface
       // mâle : le dégagement va jusqu'au cadre (paroi droite) ; la fraise en V ne travaille qu'autour du motif, dans une bande qui finit dans la zone déjà vidée
       // mâle : le dégagement vide tout jusqu'au cadre, à la profondeur F, sauf la paroi du motif (largeur Sg × tan) que fait la fraise en V
       /* le cadre du calque « mâle » est la limite du dégagement : le modifier modifie le parcours ; les îlots (paroi du motif) vont sur le calque « dégagement » */
       const isl = offLoops(baseLoops(maleSh), rW(v.Sg)), fb = baseLoops(frames), inF = isl.every(l => l.every(q => pipSet(q, fb)));
-      const cm = inF ? chain(isl, mL, v.F, true, 1, frames) : chain(loopsOf(cUnion([...baseLoops(frames), ...isl].map(toCP))), mL, v.F, true, 1);
+      const cm = v.rel ? [] : inF ? chain(isl, mL, v.F, true, 1, frames) : chain(loopsOf(cUnion([...baseLoops(frames), ...isl].map(toCP))), mL, v.F, true, 1);
       if (cm.length) { male.shapeIds = maleSh.map(x => x.id); male.p = { ...male.p, vChamfer: true }; }
       out.push(...cf, fem, ...cm, male);
       if (!cf.length && !cm.length) toast(tr('Pas de fond plat assez large pour la fraise de dégagement : seule la fraise en V travaille.'));
@@ -361,7 +363,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.503', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.504', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
