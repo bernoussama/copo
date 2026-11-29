@@ -53,7 +53,7 @@ cv.addEventListener('pointerdown', e => {
     if (penCont && pen.length > 1) { const sh = shapeById(penCont.sid), O = sh && (penCont.start ? sh.nodes[sh.nodes.length - 1] : sh.nodes[0]); if (O && Math.hypot(q[0] - O.x, q[1] - O.y) * S.view.s < 10) { finishPen(true); return; } }
     else if (!penCont && pen.length > 2 && Math.hypot(q[0] - pen[0].x, q[1] - pen[0].y) * S.view.s < 10) { finishPen(true); return; }
     const n = NODE(q[0], q[1]); pen.push(n); drag = { mode: 'pen', node: n, p0: q };
-    if (penCont && pen.length === 1) toast(tr('Prolongement de la ligne : le tracé part dans son axe (glissez depuis ce point pour régler la tension de la courbe).'));
+    if (penCont && pen.length === 1) toast(tr('Prolongement du vecteur sélectionné (glissez depuis ce point pour partir dans son axe). Pour un trait séparé : Échap, puis cliquez l’extrémité.'));
   } else if (t === 'arc') {
     const q = snap(p); arcSt.push(q);
     if (arcSt.length === 3) { const A = arcByMode(arcSt[0], arcSt[1], arcSt[2]), s = mkShape(A.nodes, false); arcSt = []; if (s) { S.sel.clear(); S.sel.add(s.id); renderSel(); commit(); cfFromArc(A, s); } }
@@ -585,12 +585,13 @@ function neFromInputs() { { const H = neHandle(); if (H) { const pv = id => { co
 // prolonger une ligne ouverte depuis une extrémité : direction de la tangente en ce bout
 function penContAt(m) {
   if (!m || m.k !== 'end' || !m.ref || m.ref.ni === undefined || !m.ref.ids) return null; const sh = shapeById(m.ref.ids[0]); if (!sh || sh.closed || sh.nodes.length < 2) return null;
+  if (!S.sel.has(sh.id)) return null; // comme Inkscape : on prolonge seulement le vecteur sélectionné ; sinon, nouveau vecteur accroché à son extrémité
   const N = sh.nodes, last = N.length - 1, ni = m.ref.ni; if (ni !== 0 && ni !== last) return null; const start = ni === 0 && last > 0, E = N[ni];
   let d; if (start) d = E.o && Math.hypot(...E.o) > 1e-9 ? [-E.o[0], -E.o[1]] : [E.x - N[1].x, E.y - N[1].y]; else d = E.i && Math.hypot(...E.i) > 1e-9 ? [-E.i[0], -E.i[1]] : [E.x - N[last - 1].x, E.y - N[last - 1].y];
   const l = Math.hypot(d[0], d[1]); if (l < 1e-9) return null; return { sid: sh.id, start, dir: [d[0] / l, d[1] / l], len: null };
 }
 // poignée de départ dans l'axe de la ligne prolongée (longueur : 1/3 de la distance au point suivant, ou celle réglée au glisser)
-function penTan(list) { if (!penCont || list.length < 2) return list; const a = list[0], b = list[1], L = penCont.len || Math.hypot(b.x - a.x, b.y - a.y) / 3; a.o = [penCont.dir[0] * L, penCont.dir[1] * L]; a.i = null; a.sm = false; return list; }
+function penTan(list) { if (!penCont || !penCont.len || list.length < 2) return list; /* tangence seulement si l'on a glissé depuis l'extrémité ; sinon, un coin */ const a = list[0], b = list[1], L = penCont.len || Math.hypot(b.x - a.x, b.y - a.y) / 3; a.o = [penCont.dir[0] * L, penCont.dir[1] * L]; a.i = null; a.sm = false; return list; }
 function finishPen(closed) {
   if (penCont) { const sh = shapeById(penCont.sid), P = penTan(pen.map(cloneNode)); if (sh && P.length > 1) {
       const N = sh.nodes.map(cloneNode), J = P[0], add = P.slice(1);

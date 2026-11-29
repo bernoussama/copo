@@ -248,7 +248,7 @@ function drawSnapMark(C) {
   else if (m.k === 'on') { ctx.moveTo(X - 5, Y - 6); ctx.lineTo(X + 5, Y - 6); ctx.lineTo(X - 5, Y + 6); ctx.lineTo(X + 5, Y + 6); ctx.closePath(); }
   else if (m.k === 'cen') { ctx.arc(X, Y, 6, 0, 7); ctx.moveTo(X - 9, Y); ctx.lineTo(X + 9, Y); ctx.moveTo(X, Y - 9); ctx.lineTo(X, Y + 9); }
   else { ctx.arc(X, Y, 6, 0, 7); ctx.moveTo(X - 10, Y - 6); ctx.lineTo(X + 10, Y - 6); }
-  ctx.stroke(); ctx.font = '600 11px ' + C.mono; ctx.fillText((LANG === 'fr' ? SNAP_LBL[m.k] : (LD() && LD().SNAP && LD().SNAP[m.k]) || SNAP_EN[m.k]) || '' + (m.k === 'ang' ? ' ' + m.a + '°' : ''), X + 10, Y - 9); ctx.restore();
+  ctx.stroke(); ctx.font = '600 11px ' + C.mono; ctx.fillText(((LANG === 'fr' ? SNAP_LBL[m.k] : (LD() && LD().SNAP && LD().SNAP[m.k]) || SNAP_EN[m.k]) || '' + (m.k === 'ang' ? ' ' + m.a + '°' : '')) + (S.ui.tool === 'poly' && !pen.length && m.k === 'end' && typeof penContAt === 'function' && penContAt(m) ? ' · ' + tr('prolonger') : ''), X + 10, Y - 9); ctx.restore();
 }
 function outXY(x, y) { const o = originOf(S.stock); return [x - o[0], y - o[1]]; }
 function inXY(x, y) { const o = originOf(S.stock); return [x + o[0], y + o[1]]; }
