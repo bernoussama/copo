@@ -20,10 +20,9 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
       + '<button class="iconbtn" data-a="up" title="Monter" aria-label="Monter"' + (idx ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 15 6-6 6 6"/></svg></button>'
       + '<button class="iconbtn" data-a="down" title="Descendre" aria-label="Descendre"' + (idx < S.tps.length - 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>'
       + '<button class="iconbtn" data-a="vis" title="' + escHtml(tr(tp.visible ? 'Masquer et exclure du G-code' : 'Afficher et inclure') + ' · ' + tr('Alt+clic : seulement ce parcours (encore : tous)')) + '" aria-label="Visibilité"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (tp.visible ? '' : '<path d="M4 4l16 16"/>') + '</svg></button>'
-      + '<button class="iconbtn" data-a="dup" title="' + escHtml(tr('Dupliquer (par exemple une ébauche, puis une finition)')) + '" aria-label="' + escHtml(tr('Dupliquer')) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>'
-      + '<button class="iconbtn" data-a="del" title="Supprimer" aria-label="Supprimer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>';
+      + '<button class="iconbtn tpdel" data-a="del" title="Supprimer" aria-label="Supprimer" hidden></button></div>'; // Dupliquer, Supprimer… : clic droit sur le parcours (appui long sur tablette)
     longPress(li.querySelector('[data-a="vis"]'), () => tpVis(tp, true)); li.querySelector('b').textContent = tp.name; li.querySelector('.tpt').dataset.tip = [tp.name, sub, tr('Double-clic sur le nom pour le renommer.'), tp.err ? '⚠ ' + tp.err : '', ...wl.map(w => '⚠ ' + w)].filter(Boolean).join('\n'); // titre seul, détails au survol
-    li.onclick = e => {
+    li.onclick = e => { if (li._lp) { li._lp = false; return; } // appui long : le menu s'est ouvert
       const a = e.target.closest('[data-a]'); if (a) { e.stopPropagation();
         if (a.dataset.a === 'dup') { tpDuplicate(tp); return; }
         if (a.dataset.a === 'del' && S.tps.some(x => x.vclrOf === tp.id) && !a.dataset.go) { const n = S.tps.filter(x => x.vclrOf === tp.id).length, kind = tr(tp.type === 'pocket' ? 'ébauche' : 'dégagement');
@@ -44,12 +43,30 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
     li.addEventListener('dragleave', () => li.classList.remove('dropb', 'dropa'));
     li.addEventListener('drop', e => { if (!tpDragId || tpDragId === tp.id) return; e.preventDefault(); const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2, from = S.tps.findIndex(x => x.id === tpDragId); if (from < 0) return; const m = S.tps.splice(from, 1)[0]; let to = S.tps.indexOf(tp) + (af ? 1 : 0); S.tps.splice(to, 0, m); tpDragId = null; commit(false); gcDirty = true; renderTpList(); });
     li.querySelector('b').ondblclick = e => { e.stopPropagation(); tpRenameInline(tp, e.currentTarget); };
-    li.onkeydown = e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'Enter') li.click(); if (e.key === 'F2') tpRenameInline(tp, li.querySelector('b')); };
+    li.onkeydown = e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'Enter') li.click(); if (e.key === 'F2') tpRenameInline(tp, li.querySelector('b')); if (e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); li.querySelector('[data-a="del"]').click(); } if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = li.getBoundingClientRect(); tpMenu(tp, li, r.left + 40, r.bottom - 6); } };
+    li.addEventListener('contextmenu', e => { if (e.target.closest('input')) return; e.preventDefault(); e.stopPropagation(); tpMenu(tp, li, e.clientX, e.clientY); });
+    longPress(li, e => { if (e.target.closest('button, input')) return false; const r = li.getBoundingClientRect(); tpMenu(tp, li, r.left + 40, r.top + r.height / 2); });
     li.onmouseenter = () => { RV.hoverTp = tp.id; if (typeof rvReq === 'function') rvReq(); }; li.onmouseleave = () => { if (RV.hoverTp === tp.id) { RV.hoverTp = null; rvReq(); } };
     ul.appendChild(li);
   });
   $('#tpTotal').textContent = 'Temps d’usinage estimé : ' + fmtTime(tot) + ' (parcours visibles).';
   $('#topstats').textContent = S.tps.length + ' parcours · ' + fmtTime(tot);
+}
+// menu du clic droit d'un parcours
+function tpMenu(tp, li, x, y) {
+  const i = S.tps.indexOf(tp), n = S.tps.length, mv = to => { if (to === i) return; S.tps.splice(to, 0, S.tps.splice(i, 1)[0]); commit(false); gcDirty = true; renderTpList(); };
+  cmOpen([
+    { label: 'Modifier', fn: () => li.click() },
+    { label: 'Recalculer', ico: 'recalc', fn: () => { tp.stale = true; tp._sig = null; TPC.delete(tp.id); recomputeAll.now = 1; try { recomputeAll(); } finally { recomputeAll.now = 0; } renderTpList(); draw(); } },
+    { label: 'Dupliquer', ico: 'dup', fn: () => tpDuplicate(tp) },
+    { label: 'Renommer', kbd: 'F2', fn: () => tpRenameInline(tp, li.querySelector('b')) },
+    '-',
+    { label: 'Mettre en premier', ico: 'top', fn: () => mv(0), off: i === 0 },
+    { label: 'Mettre en dernier', ico: 'bottom', fn: () => mv(n - 1), off: i === n - 1 },
+    { label: tp.visible ? 'Masquer (exclure du G-code)' : 'Afficher (inclure au G-code)', fn: () => tpVis(tp, false) },
+    { label: 'Afficher seulement celui-ci', fn: () => tpVis(tp, true) },
+    '-',
+    { label: 'Supprimer', ico: 'del', kbd: 'Suppr', danger: true, fn: () => li.querySelector('[data-a="del"]').click() }], x, y, tp.name);
 }
 function tpSelInfo() {
   const el = document.getElementById('tpSelInfo'); if (!el) return; const ss = selShapes(), nc = ss.filter(x => x.closed).length, no = ss.length - nc, F = S.form || {};

@@ -695,6 +695,23 @@ $$('#selAnchor button').forEach(bt => bt.onclick = () => { S.ui.selAnchor = bt.d
 
 // calques
 // supprimer un calque : vide, il part tout de suite ; sinon on demande : déplacer ses vecteurs sur un autre calque, ou les supprimer avec lui
+let layerDragId = null;
+function layerMove(l, to) { const i = S.layers.indexOf(l); to = Math.max(0, Math.min(S.layers.length - 1, to)); if (i < 0 || to === i) return; S.layers.splice(to, 0, S.layers.splice(i, 1)[0]); commit(false); renderLayers(); }
+function layerDup(l) { const nl = { ...JSON.parse(JSON.stringify(l)), id: uid(), name: l.name + ' ' + tr('(copie)'), visible: true, locked: false }; S.layers.splice(S.layers.indexOf(l) + 1, 0, nl); const ss = S.shapes.filter(s => s.layer === l.id); if (ss.length) copyToLayer(ss, nl); else { commit(false); renderLayers(); } }
+function layerMenu(l, li, x, y) {
+  const i = S.layers.indexOf(l), n = S.layers.length, mine = S.shapes.filter(s => s.layer === l.id);
+  cmOpen([
+    { label: 'Renommer', fn: () => { const t = li.querySelector('input[type=text]'); t.focus(); t.select(); } },
+    { label: 'Dupliquer (avec ses vecteurs)', ico: 'dup', fn: () => layerDup(l) },
+    { label: 'Sélectionner ses vecteurs', fn: () => { S.sel.clear(); mine.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); }, off: !mine.length || l.locked || !l.visible },
+    { label: 'Rendre actif', fn: () => { S.layerActive = l.id; renderLayers(); autosave(); }, off: S.layerActive === l.id },
+    '-',
+    { label: 'Mettre en premier', ico: 'top', fn: () => layerMove(l, 0), off: i === 0 },
+    { label: 'Mettre en dernier', ico: 'bottom', fn: () => layerMove(l, n - 1), off: i === n - 1 },
+    { label: 'Afficher seulement celui-ci', fn: () => { layerVis(l, true); } },
+    '-',
+    { label: 'Supprimer le calque', ico: 'del', danger: true, fn: () => layerDel(l), off: n < 2 }], x, y, l.name);
+}
 function layerDel(l) { const to = S.layers.find(x => x.id === S.layerActive && x !== l) || S.layers.find(x => x !== l); if (!to) return; const mine = S.shapes.filter(s => s.layer === l.id);
   const done = m => { S.layers = S.layers.filter(x => x !== l); if (S.layerActive === l.id) S.layerActive = to.id; commit(); renderLayers(); renderSel(); renderTpList(); draw(); toast(m); };
   if (!mine.length) return done(trf('Calque « {n} » supprimé.', { n: l.name }));
@@ -706,7 +723,7 @@ function layerDel(l) { const to = S.layers.find(x => x.id === S.layerActive && x
 function tpVis(tp, solo) { if (solo) { const so = soloVis(S.tps, tp); toast(so ? trf('Seul le parcours « {n} » est affiché et exporté (Alt+clic encore : tous).', { n: tp.name }) : tr('Tous les parcours sont affichés.')); } else tp.visible = !tp.visible; commit(false); gcDirty = true; renderTpList(); draw(); }
 function soloVis(list, it) { const alone = it.visible && list.every(x => x === it || !x.visible); for (const x of list) x.visible = alone ? true : x === it; return !alone; }
 const soloKey = e => !!(e && (e.altKey || e.ctrlKey || e.metaKey));
-function longPress(b, fn) { if (!b) return; let t = 0; b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; clearTimeout(t); t = setTimeout(() => { b._lp = true; fn(); }, 550); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => clearTimeout(t)); b.addEventListener('contextmenu', e => { if (b._lp) e.preventDefault(); }); }
+function longPress(b, fn) { if (!b) return; let t = 0; b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; clearTimeout(t); t = setTimeout(() => { b._lp = fn(e) !== false; }, 550); }); /* fn renvoie false : appui long ignoré */ for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => clearTimeout(t)); b.addEventListener('contextmenu', e => { if (b._lp) e.preventDefault(); }); }
 function layerVis(l, solo) { if (solo) { const so = soloVis(S.layers, l); toast(so ? trf('Seul le calque « {n} » est affiché (Alt+clic encore : tous).', { n: l.name }) : tr('Tous les calques sont affichés.')); } else l.visible = !l.visible; const hid = new Set(S.layers.filter(x => !x.visible).map(x => x.id)); S.shapes.filter(s => hid.has(s.layer)).forEach(s => S.sel.delete(s.id)); commit(false); renderLayers(); renderSel(); draw(); }
 /* pastille de chaque calque : « sélectionnés/total » encadrée quand une forme du calque est sélectionnée (indépendant de la couleur et du calque actif) */
 function layerSelSync() { const ul = document.getElementById('layerList'); if (!ul) return; const tot = new Map(), sel = new Map(), l0 = S.layers[0] && S.layers[0].id;
@@ -721,7 +738,7 @@ function renderLayers() { snapVer++;
       + '<button class="fbadge' + (l.face === 2 ? ' f2' : '') + '" data-l="face" title="Face usinée : cliquer pour changer (F1 = dessus, F2 = dessous)">' + (l.face === 2 ? 'F2' : 'F1') + '</button>'
       + '<button class="iconbtn" data-l="vis" title="' + escHtml(tr(l.visible ? 'Masquer' : 'Afficher') + ' · ' + tr('Alt+clic : seulement ce calque (encore : tous)')) + '" aria-label="Visibilité"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (l.visible ? '' : '<path d="M4 4l16 16"/>') + '</svg></button>'
       + '<button class="iconbtn" data-l="lock" title="' + (l.locked ? 'Déverrouiller' : 'Verrouiller') + '" aria-label="Verrou"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="1.5"/>' + (l.locked ? '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>' : '<path d="M8 11V8a4 4 0 0 1 7.5-2"/>') + '</svg></button>'
-      + '<button class="iconbtn" data-l="del" title="Supprimer le calque" aria-label="Supprimer"' + (S.layers.length > 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>';
+      + '<button class="iconbtn lmv" data-l="up" title="Monter" aria-label="Monter"' + (S.layers.indexOf(l) ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 15 6-6 6 6"/></svg></button><button class="iconbtn lmv" data-l="down" title="Descendre" aria-label="Descendre"' + (S.layers.indexOf(l) < S.layers.length - 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>'; // Supprimer, Dupliquer… : clic droit sur le calque
     const rad = li.querySelector('input[type=radio]'), name = li.querySelector('input[type=text]'), col = li.querySelector('input[type=color]'); rad.checked = l.id === S.layerActive; name.value = l.name;
     col.value = l.color || '#161616'; col.oninput = () => { l.color = col.value; draw(); }; col.onchange = () => { l.color = col.value; commit(false); draw(); }; li.dataset.lid = l.id; li.querySelector('.chip').textContent = n;
     rad.onchange = () => { S.layerActive = l.id; renderLayers(); autosave(); };
@@ -732,9 +749,20 @@ function renderLayers() { snapVer++;
       if (a === 'vis') { if (b._lp) { b._lp = false; return; } layerVis(l, soloKey(ev)); return; }
       if (a === 'lock') { l.locked = !l.locked; if (l.locked) S.shapes.filter(s => s.layer === l.id).forEach(s => S.sel.delete(s.id)); }
       if (a === 'del') { layerDel(l); return; }
+      if (a === 'up' || a === 'down') { layerMove(l, S.layers.indexOf(l) + (a === 'up' ? -1 : 1)); return; }
       commit(false); renderLayers(); renderSel(); draw();
     });
-    longPress(li.querySelector('[data-l="vis"]'), () => layerVis(l, true)); ul.appendChild(li);
+    longPress(li.querySelector('[data-l="vis"]'), () => layerVis(l, true));
+    // clic droit (appui long sur tablette) : menu du calque ; glisser-déposer pour le ranger (les flèches font la même chose)
+    li.addEventListener('contextmenu', e => { if (e.target.closest('input[type=text]')) return; e.preventDefault(); e.stopPropagation(); layerMenu(l, li, e.clientX, e.clientY); });
+    longPress(li, e => { if (e.target.closest('button, input')) return false; const r = li.getBoundingClientRect(); layerMenu(l, li, r.left + 40, r.top + r.height / 2); });
+    li.draggable = true; li.addEventListener('pointerdown', e => { li.draggable = !e.target.closest('input'); });
+    li.addEventListener('dragstart', e => { layerDragId = l.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', l.id); } catch { } li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => { layerDragId = null; li.classList.remove('dragging'); $$('#layerList .dropb, #layerList .dropa').forEach(x => x.classList.remove('dropb', 'dropa')); });
+    li.addEventListener('dragover', e => { if (!layerDragId || layerDragId === l.id) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2; li.classList.toggle('dropa', af); li.classList.toggle('dropb', !af); });
+    li.addEventListener('dragleave', () => li.classList.remove('dropb', 'dropa'));
+    li.addEventListener('drop', e => { if (!layerDragId || layerDragId === l.id) return; e.preventDefault(); const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2, from = S.layers.findIndex(x => x.id === layerDragId); if (from < 0) return; const m = S.layers.splice(from, 1)[0]; S.layers.splice(S.layers.indexOf(l) + (af ? 1 : 0), 0, m); layerDragId = null; commit(false); renderLayers(); });
+    ul.appendChild(li);
   }
 }
 // repères

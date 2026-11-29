@@ -370,8 +370,10 @@ details.blk>summary:hover{color:var(--ink)}
 .iconrow button:hover{border-color:var(--accent)}
 .iconrow button svg{width:18px;height:18px}
 .layers,.guides{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.layer{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto auto;gap:4px;align-items:center;background:var(--raised);border:1px solid var(--line);border-radius:5px;padding:2px 3px 2px 8px}
+.layer{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto auto auto;gap:4px;align-items:center;background:var(--raised);border:1px solid var(--line);border-radius:5px;padding:2px 3px 2px 8px}
 .layer.on{border-color:var(--accent)}
+.layer .iconbtn.lmv{width:20px;min-width:20px;padding:0}.layer .iconbtn.lmv svg{width:15px;height:15px}.layer .iconbtn.lmv:disabled{opacity:.25}
+.layer.dragging{opacity:.45}.layer.dropb{box-shadow:0 -2px 0 var(--accent)}.layer.dropa{box-shadow:0 2px 0 var(--accent)}
 .layer input[type=text]{border:0;background:transparent;padding:4px 2px}
 .layer input[type=radio]{accent-color:var(--accent);margin:0}
 .layer .chip.lsel{box-shadow:0 0 0 1.5px var(--ink);font-weight:700}
