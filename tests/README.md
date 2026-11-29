@@ -56,6 +56,7 @@ L'heure est figée pendant la production du G-code (certains post-processeurs Ve
 | `arcs` | rectangle à coins arrondis avec rampe et ponts, cercle en balayage, arc ouvert, ellipse, coins creusés (G2/G3 exacts) | GRBL, LinuxCNC |
 | `boite-filetee`, `filetage` | filetage intérieur, boîte filetée (issue 32) | GRBL |
 | `dome-vcarve-projete` | relief (dôme) et V-carving projeté en plusieurs passes | GRBL |
+| `plateau3-femelle` | plateau d'un utilisateur (avec son accord) : poches, profils, V-carving, rectangle arrondi en G2 | — (parcours et simulation) |
 | `inlay-e`, `inlay-javelot-10deg`, `inlay-javelot-bezier`, `soleil2-inlay` | incrustations en V : fraise en V, javelot 10°, javelot 30° sur courbes de Bézier, soleil (virgules) avec dégagement | GRBL |
 
 ### Parcours et simulation (`verifier-parcours.js`)
