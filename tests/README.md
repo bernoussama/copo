@@ -73,6 +73,22 @@ cellules plus creuses ou plus hautes, écart maximal et où. Un bord décalé de
 ou de moins de 0,02 mm en hauteur n'est pas compté. Un parcours peut changer sans que la pièce change (ordre,
 liaisons, remontées) : le test le signale quand même, avec « pièce usinée identique » le cas échéant.
 
+### Affichage (`verifier-affichage.js`)
+
+Pour les changements qui ne doivent rien changer à l'écran (nettoyage du CSS, découpage du fichier) : compare les
+styles calculés par le navigateur de tous les éléments (pseudo-éléments compris) entre une version de référence
+(un commit, par défaut `HEAD`) et la version en cours, dans une quarantaine d'états : les 6 onglets, l'onglet Usiner
+connecté à la machine simulée (menu, panneau réduit), le thème clair, un écran de téléphone et 16 fenêtres.
+
+```
+node tests/verifier-affichage.js              # référence : le dernier commit
+node tests/verifier-affichage.js origin/main  # référence : une autre version
+node tests/verifier-affichage.js HEAD usiner  # seulement les états dont le nom contient « usiner »
+```
+
+La référence est recalculée à chaque fois (dans un `git worktree` temporaire) : rien n'est enregistré. Les messages
+passagers (`#toast`) et la jauge de mémoire sont ignorés, leur état dépend du moment. Compter une dizaine de minutes.
+
 ### Projets d'utilisateurs (`prive/`)
 
 Les projets confiés par des utilisateurs restent sur l'ordinateur qui lance les tests : `prive/` n'est pas publié
