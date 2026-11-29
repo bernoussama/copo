@@ -379,8 +379,10 @@ function visibleHandles(s) {
   s.nodes.forEach((nd, i) => {
     const near = neSel().some(k => i === k || i === (k + 1) % n || i === (k - 1 + n) % n);
     if (!all && !near) return;
-    if (nd.i) out.push({ i, w: 'i', p: [nd.x + nd.i[0], nd.y + nd.i[1]] });
-    if (nd.o) out.push({ i, w: 'o', p: [nd.x + nd.o[0], nd.y + nd.o[1]] });
+    const prev = s.nodes[(i - 1 + n) % n], inArc = (s.closed || i > 0) && isArcB(prev.b), outArc = isArcB(nd.b) && (s.closed || i < n - 1);
+    if (nd.i && !inArc) out.push({ i, w: 'i', p: [nd.x + nd.i[0], nd.y + nd.i[1]] });
+    if (nd.o && !outArc) out.push({ i, w: 'o', p: [nd.x + nd.o[0], nd.y + nd.o[1]] });
+    if (outArc) { const g = segOf(s, i); if (g.arc) out.push({ i, w: 'arc', p: bez(g, 0.5) }); } // vrai arc : un point de contrôle au milieu, pas de poignées
   });
   return out;
 }
@@ -388,7 +390,8 @@ function drawNodeEdit(C) {
   const s = shapeById(S.ne.sid); if (!s) { S.ne = null; return; }
   if (S.ne.seg !== null) { const k = S.ne.seg, pts = s.pts.filter((_, j) => s.map[j] >= k - 1e-9 && s.map[j] <= k + 1 + 1e-9); const g = segOf(s, k); pts.push(g.p3); ctx.strokeStyle = C.danger; ctx.lineWidth = 3; pathOf(pts, false); ctx.stroke(); }
   ctx.lineWidth = 1; ctx.strokeStyle = C.drawMuted;
-  for (const h of visibleHandles(s)) { const nd = s.nodes[h.i], on = S.ne.h && S.ne.h.i === h.i && S.ne.h.w === h.w; ctx.beginPath(); ctx.moveTo(sx(nd.x), sy(nd.y)); ctx.lineTo(sx(h.p[0]), sy(h.p[1])); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(h.p[0]), sy(h.p[1]), on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? '#ff9f1c' : '#ffffff'; ctx.fill(); ctx.stroke(); }
+  for (const h of visibleHandles(s)) { if (h.w === 'arc') { const X = sx(h.p[0]), Y = sy(h.p[1]); ctx.save(); ctx.fillStyle = S.ne.seg === h.i ? C.acc : '#ffffff'; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); continue; } // point de contrôle d'un arc : losange
+    const nd = s.nodes[h.i], on = S.ne.h && S.ne.h.i === h.i && S.ne.h.w === h.w; ctx.beginPath(); ctx.moveTo(sx(nd.x), sy(nd.y)); ctx.lineTo(sx(h.p[0]), sy(h.p[1])); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(h.p[0]), sy(h.p[1]), on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? '#ff9f1c' : '#ffffff'; ctx.fill(); ctx.stroke(); }
   const neS = new Set(neSel());
   s.nodes.forEach((nd, i) => { const X = sx(nd.x), Y = sy(nd.y), selN = neS.has(i); ctx.fillStyle = selN ? C.acc : '#ffffff'; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); if (nd.sm) { ctx.arc(X, Y, 4.5, 0, 7); if (nd.sym) { ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = selN ? '#ffffff' : C.acc; ctx.arc(X, Y, 1.8, 0, 7); } } else if (nd.i || nd.o) { ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); } else ctx.rect(X - 4, Y - 4, 8, 8); ctx.fill(); ctx.stroke(); });
 }

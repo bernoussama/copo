@@ -112,7 +112,8 @@ function neMove(dx, dy) { const s = S.ne && shapeById(S.ne.sid), L = neSel(); if
 function nodesDown(p, e, X, Y) {
   const tol = 7 / S.view.s, s = S.ne && shapeById(S.ne.sid);
   if (s) {
-    for (const h of visibleHandles(s)) if (hyp(h.p, p) < tol) { S.ne.h = { i: h.i, w: h.w }; syncNe(); drag = { mode: 'handle', s, i: h.i, w: h.w, alt: e.altKey, moved: false, X0: X, Y0: Y, off: [h.p[0] - p[0], h.p[1] - p[1]] }; draw(); return; }
+    for (const h of visibleHandles(s)) if (hyp(h.p, p) < tol && h.w === 'arc') { S.ne.h = null; S.ne.seg = h.i; S.ne.ni = null; S.ne.ms = null; syncNe(); drag = { mode: 'arcctl', s, k: h.i, moved: false, X0: X, Y0: Y, off: [h.p[0] - p[0], h.p[1] - p[1]] }; draw(); return; }
+    for (const h of visibleHandles(s)) if (hyp(h.p, p) < tol && h.w !== 'arc') { S.ne.h = { i: h.i, w: h.w }; syncNe(); drag = { mode: 'handle', s, i: h.i, w: h.w, alt: e.altKey, moved: false, X0: X, Y0: Y, off: [h.p[0] - p[0], h.p[1] - p[1]] }; draw(); return; }
     let bi = -1, bd = tol; s.nodes.forEach((n, i) => { const d = Math.hypot(n.x - p[0], n.y - p[1]); if (d < bd) { bd = d; bi = i; } });
     if (bi >= 0) {
       const cur = neSel();
@@ -168,9 +169,13 @@ cv.addEventListener('pointermove', e => {
     if (D.mode === 'node') { const q = snap(p, new Set([D.s.id]), { ext: true, own: D.s, moving: D.ids }), dx = q[0] - D.p0[0], dy = q[1] - D.p0[1]; D.ids.forEach((i, k) => { const n = D.s.nodes[i]; if (n) { n.x = D.orig[k][0] + dx; n.y = D.orig[k][1] + dy; } }); refresh(D.s); D.moved = true; setCoords(q, D.ids.length > 1 ? 'Δ ' + fr(dx) + ' / ' + fr(dy) : ''); draw(); return; }
     if (D.mode === 'nband') { D.sx1 = X; D.sy1 = Y; draw(); return; }
     if (D.mode === 'handle' && !D.moved && D.X0 !== undefined && Math.hypot(X - D.X0, Y - D.Y0) < 3) return;
+    if (D.mode === 'arcctl') { // point de contrôle d'un arc : l'arc passe par le pointeur, ses extrémités restent en place
+      if (!D.moved && Math.hypot(X - D.X0, Y - D.Y0) < 3) return; const s = D.s, n = s.nodes.length, a = s.nodes[D.k], b2 = s.nodes[(D.k + 1) % n], m = snap([p[0] + D.off[0], p[1] + D.off[1]], new Set([s.id]), { own: s, moving: [] }), nb = bOf3([a.x, a.y], m, [b2.x, b2.y]);
+      if (nb != null && Math.abs(nb) < 1e3) { a.b = nb; ARC_H.delete(a); refresh(s); const A = segOf(s, D.k).arc; if (A) setCoords(m, trf('Arc : rayon {r}', { r: UNIT.len === 'in' ? fr(A.r / 25.4, 4) + ' po' : fr(A.r, 3) + ' mm' })); }
+      D.moved = true; syncNe(); draw(); return; }
     if (D.mode === 'handle') { const n = D.s.nodes[D.i], raw = [p[0] + (D.off ? D.off[0] : 0), p[1] + (D.off ? D.off[1] : 0)];
       let q, v; if (e.shiftKey) { const dx = raw[0] - n.x, dy = raw[1] - n.y, hz = Math.abs(dx) >= Math.abs(dy); v = hz ? [dx, 0] : [0, dy]; q = [n.x + v[0], n.y + v[1]]; snapMark = { p: q.slice(), k: hz ? 'hor' : 'ver', from: [n.x, n.y] }; } // Maj : poignée horizontale ou verticale par rapport au nœud
-      else { q = snap(raw, new Set([D.s.id]), { ext: true, own: D.s, moving: [] }); v = [q[0] - n.x, q[1] - n.y]; } n[D.w] = v; setCoords(q, tr('Poignée')); const ow = D.w === 'i' ? 'o' : 'i'; if (n.sm && !D.alt && !e.altKey && n[ow]) { if (n.sym) n[ow] = [-v[0], -v[1]]; else { const L = Math.hypot(n[ow][0], n[ow][1]), u = nrm(v); n[ow] = [-u[0] * L, -u[1] * L]; } } else if (e.altKey || D.alt) { n.sm = false; delete n.sym; } refresh(D.s); D.moved = true; syncNe(); draw(); return; }
+      else { q = snap(raw, new Set([D.s.id]), { ext: true, own: D.s, moving: [] }); v = [q[0] - n.x, q[1] - n.y]; } n[D.w] = v; setCoords(q, tr('Poignée')); const ow = D.w === 'i' ? 'o' : 'i', N0 = D.s.nodes.length, owArc = ow === 'o' ? isArcB(n.b) : isArcB(D.s.nodes[(D.i - 1 + N0) % N0].b); if (owArc) { } else if (n.sm && !D.alt && !e.altKey && n[ow]) { if (n.sym) n[ow] = [-v[0], -v[1]]; else { const L = Math.hypot(n[ow][0], n[ow][1]), u = nrm(v); n[ow] = [-u[0] * L, -u[1] * L]; } } else if (e.altKey || D.alt) { n.sm = false; delete n.sym; } refresh(D.s); D.moved = true; syncNe(); draw(); return; }
     if (D.mode === 'pen' && penCont && D.node === pen[0]) { const d = penCont.dir, v = [p[0] - D.p0[0], p[1] - D.p0[1]], l = v[0] * d[0] + v[1] * d[1]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4 && l > 0) { penCont.len = l; } else penCont.len = null; draw(); return; }
     if (D.mode === 'pen') { const v = [p[0] - D.p0[0], p[1] - D.p0[1]]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4) { D.node.o = v; D.node.i = [-v[0], -v[1]]; D.node.sm = true; } else { D.node.o = null; D.node.i = null; D.node.sm = false; } draw(); return; } // petit tremblement au clic : point anguleux, pas de poignée
     if (D.mode === 'measure') { const q = snap(p); S.measure.b = q; showMeasure(); draw(); return; }
@@ -202,7 +207,7 @@ function endPointer(e) {
   else if (D.mode === 'sscale') { if (D.moved) { commit(); renderSel(); } }
   else if (D.mode === 'tabdrag') { if (!D.moved) D.tp.p.tabPts.splice(D.idx, 1); tabChanged(D.tp); }
   else if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.rel) { relDragEnd(); if (D.moved) { relBump(); relDirty = true; commit(false); draw(); } else { if (D.toggleXf) { RXF = !RXF; draw(); } relBarShow('cw', X, Y); } relPanel(); } else { if (D.moved) commit(false); else if (D.toggleXf) { IXF = !IXF; draw(); } renderImgPanel(); } }
-  else if (D.mode === 'node' || D.mode === 'handle') { if (D.moved) commit(); }
+  else if (D.mode === 'node' || D.mode === 'handle' || D.mode === 'arcctl') { if (D.moved) commit(); }
   else if (D.mode === 'nband') {
     if (Math.abs(D.sx1 - D.sx0) + Math.abs(D.sy1 - D.sy0) <= 4) { if (!D.add) { S.ne = null; S.sel.clear(); renderSel(); } }
     else { const x0 = wx(Math.min(D.sx0, D.sx1)), x1 = wx(Math.max(D.sx0, D.sx1)), y0 = wy(Math.max(D.sy0, D.sy1)), y1 = wy(Math.min(D.sy0, D.sy1)); const inR = []; D.s.nodes.forEach((n, i) => { if (n.x >= x0 && n.x <= x1 && n.y >= y0 && n.y <= y1) inR.push(i); }); neSetSel(D.add ? [...new Set([...neSel(), ...inR])] : inR); }
@@ -560,12 +565,12 @@ function ciAdd() {
 }
 function ciUndo() { if (!pen.length) { toast('Aucun point à annuler.'); return; } pen.pop(); ciSync('ciX'); setCoords(pen.length ? [pen[pen.length - 1].x, pen[pen.length - 1].y] : [0, 0], pen.length ? pen.length + ' point' + (pen.length > 1 ? 's' : '') : ''); draw(); }
 function syncNe() { const X = $('#neX'), Y = $('#neY'); if (!X) return; $$('#neMode button').forEach(b => b.setAttribute('aria-pressed', (b.value === 'rel') === !!S.ui.neRel)); X.title = Y.title = tr(S.ui.neRel ? 'Relatif : tapez un déplacement puis Entrée (tous les nœuds sélectionnés)' : 'Absolu : position du nœud'); const s = S.ne && shapeById(S.ne.sid), H = neHandle(), n = s && neSel().length ? s.nodes[neSel()[0]] : null; X.disabled = Y.disabled = !n && !H;
-  { const w = $('#neWhat'); if (w) w.innerHTML = H ? '<b>' + escHtml(tr(H.w === 'i' ? 'Poignée d’entrée' : 'Poignée de sortie')) + '</b> ' + escHtml(trf('du nœud {n}', { n: H.i + 1 })) : n ? escHtml(neSel().length > 1 ? trf('{n} nœuds sélectionnés', { n: neSel().length }) : trf('Nœud {n}', { n: neSel()[0] + 1 })) : escHtml(tr('Cliquez un nœud ou une poignée.')); }
+  { const w = $('#neWhat'); if (w) w.innerHTML = H ? '<b>' + escHtml(tr(H.w === 'i' ? 'Poignée d’entrée' : 'Poignée de sortie')) + '</b> ' + escHtml(trf('du nœud {n}', { n: H.i + 1 })) : n ? escHtml(neSel().length > 1 ? trf('{n} nœuds sélectionnés', { n: neSel().length }) : trf('Nœud {n}', { n: neSel()[0] + 1 })) : (() => { const k = S.ne && S.ne.seg, g = s && k !== null && k !== undefined && k < nseg(s) ? segOf(s, k) : null; return g && g.arc ? '<b>' + escHtml(trf('Arc : rayon {r}', { r: UNIT.len === 'in' ? fr(g.arc.r / 25.4, 4) + ' po' : fr(g.arc.r, 3) + ' mm' })) + '</b> · ' + escHtml(fr(Math.abs(g.arc.sw) * 180 / Math.PI, 1) + '°') : escHtml(tr('Cliquez un nœud ou une poignée.')); })(); }
   { const r = $('#neHRow'); if (r) { r.hidden = !H; if (H) { const v = H.n[H.w], L = $('#neHL'), A = $('#neHA'); if (document.activeElement !== L) L.value = +Math.hypot(v[0], v[1]).toFixed(3); if (document.activeElement !== A) A.value = +(Math.atan2(v[1], v[0]) * 180 / Math.PI).toFixed(2); } } }
   if (H) { if (S.ui.neRel) { if (document.activeElement !== X) X.value = 0; if (document.activeElement !== Y) Y.value = 0; return; } const o = outXY(H.p[0], H.p[1]); if (document.activeElement !== X) X.value = +o[0].toFixed(3); if (document.activeElement !== Y) Y.value = +o[1].toFixed(3); return; } if (n && S.ui.neRel) { if (document.activeElement !== X) X.value = 0; if (document.activeElement !== Y) Y.value = 0; return; } if (!n) { if (document.activeElement !== X) X.value = ''; if (document.activeElement !== Y) Y.value = ''; return; } const o = outXY(n.x, n.y); if (document.activeElement !== X) X.value = +o[0].toFixed(3); if (document.activeElement !== Y) Y.value = +o[1].toFixed(3); }
 // poignée sélectionnée (outil Nœuds) : nœud, côté et position
 function neHandle() { const ne = S.ne, s = ne && shapeById(ne.sid); if (!s || !ne.h) return null; const n = s.nodes[ne.h.i], v = n && n[ne.h.w]; if (!v) return null; return { s, n, i: ne.h.i, w: ne.h.w, p: [n.x + v[0], n.y + v[1]] }; }
-function neHandleSet(H, q) { const n = H.n, v = [q[0] - n.x, q[1] - n.y]; n[H.w] = v; const ow = H.w === 'i' ? 'o' : 'i'; if (n.sm && n.sym && n[ow]) n[ow] = [-v[0], -v[1]]; else if (n.sm && n[ow]) { const L = Math.hypot(n[ow][0], n[ow][1]), u = nrm(v); if (Math.hypot(v[0], v[1]) > 1e-9) n[ow] = [-u[0] * L, -u[1] * L]; } refresh(H.s); }
+function neHandleSet(H, q) { const n = H.n, v = [q[0] - n.x, q[1] - n.y]; n[H.w] = v; const ow = H.w === 'i' ? 'o' : 'i', N0 = H.s.nodes.length; if (ow === 'o' ? isArcB(n.b) : isArcB(H.s.nodes[(H.i - 1 + N0) % N0].b)) { } else if (n.sm && n.sym && n[ow]) n[ow] = [-v[0], -v[1]]; else if (n.sm && n[ow]) { const L = Math.hypot(n[ow][0], n[ow][1]), u = nrm(v); if (Math.hypot(v[0], v[1]) > 1e-9) n[ow] = [-u[0] * L, -u[1] * L]; } refresh(H.s); }
 function neHandleLA() { const H = neHandle(); if (!H) return; const v = H.n[H.w], pv = id => { const x = parseFloat(String($(id).value).replace(',', '.')); return isFinite(x) ? x : null; };
   let L = pv('#neHL'), a = pv('#neHA'); if (L === null) L = Math.hypot(v[0], v[1]); if (a === null) a = Math.atan2(v[1], v[0]) * 180 / Math.PI; L = Math.max(0.001, L); const r = a * Math.PI / 180;
   neHandleSet(H, [H.n.x + L * Math.cos(r), H.n.y + L * Math.sin(r)]); commit(); syncNe(); draw(); }
@@ -1203,11 +1208,14 @@ function act(a, btn) {
       }
       if (!nes || !L.length) return toast(tr('Sélectionnez un nœud ou un segment avec l’outil Nœuds.'));
       if (a === 'neSplit') { const pieces = cutPieces(nes, ne.ni !== null ? ne.ni : L[0]); if (!pieces) return toast('Impossible de couper à l’extrémité d’un vecteur ouvert.'); replaceShape(nes, pieces.map(nd => ({ nodes: nd, closed: false }))); commit(); renderSel(); draw(); return; }
-      if (a === 'neDel') { const N = nes.nodes.length, min = nes.closed ? 3 : 2; if (N - L.length < min) return toast('Le vecteur doit garder au moins ' + min + ' nœuds.'); [...L].sort((x, y) => y - x).forEach(i => nes.nodes.splice(i, 1)); ne.ni = null; ne.ms = null; refresh(nes); commit(); syncNe(); draw(); return; }
+      if (a === 'neDel') { const N = nes.nodes.length, min = nes.closed ? 3 : 2; if (N - L.length < min) return toast('Le vecteur doit garder au moins ' + min + ' nœuds.'); [...L].sort((x, y) => y - x).forEach(i => { const M = nes.nodes.length, pi = (i - 1 + M) % M, P = nes.nodes[pi], V = nes.nodes[i], gP = (nes.closed || i > 0) && isArcB(P.b) ? segOf(nes, pi).arc : null, gV = isArcB(V.b) && (nes.closed || i < M - 1) ? segOf(nes, i).arc : null; // nœud entre deux arcs du même cercle : un seul arc
+        if (gP && gV && Math.hypot(gP.x - gV.x, gP.y - gV.y) < 1e-6 * Math.max(1, gP.r) && Math.abs(gP.r - gV.r) < 1e-6 * Math.max(1, gP.r) && Math.abs(gP.sw + gV.sw) < 2 * Math.PI - 1e-6) { P.b = Math.tan((gP.sw + gV.sw) / 4); ARC_H.delete(P); } else if (gP) { delete P.b; }
+        nes.nodes.splice(i, 1); }); ne.ni = null; ne.ms = null; refresh(nes); commit(); syncNe(); draw(); return; }
       const N = nes.nodes.length;
       for (const idx of L) {
         const n = nes.nodes[idx]; if (!n) continue;
         if (a !== 'neSym') delete n.sym;
+        const pv = nes.nodes[(idx - 1 + N) % N], arcIn = (nes.closed || idx > 0) && isArcB(pv.b), arcOut = isArcB(n.b) && (nes.closed || idx < N - 1), keepI = arcIn ? n.i : undefined, keepO = arcOut ? n.o : undefined; // côtés en arc : laissés tels quels
         if (a === 'neCorner') { n.sm = false; n.i = null; n.o = null; }
         if (a === 'neCusp') { // nœud brisé : deux poignées indépendantes
           const prev = nes.closed || idx > 0 ? nes.nodes[(idx - 1 + N) % N] : null, next = nes.closed || idx < N - 1 ? nes.nodes[(idx + 1) % N] : null;
@@ -1219,15 +1227,18 @@ function act(a, btn) {
           const li = n.i ? Math.hypot(...n.i) : prev ? Math.hypot(n.x - prev.x, n.y - prev.y) / 3 : 0, lo = n.o ? Math.hypot(...n.o) : next ? Math.hypot(n.x - next.x, n.y - next.y) / 3 : 0;
           const lm = a === 'neSym' && prev && next ? (li + lo) / 2 : null; n.i = prev ? [-dir[0] * (lm ?? li), -dir[1] * (lm ?? li)] : null; n.o = next ? [dir[0] * (lm ?? lo), dir[1] * (lm ?? lo)] : null; n.sm = true; if (a === 'neSym') n.sym = true;
         }
+        if (keepI !== undefined) n.i = keepI; if (keepO !== undefined) n.o = keepO;
       }
       refresh(nes); commit(); draw(); return;
     }
-    case 'neLine': case 'neCurve': case 'neAdd': {
+    case 'neLine': case 'neCurve': case 'neAdd': case 'neArc': {
       if (!nes) return toast('Sélectionnez un vecteur avec l’outil Nœuds.');
       let k = ne.seg; if (k === null && ne.ni !== null) k = Math.min(ne.ni, nseg(nes) - 1); if (k === null || k < 0) return toast('Cliquez d’abord sur un segment.');
       const A = nes.nodes[k], B = nes.nodes[(k + 1) % nes.nodes.length];
-      if (a === 'neLine') { A.o = null; B.i = null; A.sm = false; B.sm = false; }
-      if (a === 'neCurve') { if (!A.o) A.o = [(B.x - A.x) / 3, (B.y - A.y) / 3]; if (!B.i) B.i = [(A.x - B.x) / 3, (A.y - B.y) / 3]; }
+      if (a === 'neArc') { const g = segOf(nes, k); if (g.arc) return toast(tr('Ce segment est déjà un arc : tirez son point de contrôle (losange) pour changer son rayon.')); const nb = g.line ? 0.2 : bOf3(g.p0, bez(g, 0.5), g.p3); A.b = nb != null ? nb : 0.2; ARC_H.delete(A); A.sm = false; B.sm = false; refresh(nes); commit(); draw(); return; } // segment en arc : passe par le milieu de la courbe (une droite devient un arc de 45°)
+      if (a === 'neLine') { delete A.b; A.o = null; B.i = null; A.sm = false; B.sm = false; }
+      if (a === 'neCurve') { if (isArcB(A.b)) { delete A.b; ARC_H.delete(A); refresh(nes); commit(); draw(); return; } // l'arc devient une courbe (poignées de la Bézier la plus proche)
+ if (!A.o) A.o = [(B.x - A.x) / 3, (B.y - A.y) / 3]; if (!B.i) B.i = [(A.x - B.x) / 3, (A.y - B.y) / 3]; }
       if (a === 'neAdd') { refresh(nes); const idx = insertNode(nes, k + 0.5); ne.ni = idx; ne.ms = null; ne.seg = null; commit(); draw(); return; }
       refresh(nes); commit(); draw(); return;
     }
