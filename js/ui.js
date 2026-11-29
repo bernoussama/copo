@@ -314,7 +314,7 @@ function parseFontBuf(buf, ps) {
   }
   if (first) return first; throw new Error('collection');
 }
-function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('copo', 2); r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'name' }); if (!db.objectStoreNames.contains('images')) db.createObjectStore('images', { keyPath: 'id' }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('copo', 3); r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains('recent')) db.createObjectStore('recent', { keyPath: 'key' }); if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'name' }); if (!db.objectStoreNames.contains('images')) db.createObjectStore('images', { keyPath: 'id' }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
 async function idbAll() { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('fonts').objectStore('fonts').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }
 async function idbPut(items) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('fonts', 'readwrite'), st = tx.objectStore('fonts'); items.forEach(it => st.put(it)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function idbClear() { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('fonts', 'readwrite'); tx.objectStore('fonts').clear(); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
@@ -1145,6 +1145,7 @@ function act(a, btn) {
     case 'bugSend': bugSend(); return;
     case 'aboutClose': $('#about').hidden = true; return;
     case 'tourStart': cfgClose(); coWelClose(); coTour(); return;
+    case 'welcome': closeMenus(); coWelcome(); return;
     case 'tipsReset': coTipsReset(); return;
     case 'nestOpen': { setTab('dessin'); dSec('nest'); return; }
     case 'dsecGo': { setTab('dessin'); if (S.ui.tool !== 'select') setTool('select'); S.ui.dsec = btn.dataset.sec; dRefresh(); return; }
