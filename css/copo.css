@@ -458,6 +458,12 @@ label.inl input{width:70px}
 .mdrop button.on::after{content:"✓";font-weight:700}
 .mdrop button.armed{background:var(--danger);color:#fff}
 .mdrop hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.msubw{position:relative;display:grid}
+.mdrop .msubb .msar{margin-left:auto;font-size:16px;line-height:1;color:var(--muted)}.mdrop .msubb:hover .msar,.msubw.on>.msubb .msar{color:inherit}
+.msubw.on>.msubb{background:var(--accent);color:var(--accent-ink)}
+.msub{position:absolute;left:calc(100% + 4px);top:-5px;z-index:41;min-width:260px;max-width:340px;background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 12px 32px rgb(0 0 0 / .5);display:none}
+.msubw.on>.msub{display:grid}
+.msub button{white-space:normal}
 .tbicons{display:flex;gap:2px;margin-left:6px}
 .tbicons button{background:transparent;border:0;width:30px;height:28px;border-radius:4px;display:grid;place-items:center;color:var(--ink);cursor:pointer}
 .tbicons button:hover{background:var(--raised)}
