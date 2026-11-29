@@ -755,8 +755,8 @@ function renderLayers() { snapVer++;
     });
     longPress(li.querySelector('[data-l="vis"]'), () => layerVis(l, true));
     // clic droit (appui long sur tablette) : menu du calque ; glisser-déposer pour le ranger (les flèches font la même chose)
-    li.addEventListener('contextmenu', e => { if (e.target.closest('input[type=text]')) return; e.preventDefault(); e.stopPropagation(); layerMenu(l, li, e.clientX, e.clientY); });
-    longPress(li, e => { if (e.target.closest('button, input')) return false; const r = li.getBoundingClientRect(); layerMenu(l, li, r.left + 40, r.top + r.height / 2); });
+    li.addEventListener('contextmenu', e => { if (e.target === name && document.activeElement === name) return; /* nom en cours de saisie : menu du navigateur (copier, coller) */ e.preventDefault(); e.stopPropagation(); layerMenu(l, li, e.clientX, e.clientY); });
+    longPress(li, e => { if (e.target !== name && e.target.closest('button, input') || document.activeElement === name) return false; const r = li.getBoundingClientRect(); layerMenu(l, li, r.left + 40, r.top + r.height / 2); });
     li.draggable = true; li.addEventListener('pointerdown', e => { li.draggable = !e.target.closest('input'); });
     li.addEventListener('dragstart', e => { layerDragId = l.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', l.id); } catch { } li.classList.add('dragging'); });
     li.addEventListener('dragend', () => { layerDragId = null; li.classList.remove('dragging'); $$('#layerList .dropb, #layerList .dropa').forEach(x => x.classList.remove('dropb', 'dropa')); });
