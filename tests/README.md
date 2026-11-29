@@ -54,6 +54,7 @@ L'heure est figée pendant la production du G-code (certains post-processeurs Ve
 | `percages` | foret d'un trait, débourrage et temporisation, trous en hélice à la fraise | GRBL, grblHAL, LinuxCNC, Mach3 (cycles G81/G82/G83) |
 | `double-face` | un calque sur la face retournée | GRBL |
 | `arcs` | rectangle à coins arrondis avec rampe et ponts, cercle en balayage, arc ouvert, ellipse, coins creusés (G2/G3 exacts) | GRBL, LinuxCNC |
+| `vrais-arcs` | arcs du dessin (bombé, 1.485) : rectangle arrondi, demi-cercle ouvert, arc de 270°, cercle en 4 arcs, oblong | GRBL |
 | `boite-filetee`, `filetage` | filetage intérieur, boîte filetée (issue 32) | GRBL |
 | `dome-vcarve-projete` | relief (dôme) et V-carving projeté en plusieurs passes | GRBL |
 | `plateau3-femelle` | plateau d'un utilisateur (avec son accord) : poches, profils, V-carving, rectangle arrondi en G2 | — (parcours et simulation) |

@@ -1,28 +1,52 @@
 // COPO — courbes de Bézier, congés et chanfreins
 // Partie de l'application, chargée dans l'ordre par index.html (voir ARCHITECTURE.md).
 // ======================================================================
-// Courbes de Bézier : chaque forme = liste de nœuds {x,y,i,o,sm}
+// Courbes de Bézier : chaque forme = liste de nœuds {x,y,i,o,sm,b}
 // i / o = poignées entrante / sortante (vecteurs relatifs) ou null
+// b (facultatif) = le segment qui part de ce nœud est un VRAI ARC de cercle, de « bombé » b = tan(angle/4)
+//   (comme dans les DXF : b > 0 sens trigonométrique, b < 0 sens horaire, |b| = 1 demi-cercle). Les poignées o / i
+//   du segment restent remplies avec la Bézier la plus proche (pour le code qui ne connaît que les Bézier, et pour
+//   les anciennes versions de COPO) ; elles sont recalculées à partir de l'arc par refresh().
 // ======================================================================
 const K4 = 0.5522847498;
 const NODE = (x, y, i = null, o = null, sm = false) => ({ x, y, i, o, sm });
-const cloneNode = n => ({ x: n.x, y: n.y, i: n.i ? n.i.slice() : null, o: n.o ? n.o.slice() : null, sm: !!n.sm, ...(n.sym ? { sym: true } : {}) });
+const cloneNode = n => ({ x: n.x, y: n.y, i: n.i ? n.i.slice() : null, o: n.o ? n.o.slice() : null, sm: !!n.sm, ...(n.sym ? { sym: true } : {}), ...(isArcB(n.b) ? { b: n.b } : {}) });
 const nseg = s => s.closed ? s.nodes.length : s.nodes.length - 1;
+// ---------- vrais arcs : bombé b = tan(angle/4) ----------
+const isArcB = b => typeof b === 'number' && isFinite(b) && Math.abs(b) > 1e-9;
+// cercle de l'arc qui va de p0 à p3 avec le bombé b : centre, rayon, angle de départ, angle balayé (signé)
+function arcOfB(p0, p3, b) {
+  const cx = p3[0] - p0[0], cy = p3[1] - p0[1], d = Math.hypot(cx, cy); if (!(d > 1e-12)) return null;
+  const nx = cy / d, ny = -cx / d, k = d / 2 * (1 - b * b) / (2 * b), mx = (p0[0] + p3[0]) / 2, my = (p0[1] + p3[1]) / 2;
+  const X = mx - nx * k, Y = my - ny * k, r = d * (1 + b * b) / (4 * Math.abs(b));
+  return { x: X, y: Y, r, a0: Math.atan2(p0[1] - Y, p0[0] - X), sw: 4 * Math.atan(b) };
+}
+const arcPt = (A, t) => [A.x + A.r * Math.cos(A.a0 + A.sw * t), A.y + A.r * Math.sin(A.a0 + A.sw * t)];
+// poignées de la Bézier la plus proche de l'arc (une seule Bézier : très précise jusqu'à 90°, approchée au-delà)
+function arcHandles(p0, p3, b) { const A = arcOfB(p0, p3, b); if (!A) return [null, null]; const h = 4 / 3 * b, u0 = [p0[0] - A.x, p0[1] - A.y], u3 = [p3[0] - A.x, p3[1] - A.y]; return [[-u0[1] * h, u0[0] * h], [u3[1] * h, -u3[0] * h]]; }
+// bombé de l'arc qui passe par p0, m puis p3 (null si les points sont alignés)
+function bOf3(p0, m, p3) { if (!(hyp(p0, p3) > 1e-12)) return null;
+  const cr = circle3(p0, p3, m); if (!cr) return null; const a0 = Math.atan2(p0[1] - cr.C[1], p0[0] - cr.C[0]), am = Math.atan2(m[1] - cr.C[1], m[0] - cr.C[0]), a3 = Math.atan2(p3[1] - cr.C[1], p3[0] - cr.C[0]);
+  const tw = 2 * Math.PI, md = x => ((x % tw) + tw) % tw, s3 = md(a3 - a0), sm = md(am - a0), sw = sm < s3 ? s3 : s3 - tw; const b = Math.tan(sw / 4); return isArcB(b) ? b : null; }
+const arcSegOf = (p0, p3, A) => { const b = Math.tan(A.sw / 4), [o, i] = arcHandles(p0, p3, b); return { line: false, p0, c1: [p0[0] + o[0], p0[1] + o[1]], c2: [p3[0] + i[0], p3[1] + i[1]], p3, arc: A, b }; };
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 function segOf(s, k) {
   const n = s.nodes.length, a = s.nodes[((k % n) + n) % n], b = s.nodes[(((k + 1) % n) + n) % n];
   const p0 = [a.x, a.y], p3 = [b.x, b.y];
+  if (isArcB(a.b)) { const A = arcOfB(p0, p3, a.b); if (A) return arcSegOf(p0, p3, A); }
   if (!a.o && !b.i) return { line: true, p0, p3 };
   return { line: false, p0, c1: [a.x + (a.o ? a.o[0] : 0), a.y + (a.o ? a.o[1] : 0)], c2: [b.x + (b.i ? b.i[0] : 0), b.y + (b.i ? b.i[1] : 0)], p3 };
 }
 function bez(g, t) {
   if (g.line) return lerp(g.p0, g.p3, t);
+  if (g.arc) return t <= 0 ? g.p0 : t >= 1 ? g.p3 : arcPt(g.arc, t);
   const u = 1 - t;
   return [u * u * u * g.p0[0] + 3 * u * u * t * g.c1[0] + 3 * u * t * t * g.c2[0] + t * t * t * g.p3[0],
           u * u * u * g.p0[1] + 3 * u * u * t * g.c1[1] + 3 * u * t * t * g.c2[1] + t * t * t * g.p3[1]];
 }
 function splitSeg(g, t) {
   if (g.line) { const m = lerp(g.p0, g.p3, t); return [{ line: true, p0: g.p0, p3: m }, { line: true, p0: m, p3: g.p3 }]; }
+  if (g.arc) { const A = g.arc, m = arcPt(A, t); return [arcSegOf(g.p0, m, { ...A, sw: A.sw * t }), arcSegOf(m, g.p3, { ...A, a0: A.a0 + A.sw * t, sw: A.sw * (1 - t) })]; }
   const A = lerp(g.p0, g.c1, t), B = lerp(g.c1, g.c2, t), C = lerp(g.c2, g.p3, t), D = lerp(A, B, t), E = lerp(B, C, t), F = lerp(D, E, t);
   return [{ line: false, p0: g.p0, c1: A, c2: D, p3: F }, { line: false, p0: F, c1: E, c2: C, p3: g.p3 }];
 }
@@ -44,11 +68,25 @@ function bezArc(g) {
   const h = 4 / 3 * Math.tan(Math.abs(sw) / 4) * r; if (Math.abs(la - h) > 2e-3 * h) return null;
   return { x: cx, y: cy, r, a0, sw };
 }
+// poignées posées par refresh() sur chaque arc : si quelqu'un les a modifiées depuis (poignée tirée à la main),
+// le segment redevient une courbe de Bézier ordinaire ; si seules les extrémités ont bougé, l'arc garde son bombé
+const ARC_H = new WeakMap();
+function arcSync(s) {
+  const n = s.nodes.length, ns = nseg(s), hk = (a, b) => (a.o ? a.o.join() : '') + '|' + (b.i ? b.i.join() : '');
+  for (let k = 0; k < n; k++) { const a = s.nodes[k]; if (!('b' in a)) continue;
+    if (k >= ns || !isArcB(a.b)) { delete a.b; continue; }
+    const b = s.nodes[(k + 1) % n], was = ARC_H.get(a);
+    if (was !== undefined && was !== hk(a, b)) { delete a.b; ARC_H.delete(a); continue; }
+    const [o, i] = arcHandles([a.x, a.y], [b.x, b.y], a.b); if (!o) { delete a.b; continue; }
+    a.o = o; b.i = i; ARC_H.set(a, hk(a, b)); }
+}
 function refresh(s) {
   const pts = [], map = [], ns = nseg(s);
+  arcSync(s);
   for (let k = 0; k < ns; k++) {
     const g = segOf(s, k);
     if (g.line) { pts.push(g.p0); map.push(k); continue; }
+    if (g.arc) { const m = Math.max(4, Math.min(720, Math.ceil(Math.abs(g.arc.sw) * g.arc.r / 0.3))); for (let j = 0; j < m; j++) { pts.push(j ? arcPt(g.arc, j / m) : g.p0); map.push(k + j / m); } continue; }
     const L = hyp(g.p0, g.c1) + hyp(g.c1, g.c2) + hyp(g.c2, g.p3), m = Math.max(4, Math.min(400, Math.ceil(L / 0.3))), ca = bezArc(g);
     for (let j = 0; j < m; j++) { pts.push(ca ? [ca.x + ca.r * Math.cos(ca.a0 + ca.sw * j / m), ca.y + ca.r * Math.sin(ca.a0 + ca.sw * j / m)] : bez(g, j / m)); map.push(k + j / m); }
   }
@@ -88,15 +126,20 @@ function arc3Nodes(a, b, c) { // arc de a à b passant par c
   return arcNodes(k.C, k.r, a0, sc < s ? s : s - tw);
 }
 function transformShape(s, f) {
+  { const N = s.nodes.length, ns = nseg(s);
+    for (let k = 0; k < N; k++) { const a = s.nodes[k]; if (!isArcB(a.b) || k >= ns) continue; const g = segOf(s, k); if (!g.arc) continue;
+      const P0 = f(g.p0), P3 = f(g.p3), M = f(arcPt(g.arc, 0.5)), Q = f(arcPt(g.arc, 0.25)), nb = bOf3(P0, M, P3), A2 = nb != null ? arcOfB(P0, P3, nb) : null;
+      a._b2 = A2 && Math.abs(Math.hypot(Q[0] - A2.x, Q[1] - A2.y) - A2.r) < 1e-6 * Math.max(1, A2.r) ? nb : null; } }
   for (const n of s.nodes) {
     const p = f([n.x, n.y]);
     if (n.i) { const q = f([n.x + n.i[0], n.y + n.i[1]]); n.i = [q[0] - p[0], q[1] - p[1]]; }
     if (n.o) { const q = f([n.x + n.o[0], n.y + n.o[1]]); n.o = [q[0] - p[0], q[1] - p[1]]; }
     n.x = p[0]; n.y = p[1];
+    if ('_b2' in n) { if (n._b2 != null) n.b = n._b2; else delete n.b; delete n._b2; ARC_H.delete(n); }
   }
   return refresh(s);
 }
-const reverseNodes = ns => ns.slice().reverse().map(n => { const c = cloneNode(n), t = c.i; c.i = c.o; c.o = t; return c; });
+const reverseNodes = ns => { const N = ns.length; return ns.slice().reverse().map((n, j) => { const c = cloneNode(n), t = c.i; c.i = c.o; c.o = t; delete c.b; const src = ns[((N - 2 - j) % N + N) % N]; if (isArcB(src.b)) c.b = -src.b; return c; }); }; // un arc parcouru à l'envers : bombé de signe opposé, porté par l'autre extrémité
 const segIsLine = (s, k) => { const n = s.nodes.length; return !s.nodes[((k % n) + n) % n].o && !s.nodes[(k + 1) % n].i; };
 function cornerNodes(s, i, kind, val, frac) {
   const n = s.nodes.length, Pn = s.nodes[(i - 1 + n) % n], V = s.nodes[i], Qn = s.nodes[(i + 1) % n];
@@ -116,6 +159,7 @@ function cornerNodes(s, i, kind, val, frac) {
 // ---------- congé / chanfrein sur n'importe quel coin (droite–courbe, courbe–courbe) ----------
 function bezD(g, t) {
   if (g.line) return [g.p3[0] - g.p0[0], g.p3[1] - g.p0[1]];
+  if (g.arc) { const A = g.arc, a = A.a0 + A.sw * t; return [-Math.sin(a) * A.r * A.sw, Math.cos(a) * A.r * A.sw]; }
   const u = 1 - t, f = (a, b, c, d) => 3 * (u * u * (b - a) + 2 * u * t * (c - b) + t * t * (d - c));
   return [f(g.p0[0], g.c1[0], g.c2[0], g.p3[0]), f(g.p0[1], g.c1[1], g.c2[1], g.p3[1])];
 }
@@ -158,7 +202,9 @@ function applyCorner(s, i, kind, val, frac) {
   const pa = splitSeg(gA, tA)[0], pb = splitSeg(gB, tB)[1], TA = pa.p3, TB = pb.p0;
   if (!pa.line) P.o = [pa.c1[0] - P.x, pa.c1[1] - P.y];
   if (!pb.line) Q.i = [pb.c2[0] - Q.x, pb.c2[1] - Q.y];
+  if (pa.arc) { P.b = pa.b; ARC_H.delete(P); } else delete P.b;
   const nA = NODE(TA[0], TA[1], pa.line ? null : [pa.c2[0] - TA[0], pa.c2[1] - TA[1]]), nB = NODE(TB[0], TB[1], null, pb.line ? null : [pb.c1[0] - TB[0], pb.c1[1] - TB[1]]);
+  if (pb.arc) nB.b = pb.b;
   let mid = [nA, nB];
   if (kind !== 'chamfer') {
     const a0 = Math.atan2(TA[1] - C[1], TA[0] - C[0]); let sw = Math.atan2(TB[1] - C[1], TB[0] - C[0]) - a0;
@@ -216,7 +262,7 @@ function extractNodes(s, u0, u1) {
     if (!out.length) out.push(NODE(g.p0[0], g.p0[1]));
     const last = out[out.length - 1];
     if (g.line) out.push(NODE(g.p3[0], g.p3[1]));
-    else { last.o = [g.c1[0] - g.p0[0], g.c1[1] - g.p0[1]]; out.push(NODE(g.p3[0], g.p3[1], [g.c2[0] - g.p3[0], g.c2[1] - g.p3[1]], null)); }
+    else { last.o = [g.c1[0] - g.p0[0], g.c1[1] - g.p0[1]]; if (g.arc) last.b = g.b; out.push(NODE(g.p3[0], g.p3[1], [g.c2[0] - g.p3[0], g.c2[1] - g.p3[1]], null)); }
   }
   return out;
 }
@@ -225,7 +271,7 @@ function insertNode(s, u) {
   const n = s.nodes.length, a = s.nodes[k], b = s.nodes[(k + 1) % n], g = segOf(s, k), [L, R] = splitSeg(g, t), F = L.p3;
   let nn;
   if (g.line) nn = NODE(F[0], F[1]);
-  else { a.o = [L.c1[0] - L.p0[0], L.c1[1] - L.p0[1]]; nn = NODE(F[0], F[1], [L.c2[0] - F[0], L.c2[1] - F[1]], [R.c1[0] - F[0], R.c1[1] - F[1]], true); b.i = [R.c2[0] - R.p3[0], R.c2[1] - R.p3[1]]; }
+  else { a.o = [L.c1[0] - L.p0[0], L.c1[1] - L.p0[1]]; nn = NODE(F[0], F[1], [L.c2[0] - F[0], L.c2[1] - F[1]], [R.c1[0] - F[0], R.c1[1] - F[1]], true); b.i = [R.c2[0] - R.p3[0], R.c2[1] - R.p3[1]]; if (g.arc) { a.b = L.b; nn.b = R.b; ARC_H.delete(a); } }
   s.nodes.splice(k + 1, 0, nn); refresh(s); return k + 1;
 }
 // position paramétrique la plus proche d'un point

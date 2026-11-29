@@ -33,6 +33,7 @@ const CAS = {
   percages: ['grbl', 'grblhal', 'linuxcnc', 'mach3'], // les cycles G81/G82/G83 dépendent du post-processeur
   'double-face': ['grbl'],
   arcs: ['grbl', 'linuxcnc'], // G2/G3 exacts (coins arrondis, cercles, arcs)
+  'vrais-arcs': ['grbl'], // arcs du dessin (bombé), 1.485
   'boite-filetee': ['grbl'], filetage: ['grbl'], 'dome-vcarve-projete': ['grbl'],
   'inlay-e': ['grbl'], 'inlay-javelot-10deg': ['grbl'], 'inlay-javelot-bezier': ['grbl'], 'soleil2-inlay': ['grbl'],
 };

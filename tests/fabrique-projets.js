@@ -23,6 +23,9 @@ const rectArrondi = (id, x, y, w, h, r, layer = 'l1') => ({ id, closed: true, la
 const rectCreuse = (id, x, y, w, h, r, layer = 'l1') => ({ id, closed: true, layer, g: null, nodes: [...arcN(x, y, r, Math.PI / 2, -Math.PI / 2), ...arcN(x + w, y, r, Math.PI, -Math.PI / 2), ...arcN(x + w, y + h, r, -Math.PI / 2, -Math.PI / 2), ...arcN(x, y + h, r, 0, -Math.PI / 2)] });
 const arcOuvert = (id, cx, cy, r, a0, sw, layer = 'l1') => ({ id, closed: false, layer, g: null, nodes: arcN(cx, cy, r, a0, sw) });
 const ellipse = (id, cx, cy, rx, ry, layer = 'l1') => { const kx = K4 * rx, ky = K4 * ry; return { id, closed: true, layer, g: null, nodes: [N(cx + rx, cy, [0, -ky], [0, ky], true), N(cx, cy + ry, [kx, 0], [-kx, 0], true), N(cx - rx, cy, [0, ky], [0, -ky], true), N(cx, cy - ry, [-kx, 0], [kx, 0], true)] }; };
+// vrais arcs (bombé b = tan(angle/4) sur le nœud de départ du segment, version 1.485)
+const NB = (x, y, b) => ({ x, y, i: null, o: null, sm: false, b });
+const tq = Math.tan(Math.PI / 8);
 const ligne = (id, pts, layer = 'l1') => ({ id, nodes: pts.map(([x, y]) => N(x, y)), closed: false, layer, g: null });
 
 const OUTILS = [
@@ -102,6 +105,20 @@ const PROJETS = {
     tp('Arc ouvert, sur la ligne', 'profile', 't1', ['ao'], { side: 'on', depth: 1.5 }),
     tp('Ellipse, intérieur', 'profile', 't1', ['el'], { side: 'in', depth: 3 }),
     tp('Coins creusés, poche', 'pocket', 't1', ['rc'], { depth: 3 }),
+  ]),
+  // vrais arcs : rectangle arrondi, demi-cercle ouvert, arc de 270°, cercle en 4 arcs, oblong
+  'vrais-arcs': projet('Vrais arcs', { w: 260, h: 180, t: 18 }, [
+    { id: 'va1', closed: true, layer: 'l1', g: null, nodes: [NB(32, 20, 0), NB(118, 20, tq), NB(130, 32, 0), NB(130, 88, tq), NB(118, 100, 0), NB(32, 100, tq), NB(20, 88, 0), NB(20, 32, tq)] },
+    { id: 'va2', closed: false, layer: 'l1', g: null, nodes: [NB(160, 40, 1), NB(220, 40)] },
+    { id: 'va3', closed: false, layer: 'l1', g: null, nodes: [NB(190, 150, Math.tan(3 * Math.PI / 8)), NB(160, 120)] },
+    { id: 'va4', closed: true, layer: 'l1', g: null, nodes: [NB(85, 140, tq), NB(60, 165, tq), NB(35, 140, tq), NB(60, 115, tq)] },
+    { id: 'va5', closed: true, layer: 'l1', g: null, nodes: [NB(140, 120, 0), NB(200, 120, 1), NB(200, 160, 0), NB(140, 160, 1)] },
+  ], [
+    tp('Rectangle arrondi (arcs), extérieur avec ponts', 'profile', 't2', ['va1'], { side: 'out', depth: 12, entry: 'ramp', rampLen: 10, tabs: true, tabN: 4, tabL: 10, tabH: 2 }),
+    tp('Demi-cercle ouvert, sur la ligne', 'profile', 't1', ['va2'], { side: 'on', depth: 2 }),
+    tp('Arc de 270°, sur la ligne', 'profile', 't1', ['va3'], { side: 'on', depth: 1 }),
+    tp('Cercle en 4 arcs, poche', 'pocket', 't2', ['va4'], { depth: 5 }),
+    tp('Oblong (2 demi-cercles), intérieur', 'profile', 't1', ['va5'], { side: 'in', depth: 4 }),
   ]),
 };
 
