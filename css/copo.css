@@ -649,3 +649,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .kb-msg button{padding:3px 10px;border:1px solid var(--line);border-radius:5px;background:var(--raised);color:var(--ink);font:inherit;cursor:pointer}
 .kb-msg button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 #kbQ{width:100%}
+.cw-ask .about-card{max-width:440px;gap:10px}.cw-ask .cw-btns{grid-auto-flow:column;justify-content:end;gap:8px;margin-top:8px}

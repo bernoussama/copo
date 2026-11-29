@@ -87,7 +87,7 @@ function bindImgPanel() {
   cw.addEventListener('drop', e => {
     const f = [...(e.dataTransfer.files || [])]; if (!f.length) return; e.preventDefault();
     const r = cv.getBoundingClientRect(), at = [wx(e.clientX - r.left), wy(e.clientY - r.top)];
-    const pj = f.find(x => /\.(copo|json)$/i.test(x.name)); if (pj) { pj.text().then(t => { try { openProjectText(t); setCurFile(pj.name); recentAdd(pj.name); } catch (er) { toast(er.message || 'Fichier illisible.'); } }); return; }
+    const pj = f.find(x => /\.(copo|json)$/i.test(x.name)); if (pj) { (typeof projGuard === 'function' ? projGuard(pj.name) : Promise.resolve(true)).then(ok => ok && pj.text()).then(t => { if (!t) return; try { openProjectText(t); setCurFile(pj.name); recentAdd(pj.name); } catch (er) { toast(er.message || 'Fichier illisible.'); } }); return; }
     const im = f.find(x => /^image\//.test(x.type) && !/svg/.test(x.type)), sv = f.find(x => /svg/.test(x.type) || /\.svg$/i.test(x.name)), pd = f.find(x => /\.(pdf|ai)$/i.test(x.name) || x.type === 'application/pdf');
     if (pd) { importPdfFile(pd); return; }
     if (f.some(x => pcbGerberName(x.name))) { pcbOpen(f.filter(x => pcbGerberName(x.name) || /\.txt$/i.test(x.name))); return; }
@@ -807,4 +807,23 @@ window.addEventListener('beforeunload', e => { if (projDirtyV && projHasWork() &
 (() => { if (typeof BroadcastChannel !== 'function') return; let bc; try { bc = new BroadcastChannel('copo' + (window.COPO_TEST ? '-test' : '')); } catch { return; } const me = Math.random().toString(36).slice(2); let told = false;
   bc.onmessage = e => { const m = e.data || {}; if (m.from === me) return; if (m.t === 'hello') bc.postMessage({ t: 'here', from: me }); if ((m.t === 'here' || m.t === 'hello') && !told) { told = true; setTimeout(() => toast(tr('COPO est déjà ouvert dans un autre onglet : la sauvegarde automatique est commune aux onglets. Enregistrez votre projet (Ctrl+S) avant de changer d’onglet.')), 1500); } };
   bc.postMessage({ t: 'hello', from: me }); })();
+// avant de remplacer un projet modifié et non enregistré : Enregistrer / Ne pas enregistrer / Annuler (vraie fenêtre de COPO)
+function projAskSave(next) {
+  return new Promise(res => {
+    const w = coMk('cowel cw-ask'); w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'caT');
+    const T = coT, cur = (typeof curFile === 'string' && curFile) ? curFile.replace(/\.(copo|json)$/i, '') : T('Sans titre');
+    w.innerHTML = '<div class="about-card"><b id="caT" style="font-size:15px">' + escHtml(trf('Enregistrer « {f} » avant de continuer ?', { f: cur })) + '</b><p>' + escHtml(next ? trf('Le projet en cours a des modifications non enregistrées ; ouvrir « {n} » va le remplacer.', { n: next }) : tr('Le projet en cours a des modifications non enregistrées ; il va être remplacé.')) + '</p>'
+      + '<div class="cw-btns"><button data-r="cancel">' + T('Annuler') + '</button><button data-r="discard">' + T('Ne pas enregistrer') + '</button><button class="primary" data-r="save">' + T('Enregistrer') + '</button></div></div>';
+    const done = r => { w.remove(); res(r); };
+    w.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) done(b.dataset.r); else if (e.target === w) done('cancel'); });
+    w.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done('cancel'); } });
+    setTimeout(() => { const b = w.querySelector('.primary'); if (b) b.focus(); }, 30);
+  });
+}
+async function projGuard(next) {
+  if (!(projDirtyV && projHasWork())) return true;
+  try { window.focus(); } catch { }
+  const r = await projAskSave(next); if (r === 'cancel') return false; if (r === 'discard') return true;
+  await projSave(false); return !projDirtyV; // enregistrement annulé ou impossible : on ne remplace pas le projet
+}
 
