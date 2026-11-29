@@ -47,19 +47,25 @@ function vzSync(im) {
   const p = vzP(im), G = vzGray(im), cvs = $('#vzCv'); if (!cvs) return;
   if (!G) { $('#vzInfo').textContent = tr('Image en cours de chargement…'); const el = ensureImg(im.id); if (el && !el.complete) el.addEventListener('load', () => { if (S.imgSel === im.id) vzSync(im); }, { once: true }); return; }
   if (p.t == null) p.t = vzOtsu(G);
-  $('#vzT').value = p.t; $('#vzL').value = p.l; { const sm = $('#vzSum'); if (sm) sm.textContent = trf('seuil {t} · lissage {l}', { t: p.t, l: p.l }); } $('#vzInv').checked = !!p.inv; $('#vzTv').textContent = p.t; $('#vzLv').textContent = p.l;
+  const ctr = p.mode === 'ctr'; $$('#vzMode button').forEach(b => b.setAttribute('aria-pressed', b.value === (ctr ? 'ctr' : 'out'))); { const g = $('#vzGo'); if (g) g.textContent = tr(ctr ? 'Créer les lignes' : 'Créer les contours'); }
+  $('#vzT').value = p.t; $('#vzL').value = p.l; { const sm = $('#vzSum'); if (sm) sm.textContent = (ctr ? tr('ligne médiane') + ' · ' : '') + trf('seuil {t} · lissage {l}', { t: p.t, l: p.l }); } $('#vzInv').checked = !!p.inv; $('#vzTv').textContent = p.t; $('#vzLv').textContent = p.l;
   cancelAnimationFrame(vzRaf); vzRaf = requestAnimationFrame(() => {
-    const loops = vzTrace(G, p.t, p.inv, p.l), Wc = Math.max(80, Math.min(Math.round(cvs.parentElement.clientWidth - 22 || 280), Math.round(170 * G.W / G.H))), k = Wc / G.W, Hc = Math.round(G.H * k);
+    const lines = ctr ? vzCenter(G, p.t, p.inv, p.l) : null, loops = ctr ? [] : vzTrace(G, p.t, p.inv, p.l), Wc = Math.max(80, Math.min(Math.round(cvs.parentElement.clientWidth - 22 || 280), Math.round(170 * G.W / G.H))), k = Wc / G.W, Hc = Math.round(G.H * k);
     cvs.width = Wc * devicePixelRatio; cvs.height = Hc * devicePixelRatio; cvs.style.height = Hc + 'px';
     const c = cvs.getContext('2d'); c.setTransform(devicePixelRatio * k, 0, 0, devicePixelRatio * k, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, G.W, G.H);
     c.globalAlpha = 0.35; c.drawImage(ensureImg(im.id), 0, 0, G.W, G.H); c.globalAlpha = 1;
     c.beginPath(); for (const lp of loops) { c.moveTo(lp[0][0], lp[0][1]); for (const q of lp) c.lineTo(q[0], q[1]); c.closePath(); }
     c.fillStyle = 'rgba(30,30,30,.55)'; c.fill('evenodd'); c.lineWidth = 1.4 / k; c.strokeStyle = '#e8590c'; c.stroke();
-    const nn = loops.reduce((a, lp) => a + lp.length, 0); $('#vzInfo').textContent = trf('{n} contours · {m} points', { n: loops.length, m: nn });
+    if (lines) { c.beginPath(); for (const L of lines) { c.moveTo(L.pts[0][0], L.pts[0][1]); for (const q of L.pts) c.lineTo(q[0], q[1]); if (L.closed) c.closePath(); } c.lineWidth = 2 / k; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#e8590c'; c.stroke(); c.fillStyle = '#1c7ed6'; for (const L of lines) if (!L.closed) for (const q of [L.pts[0], L.pts[L.pts.length - 1]]) { c.beginPath(); c.arc(q[0], q[1], 2.2 / k, 0, 7); c.fill(); } }
+    const nn = (lines || loops).reduce((a, lp) => a + (lp.pts || lp).length, 0); $('#vzInfo').textContent = lines ? trf('{n} traits · {m} points', { n: lines.length, m: nn }) : trf('{n} contours · {m} points', { n: loops.length, m: nn });
   });
 }
 function vzMake(im) {
   const p = vzP(im), G = vzGray(im); if (!G) return toast('Image pas encore chargée.');
+  if (p.mode === 'ctr') { const lines = vzCenter(G, p.t ?? vzOtsu(G), p.inv, p.l); if (!lines.length) return toast('Aucun trait trouvé : ajustez le seuil ou cochez Inverser.');
+    const f = imgFrame(im), map = q => f.P((q[0] / G.W - 0.5) * im.w, (0.5 - q[1] / G.H) * im.h), g = lines.length > 1 ? uid() : null; S.sel.clear(); S.imgSel = null; let n = 0;
+    for (const L of lines) { if (L.pts.length < 2) continue; const sh = mkShape(vzNodes(L.pts, p.l, map, !L.closed), L.closed, { g }); if (sh) { S.sel.add(sh.id); n++; } }
+    commit(); renderImgPanel(); renderSel(); draw(); return toast(trf('{n} traits créés (groupés). Vous pouvez masquer l’image.', { n })); }
   const loops = vzTrace(G, p.t ?? vzOtsu(G), p.inv, p.l); if (!loops.length) return toast('Aucun contour trouvé : ajustez le seuil ou cochez Inverser.');
   const f = imgFrame(im), map = q => f.P((q[0] / G.W - 0.5) * im.w, (0.5 - q[1] / G.H) * im.h), g = loops.length > 1 ? uid() : null;
   S.sel.clear(); S.imgSel = null; let n = 0;
@@ -76,7 +82,7 @@ function bindImgPanel() {
   $('#imO').oninput = () => { const im = S.imgSel && imgById(S.imgSel); if (!im) return; im.opacity = (+$('#imO').value) / 100; $('#imOv').textContent = $('#imO').value + ' %'; draw(); };
   $('#imO').onchange = () => commit(false);
   const vzIn = () => { const im = S.imgSel && imgById(S.imgSel); if (!im) return; const p = vzP(im); p.t = +$('#vzT').value; p.l = +$('#vzL').value; p.inv = $('#vzInv').checked; vzSync(im); };
-  $('#vzT').oninput = $('#vzL').oninput = $('#vzInv').onchange = vzIn; $('#vzT').onchange = $('#vzL').onchange = () => commit(false);
+  $('#vzT').oninput = $('#vzL').oninput = $('#vzInv').onchange = vzIn; $$('#vzMode button').forEach(b => b.onclick = () => { const im = S.imgSel && imgById(S.imgSel); if (!im) return; vzP(im).mode = b.value; commit(false); vzSync(im); }); $('#vzT').onchange = $('#vzL').onchange = () => commit(false);
   cw.addEventListener('dragover', e => { if ([...(e.dataTransfer.items || [])].some(i => i.kind === 'file')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   cw.addEventListener('drop', e => {
     const f = [...(e.dataTransfer.files || [])]; if (!f.length) return; e.preventDefault();

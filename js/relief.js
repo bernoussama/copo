@@ -882,9 +882,10 @@ function vzRdp(lp, tol) {
   const a = rd(lp.slice(0, far + 1)), b = rd(lp.slice(far).concat([lp[0]]));
   return a.concat(b.slice(1, -1));
 }
-function vzNodes(lp, l, map) {
+function vzNodes(lp, l, map, open) {
   const n = lp.length, P = lp.map(map), out = [];
   for (let i = 0; i < n; i++) {
+    if (open && (i === 0 || i === n - 1)) { out.push(NODE(P[i][0], P[i][1])); continue; } // extrémités d'un trait
     const p = P[i], a = P[(i - 1 + n) % n], b = P[(i + 1) % n], u = [p[0] - a[0], p[1] - a[1]], v = [b[0] - p[0], b[1] - p[1]];
     const ang = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
     if (l > 0 && ang < 1.0) { const t = [(b[0] - a[0]) / 6, (b[1] - a[1]) / 6], lu = Math.hypot(...u), lv = Math.hypot(...v), lt = Math.hypot(...t) * 2 || 1e-9;
@@ -892,5 +893,77 @@ function vzNodes(lp, l, map) {
     else out.push(NODE(p[0], p[1]));
   }
   return out;
+}
+// ---------- vectorisation en ligne médiane (centerline, comme autotrace dans Inkscape) ----------
+// zones sombres -> squelette (amincissement de Zhang-Suen) -> traits ouverts entre extrémités et croisements ;
+// les petites branches parasites (plus courtes que la demi-largeur du trait au croisement) sont retirées
+function vzCenter(G, t, inv, l) {
+  const { W, H } = G, src = vzBlur(G, Math.round(l / 2)), GW = W + 2, GH = H + 2, NN = GW * GH, M = new Uint8Array(NN);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = src[y * W + x]; if (inv ? v > t : v < t) M[(y + 1) * GW + x + 1] = 1; }
+  const minA = Math.max(4, (1 + l) * (1 + l) * 1.5), lab = new Int32Array(NN), st = [];
+  const comps = (val, conn8) => { lab.fill(0); let id = 0; const out = [];
+    for (let s = 0; s < NN; s++) { if (M[s] !== val || lab[s]) continue; id++; let n = 0, edge = false; st.length = 0; st.push(s); lab[s] = id; const px = [];
+      while (st.length) { const i = st.pop(); n++; px.push(i); const x = i % GW, y = (i / GW) | 0; if (x === 0 || y === 0 || x === GW - 1 || y === GH - 1) edge = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy || !conn8 && dx && dy) continue; const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const k = yy * GW + xx; if (M[k] === val && !lab[k]) { lab[k] = id; st.push(k); } } }
+      out.push({ n, edge, px }); }
+    return out; };
+  for (const c of comps(1, true)) if (c.n < minA) for (const i of c.px) M[i] = 0; // poussières
+  for (const c of comps(0, false)) if (!c.edge && c.n < minA) for (const i of c.px) M[i] = 1; // petits trous (sinon de petites boucles)
+  // distance au bord (chanfrein 3-4, en tiers de pixel) : demi-largeur du trait
+  const D = new Float32Array(NN); for (let i = 0; i < NN; i++) D[i] = M[i] ? 1e9 : 0;
+  for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) { const i = y * GW + x; if (!M[i]) continue; D[i] = Math.min(D[i], D[i - 1] + 3, D[i - GW] + 3, D[i - GW - 1] + 4, D[i - GW + 1] + 4); }
+  for (let y = GH - 2; y > 0; y--) for (let x = GW - 2; x > 0; x--) { const i = y * GW + x; if (!M[i]) continue; D[i] = Math.min(D[i], D[i + 1] + 3, D[i + GW] + 3, D[i + GW + 1] + 4, D[i + GW - 1] + 4); }
+  // amincissement de Zhang-Suen
+  let fg = []; for (let i = 0; i < NN; i++) if (M[i]) fg.push(i);
+  const O = [-GW, -GW + 1, 1, GW + 1, GW, GW - 1, -1, -GW - 1];
+  for (let changed = true; changed;) { changed = false;
+    for (let pass = 0; pass < 2; pass++) { const del = [];
+      for (const i of fg) { if (!M[i]) continue; const p = O.map(o => M[i + o]); let B = 0, A = 0; for (let k = 0; k < 8; k++) { B += p[k]; if (!p[k] && p[(k + 1) % 8]) A++; }
+        if (B < 2 || B > 6 || A !== 1) continue;
+        if (pass === 0 ? (p[0] && p[2] && p[4]) || (p[2] && p[4] && p[6]) : (p[0] && p[2] && p[6]) || (p[0] && p[4] && p[6])) continue;
+        del.push(i); }
+      if (del.length) { changed = true; for (const i of del) M[i] = 0; } }
+    fg = fg.filter(i => M[i]); }
+  // graphe : voisins en 4-connexité, et en diagonale seulement sans raccourci par un voisin commun (escaliers = 2 voisins)
+  const adj = i => { const r = []; for (const o of [-GW, 1, GW, -1]) if (M[i + o]) r.push(i + o);
+    for (const [o, a, b] of [[-GW + 1, -GW, 1], [GW + 1, 1, GW], [GW - 1, GW, -1], [-GW - 1, -1, -GW]]) if (M[i + o] && !M[i + a] && !M[i + b]) r.push(i + o); return r; };
+  const deg = new Uint8Array(NN); for (const i of fg) deg[i] = adj(i).length;
+  // croisements : pixels de degré ≥ 3 voisins regroupés, au barycentre
+  const cl = new Int32Array(NN).fill(-1), cls = [];
+  for (const i of fg) { if (deg[i] < 3 || cl[i] >= 0) continue; const id = cls.length, c = { px: [], x: 0, y: 0 }; cls.push(c); st.length = 0; st.push(i); cl[i] = id;
+    while (st.length) { const k = st.pop(); c.px.push(k); c.x += k % GW; c.y += (k / GW) | 0; for (const o of O) { const q = k + o; if (M[q] && deg[q] >= 3 && cl[q] < 0) { cl[q] = id; st.push(q); } } }
+    c.x /= c.px.length; c.y /= c.px.length; }
+  const vis = new Set(), ek = (a, b) => a < b ? a * NN + b : b * NN + a, P = [];
+  const walk = (s, n) => { const q = [s, n]; vis.add(ek(s, n)); let prev = s, cur = n;
+    while (deg[cur] === 2) { const nx = adj(cur).find(k => k !== prev && !vis.has(ek(cur, k))); if (nx === undefined) break; vis.add(ek(cur, nx)); q.push(nx); prev = cur; cur = nx; }
+    return q; };
+  for (const i of fg) if (deg[i] !== 2) for (const k of adj(i)) if (!vis.has(ek(i, k))) { const q = walk(i, k); P.push({ q, a: cl[q[0]], b: cl[q[q.length - 1]], closed: false }); }
+  for (const i of fg) if (deg[i] === 2) for (const k of adj(i)) if (!vis.has(ek(i, k))) { const q = walk(i, k); const c = q[q.length - 1] === q[0]; if (c) q.pop(); P.push({ q, a: -1, b: -1, closed: c }); }
+  // branches : on retire celles qui vont d'un croisement à une extrémité libre et sont plus courtes que la largeur du trait
+  let paths = P.filter(p => !(p.a >= 0 && p.a === p.b && p.q.length <= 3));
+  const len = p => p.q.length;
+  for (let it = 0; it < 3; it++) {
+    const cnt = new Map(); for (const p of paths) for (const c of [p.a, p.b]) if (c >= 0) cnt.set(c, (cnt.get(c) || 0) + 1);
+    const wAt = c => { let m = 0; for (const k of cls[c].px) m = Math.max(m, D[k]); return m / 3; };
+    let cut = false; paths = paths.filter(p => { if (p.closed) return true; const free = (p.a < 0) !== (p.b < 0), c = p.a >= 0 ? p.a : p.b; if (free && (cnt.get(c) || 0) >= 3 && len(p) < Math.max(3, 1.6 * wAt(c))) { cnt.set(c, cnt.get(c) - 1); cut = true; return false; } return true; });
+    // croisement qui ne relie plus que deux traits : un seul trait
+    for (let again = true; again;) { again = false; const by = new Map(); for (const p of paths) for (const c of new Set([p.a, p.b])) if (c >= 0) (by.get(c) || by.set(c, []).get(c)).push(p);
+      for (const [c, L] of by) { if (L.length !== 2 || L[0] === L[1]) continue; let [u, v] = L; const uq = u.b === c ? u.q : u.q.slice().reverse(), ua = u.b === c ? u.a : u.b, vq = v.a === c ? v.q : v.q.slice().reverse(), vb = v.a === c ? v.b : v.a;
+        const m = { q: uq.concat(vq.slice(1)), a: ua, b: vb, closed: false }; if (ua === c && vb === c) { m.a = m.b = -1; m.closed = true; } paths = paths.filter(p => p !== u && p !== v); paths.push(m); again = true; break; } }
+    if (!cut) break; }
+  const minL = Math.max(3, 1 + l);
+  const res = [];
+  for (const p of paths) { if (!p.closed && p.a < 0 && p.b < 0 && len(p) < minL) continue; if (p.closed && len(p) < minL * 2) continue;
+    let pts = p.q.map(k => [k % GW - 0.5, ((k / GW) | 0) - 0.5]); const n = pts.length;
+    if (!p.closed) { if (p.a >= 0) pts[0] = [cls[p.a].x - 0.5, cls[p.a].y - 0.5]; if (p.b >= 0) pts[n - 1] = [cls[p.b].x - 0.5, cls[p.b].y - 0.5]; }
+    for (let r = 0; r < 2; r++) pts = pts.map((q, i) => { if (!p.closed && (i === 0 || i === n - 1)) return q; const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n]; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4]; }); // escaliers adoucis
+    const tol = 0.35 + 0.22 * l;
+    if (p.closed) { if (pts.length > 2) res.push({ pts: vzRdp(pts, tol), closed: true }); continue; }
+    const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const sk = [[0, n - 1]];
+    while (sk.length) { const [a, b] = sk.pop(); const A = pts[a], B = pts[b], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-9; let md = -1, mi = -1;
+      for (let i = a + 1; i < b; i++) { const d = L > 1e-6 ? Math.abs((pts[i][0] - A[0]) * dy - (pts[i][1] - A[1]) * dx) / L : Math.hypot(pts[i][0] - A[0], pts[i][1] - A[1]); if (d > md) { md = d; mi = i; } }
+      if (md > tol) { keep[mi] = 1; sk.push([a, mi], [mi, b]); } }
+    res.push({ pts: pts.filter((_, i) => keep[i]), closed: false }); }
+  return res;
 }
 
