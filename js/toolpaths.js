@@ -613,12 +613,15 @@ function buildRelief(p, tool, shapes, M) {
       // pas latéral mesuré sur la surface (en 3D) : sur les flancs raides (bas d'un dôme, d'une sphère), les contours se resserrent, sinon la fraise y laisse de grosses crêtes (pièce trop grosse)
       const smp = L => { const o = []; for (const l of L) { let per = 0; for (let q = 1; q < l.length; q++) per += Math.hypot(l[q][0] - l[q - 1][0], l[q][1] - l[q - 1][1]); const m = Math.max(8, Math.min(40, Math.ceil(per / Math.max(step, 1)))); for (let q = 0; q < m; q++) { const P = l[Math.floor(q * l.length / m)]; o.push([P[0], P[1], Math.max(floor, Math.min(0, zAt(P[0], P[1])))]); } } return o; };
       const gap = (A, B) => { let mx = 0; for (const a of A) { let mn = Infinity; for (const b of B) { const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < mn) mn = d; } if (mn > mx) mx = mn; } return mx; };
+      // contour précédent échantillonné finement (pas/4) : l'écart se mesure jusqu'à la courbe, pas jusqu'à quelques points espacés
+      // (avant : au plus 40 points par contour, l'écart paraissait toujours trop grand sur un grand contour → centaines de contours très serrés, calcul très long)
+      const smpD = L => { const o = [], ds2 = Math.max(0.05, step / 4); for (const l of L) { const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds2)); for (let t = 0; t < n; t++) { const x = A[0] + (B[0] - A[0]) * t / n, y = A[1] + (B[1] - A[1]) * t / n; o.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } } } return o; };
       let d = -off - (under > 0 ? 0.05 : 0), L = offAt(d); /* contour exact : premier contour exactement au rayon de l'outil (avant : un demi-pas de grille en dedans, la fraise ne descendait pas au pied d'un flanc vertical : sphère trop grosse) */
-      if (L.length) { exact.push(rs(L)); let prev = smp(L);
+      if (L.length) { exact.push(rs(L)); let prev = smpD(L);
         for (let k = 0; k < 4000; k++) { let hi = d + step, Lh = offAt(hi); if (!Lh.length) break; let Sh = smp(Lh);
           if (gap(Sh, prev) > step * 1.15) { let lo = d; const dmin = Math.max(0.01, step / 40); for (let it = 0; it < 8 && hi - lo > dmin; it++) { const md = (lo + hi) / 2, Lm = offAt(md), Sm = Lm.length ? smp(Lm) : null; if (Sm && gap(Sm, prev) <= step * 1.15) { lo = md; } else { hi = md; Lh = Lm; Sh = Sm; } }
             if (lo - d >= dmin) { hi = lo; Lh = offAt(lo); Sh = smp(Lh); } else { hi = d + dmin; Lh = offAt(hi); if (!Lh.length) break; Sh = smp(Lh); } }
-          d = hi; exact.push(rs(Lh)); prev = Sh; } } } catch (e) { exact = null; } }
+          d = hi; exact.push(rs(Lh)); prev = smpD(Lh); } } } catch (e) { exact = null; } }
     let last = null; const nK = exact ? exact.length : lv.length;
     for (let kk = 0; kk < nK; kk++) { const k = p.rlFrom === 'in' ? nK - 1 - kk : kk, loops = exact ? exact[k] : iso(k); // départ du centre : contours du plus petit (le haut) au plus grand
       for (let pl of loops) { if (pl.length < 2) continue; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < cx * 1.5; let ar = 0; for (let k = 0; k + 1 < pl.length; k++) ar += pl[k][0] * pl[k + 1][1] - pl[k + 1][0] * pl[k][1];
@@ -1032,18 +1035,20 @@ function ilRelMale(tp, tool, M) {
   const fm = fc.dmoves || fc.moves; if (!fm || !fm.length) throw new Error(tr('Incrustation sur relief : le parcours femelle est vide.'));
   const face = fem.face === 2 ? 2 : 1, items = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === face);
   if (!items.length) throw new Error(face === 2 ? tr('Projection sur le relief : aucun relief visible sur la face 2.') : tr('Projection sur le relief : aucun relief visible.'));
-  const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0), mxA = +P.ilMx, pf = toolProf(tool), g = coneGeom(tool), th = g.th, R = tool.dia / 2;
+  let mxA = +P.ilMx; const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0), pf = toolProf(tool), g = coneGeom(tool), th = g.th, R = tool.dia / 2;
   const frames = (P.ilFrames || []).map(shapeById).filter(Boolean), mot = tp.shapeIds.map(shapeById).filter(s => s && !frames.includes(s));
   const reg = frames.length ? frames : mot; if (!reg.length) throw new Error('Les vecteurs de ce parcours ont été supprimés.');
   const bb = bbox(reg), regL = baseLoops(reg);
+  // correspondance mâle → femelle d'après la position actuelle des deux motifs (le mâle a pu être déplacé) : x_f = mxA − x, y_f = y − dyA
+  let dyA = 0; { const fs = fem.shapeIds.map(shapeById).filter(Boolean); if (fs.length && mot.length) { const bf = bbox(fs), bm = bbox(mot); mxA = (bf.x0 + bf.x1) / 2 + (bm.x0 + bm.x1) / 2; dyA = (bm.y0 + bm.y1) / 2 - (bf.y0 + bf.y1) / 2; } }
   // grille dans le repère du mâle, pas ≤ 0,1 mm ; la case (i, j) du mâle correspond au point (mxA − x, y) de la femelle
   const pad = R + 1, X0 = bb.x0 - pad, Y0 = bb.y0 - pad, W = bb.x1 - bb.x0 + 2 * pad, Hh = bb.y1 - bb.y0 + 2 * pad;
   let c = 0.1; while ((W / c + 1) * (Hh / c + 1) > 3.5e6) c *= 1.15;
   const nx = Math.ceil(W / c) + 1, ny = Math.ceil(Hh / c) + 1, N = nx * ny, XM = i => X0 + i * c, YM = j => Y0 + j * c, XF = i => mxA - XM(i);
-  const hz = relHeightFn(items, false), ZR = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = hz(XF(i), YM(j)); ZR[j * nx + i] = v === v ? v : 0; }
+  const hz = relHeightFn(items, false), ZR = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = hz(XF(i), YM(j) - dyA); ZR[j * nx + i] = v === v ? v : 0; }
   // enveloppe des cônes de la fraise femelle (le bord de la fraise compte jusqu'à la hauteur utile : D + E + marge)
   const ENV = new Float32Array(N).fill(Infinity), rK = Math.min(R, g.r(D + E + 2) + c), nk = Math.ceil(rK / c) + 1, fx0 = mxA - XM(nx - 1); // x femelle de la case i = nx − 1
-  const stamp = (x, y, z) => { const ci = (mxA - x - X0) / c, cj = (y - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
+  const stamp = (x, y, z) => { const ci = (mxA - x - X0) / c, cj = (y + dyA - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
     const i0 = Math.max(0, Math.ceil(ci - nk)), i1 = Math.min(nx - 1, Math.floor(ci + nk)), j0 = Math.max(0, Math.ceil(cj - nk)), j1 = Math.min(ny - 1, Math.floor(cj + nk));
     for (let j = j0; j <= j1; j++) { const dy = (j - cj) * c, dy2 = dy * dy, row = j * nx; for (let i = i0; i <= i1; i++) { const dx = (i - ci) * c, d2 = dx * dx + dy2; if (d2 > rK * rK) continue; const v = z + pf(Math.sqrt(d2)); if (v < ENV[row + i]) ENV[row + i] = v; } } };
   let px = null, py = 0, pz = 0, nst = 0;
@@ -1085,7 +1090,7 @@ function ilRelMale(tp, tool, M) {
   mb.up(M.safeZ);
   // contrôles : pente du relief sous le contour, épaisseur de planche
   const half = Math.atan(th) * 180 / Math.PI; let smax = 0; const fl = baseLoops(mot);
-  for (const l of fl) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], n = Math.max(1, Math.ceil(hyp(a, b) / 1)); for (let s = 0; s < n; s++) { const x = mxA - (a[0] + (b[0] - a[0]) * s / n), y = a[1] + (b[1] - a[1]) * s / n, e = 0.5, zx = (hz(x + e, y) - hz(x - e, y)) / (2 * e), zy = (hz(x, y + e) - hz(x, y - e)) / (2 * e); if (zx === zx && zy === zy) smax = Math.max(smax, Math.atan(Math.hypot(zx, zy)) * 180 / Math.PI); } }
+  for (const l of fl) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], n = Math.max(1, Math.ceil(hyp(a, b) / 1)); for (let s = 0; s < n; s++) { const x = mxA - (a[0] + (b[0] - a[0]) * s / n), y = a[1] + (b[1] - a[1]) * s / n - dyA, e = 0.5, zx = (hz(x + e, y) - hz(x - e, y)) / (2 * e), zy = (hz(x, y + e) - hz(x, y - e)) / (2 * e); if (zx === zx && zy === zy) smax = Math.max(smax, Math.atan(Math.hypot(zx, zy)) * 180 / Math.PI); } }
   if (smax > half - 1) warns.push(trf('Incrustation sur relief : la pente du relief sous le motif atteint {a}°, plus que le demi-angle de la fraise ({h}°). L’ajustement sera moins bon : prenez une fraise plus pointue.', { a: Math.round(smax), h: Math.round(half) }));
   const need = -zmin; if (need > S.stock.t - 0.5) warns.push(trf('Incrustation sur relief : le mâle demande une planche d’au moins {e} mm d’épaisseur (brut : {t} mm).', { e: fr(need + 1, 1), t: fr(S.stock.t, 1) }));
   const F2 = v => LANG === 'fr' ? fr(v, 2) : v.toFixed(2), info = trf('mâle calculé d’après la cavité de la femelle · prof. max {d} mm · pas {s} mm ({f} mm le long des parois) · après collage, refaites la finition du relief pour araser le mâle', { d: F2(need), s: F2(st), f: F2(sj * c) });
