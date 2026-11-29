@@ -66,9 +66,20 @@ function drawImgHandles(C) {
   ctx.restore();
 }
 function imgCursor(X, Y) { const h = relHandleAt(X, Y) || imgHandleAt(X, Y); if (h) return h.kind === 'irot' ? 'grab' : h.kind === 'iedge' ? 'move' : 'nwse-resize'; return null; }
+// déplacement d'une image ou d'un relief : le centre, les coins et les milieux des côtés s'accrochent aux points (brut, nœuds, milieux, intersections, centres…) ;
+// sinon les bords et le centre s'alignent sur les repères et le brut, et le centre suit la grille
+function imgMoveSnap(im, c0) {
+  const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], L = (a, b) => [u[0] * a + v[0] * b, u[1] * a + v[1] * b], w = im.w / 2, h = im.h / 2;
+  const A = [L(0, 0), L(-w, -h), L(w, -h), L(w, h), L(-w, h), L(0, -h), L(w, 0), L(0, h), L(-w, 0)];
+  let best = null; for (const a of A) { const t = [c0[0] + a[0], c0[1] + a[1]], q = snap(t); if (snapMark && snapMark.k !== 'gd') { const d = hyp(q, t); if (!best || d < best.d - 1e-9) best = { d, c: [q[0] - a[0], q[1] - a[1]], m: snapMark }; } }
+  if (best) { snapMark = best.m; return best.c; }
+  const q = snap(c0); if (snapMark) return q; // repère sous le centre
+  const cs = A.slice(1, 5).map(a => [q[0] + a[0], q[1] + a[1]]), b = { x0: Math.min(...cs.map(c => c[0])), x1: Math.max(...cs.map(c => c[0])), y0: Math.min(...cs.map(c => c[1])), y1: Math.max(...cs.map(c => c[1])) }, [dx, dy] = moveAlign(b, 0, 0);
+  return [q[0] + dx, q[1] + dy];
+}
 function imgDragMove(D, p, e) {
   const im = D.im;
-  if (D.mode === 'imove') { if (D.rel) relDragBegin(im); const q = snap([p[0] + D.off[0], p[1] + D.off[1]]); im.x = q[0]; im.y = q[1]; setCoords(p, 'Centre ' + fr(outXY(im.x, im.y)[0]) + ' / ' + fr(outXY(im.x, im.y)[1])); }
+  if (D.mode === 'imove') { if (D.rel) relDragBegin(im); const c0 = [p[0] + D.off[0], p[1] + D.off[1]], q = imgMoveSnap(im, c0); im.x = q[0]; im.y = q[1]; setCoords(p, 'Centre ' + fr(outXY(im.x, im.y)[0]) + ' / ' + fr(outXY(im.x, im.y)[1])); }
   else if (D.mode === 'iscale') {
     const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], d = [p[0] - D.anchor[0], p[1] - D.anchor[1]];
     let w = Math.max(1, (d[0] * u[0] + d[1] * u[1]) * D.sgn[0]), h = Math.max(1, (d[0] * v[0] + d[1] * v[1]) * D.sgn[1]);
