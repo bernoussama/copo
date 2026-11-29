@@ -26,7 +26,8 @@ function tpAutoName(fn, layer, tool, face, except) { const F = TPN_FN[LANG === '
 function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'out') : type === 'relief' ? 'relief:' + (p.rlOp === 'finish' ? 'finish' : 'rough') : type === 'pocket' && p.rest ? 'rest' : type; }
 const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', relief: 'Relief' };
 const SIDE_LBL = { out: 'extérieur', in: 'intérieur', on: 'sur la ligne' };
-const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
+const LS_P = window.COPO_TEST ? 'copotest:' : ''; // version test (test.html) : machines, projet et réglages gardés à part de la version normale
+const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS_P + k, v); } catch { } } };
 const RB = 18; // largeur des règles en px
 
 const DEFAULT_TOOLS = () => [

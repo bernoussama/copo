@@ -1,0 +1,20 @@
+// Fabrique test.html (version test de COPO, badge TEST) à partir d'index.html :
+//   node tools/make-test.js
+// La version test charge les mêmes fichiers css/, js/ et lang/ que la version normale ; elle s'en distingue par
+// window.COPO_TEST : ses machines, projet et réglages sont gardés à part (préfixe « copotest: » dans le navigateur).
+// Pour essayer une modification sans toucher au site normal : la faire dans des copies des fichiers concernés
+// (par exemple js/machine-test.js) et changer leur nom ci-dessous dans TEST_FILES.
+'use strict';
+const fs = require('node:fs'), path = require('node:path');
+const R = path.resolve(__dirname, '..');
+const TEST_FILES = {}; // { 'js/machine.js': 'js/machine-test.js' }
+let s = fs.readFileSync(path.join(R, 'index.html'), 'utf8');
+const rep = (a, b) => { if (!s.includes(a)) throw new Error('introuvable dans index.html : ' + a.slice(0, 60)); s = s.replace(a, b); };
+rep('<title>COPO</title>\n', '<title>COPO — version test</title>\n<meta name="robots" content="noindex">\n');
+rep('<link rel="canonical" href="https://copo-cnc.fr/copo/">\n', '');
+rep('</head>', '<style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>\n</head>');
+rep('      <b>COPO</b>\n', '      <b>COPO</b>\n<span class="testbadge" title="Version test : ses réglages sont gardés à part de la version normale.">TEST</span>\n');
+rep('<script src="lang/en.js', '<script>window.COPO_TEST = true;</script>\n<script src="lang/en.js');
+for (const [a, b] of Object.entries(TEST_FILES)) rep('src="' + a + '?', 'src="' + b + '?');
+fs.writeFileSync(path.join(R, 'test.html'), s);
+console.log('test.html écrit');
