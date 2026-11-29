@@ -46,7 +46,7 @@ let copoReadyGo; const COPO_READY = new Promise(r => { copoReadyGo = r; });
 
 const langOf = k => COPO_LANGS.find(l => l.k === k), langOk = k => { const L = langOf(k); return !!L && (!L.file || !!LDICT[k]); };
 let LANG = (() => { try { const v = localStorage.getItem('copo.lang'); if (langOk(v)) return v; } catch { } const nav = (navigator.language || 'fr').toLowerCase(), L = COPO_LANGS.find(l => nav.startsWith(l.k)); return L && langOk(L.k) ? L.k : 'en'; })();
-const LD = () => (LANG !== 'fr' && LANG !== 'en' && LDICT[LANG]) || null; /* dictionnaire de la langue chargée (hors français et anglais) */
+const LD = () => (LANG !== 'fr' && LANG !== 'en' && typeof LDICT !== 'undefined' && LDICT[LANG]) || null; /* dictionnaire de la langue chargée (hors français et anglais) */
 let trRe = null, trReL = null;
 function trBuild() { trReL = LANG; const X = LD();
   const L = '[A-Za-zÀ-ÿŒœ]', isL = c => /[A-Za-zÀ-ÿŒœ]/.test(c), esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

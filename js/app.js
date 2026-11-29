@@ -853,8 +853,9 @@ function wkBoot() {
       else if (st.type === 'VariableDeclaration') { out += 'var ' + r.names.join(', ') + ';\n'; for (const d of st.declarations) if (d.init) out += 'try { (' + src.slice(d.id.start, d.id.end) + ' = ' + src.slice(d.init.start, d.init.end) + '); } catch (e) { }\n'; } }
     return out; };
   const ops = {
-    init(m) { importScripts(...m.libs, m.acorn); (0, eval)(build(m.src, m.roots)); return true; },
+    init(m) { importScripts(...m.libs, m.acorn); self.LDICT = {}; (0, eval)(build(m.src, m.roots)); return true; }, // dictionnaires des langues (hors FR/EN) : reçus avec les tâches (issue #36)
     tp(m) { /* état du projet, langue, grilles de relief (seulement celles qui ont changé) ; le parcours est calculé dans la copie du projet */
+      if (m.ld) self.LDICT[m.lang] = m.ld;
       S = m.S; LANG = m.lang; for (const id of Object.keys(relGrid)) if (!m.gridIds.includes(id)) delete relGrid[id];
       for (const id in m.grids) { relGrid[id] = m.grids[id]; relSm.delete(id); } relDirty = true; relCache = null;
       const tp = S.tps.find(t => t.id === m.tid), t0 = performance.now(); computeTP(tp); const r = {}; for (const k of m.keys) r[k] = tp[k]; return { r, ms: performance.now() - t0 }; },
@@ -879,7 +880,7 @@ function wkStart() {
     const own = [...document.scripts].filter(s => !s.src || /\/(js|lang)\/[^/]+\.js(\?|$)/.test(s.src)), libs = [...document.scripts].filter(s => s.src && /clipper|delaunay/i.test(s.src)).map(s => s.src);
     const srcP = Promise.all(own.map(s => s.src ? fetch(s.src).then(r => { if (!r.ok) throw new Error(s.src + ' : ' + r.status); return r.text(); }) : s.textContent)).then(L => L.join('\n;\n'));
     const url = URL.createObjectURL(new Blob(['(' + wkBoot.toString() + ')();'], { type: 'text/javascript' })), w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), 30000);
-    WK.w = w; w.onmessage = e => { const m = e.data, c = WK.cb.get(m.id); if (!c) return; WK.cb.delete(m.id); if (m.err) c.rej(new Error(m.err)); else c.res(m.r); };
+    WK.w = w; WK.ld = new Set(); w.onmessage = e => { const m = e.data, c = WK.cb.get(m.id); if (!c) return; WK.cb.delete(m.id); if (m.err) c.rej(new Error(m.err)); else c.res(m.r); };
     w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); wkFail(e && e.message); };
     WK.ready = new Promise((res, rej) => WK.cb.set(0, { res, rej })); srcP.then(src => w.postMessage({ id: 0, op: 'init', src, libs, acorn: new URL('lib/acorn.min.js', location.href).href, roots: WK_ROOTS }), e => { const c = WK.cb.get(0); WK.cb.delete(0); if (c) c.rej(e); });
     WK.ready.catch(e => { console.warn('COPO : calculs en tâche de fond indisponibles', e && e.message); wkFail(); });
@@ -901,7 +902,8 @@ function tpRunWorker(tp) {
   const had = !!tp.moves, par = tp.vclrOf, gridIds = Object.keys(relGrid), grids = {}; for (const id of gridIds) { const g = relGrid[id]; if (g && typeof g === 'object' && !WK.sent.has(g)) grids[id] = g; }
   const S2 = {}; for (const k of ['stock', 'shapes', 'tools', 'images', 'relief', 'layers', 'machine', 'ui', 'meta', 'font', 'guides']) S2[k] = S[k]; S2.tps = S.tps.map(t => t === tp || t.id !== par ? wkStrip(t) : t);
   const pill = !TP_BUSY; if (pill) busyOn(trf('Calcul du parcours « {n} »…', { n: tp.name || '' }), true); const done = () => { if (pill) busyOff(); }; /* pendant « Calcul des parcours : n / t », la barre suffit (pas de roue en plus) */
-  return wkCall('tp', { S: S2, lang: LANG, gridIds, grids, tid: tp.id, keys: TPC_K.concat(['p', 'toolId', 'face']) }).finally(done).then(res => {
+  const ld = LANG !== 'fr' && LANG !== 'en' && LDICT[LANG] && !(WK.ld || (WK.ld = new Set())).has(LANG) ? LDICT[LANG] : null; if (ld) WK.ld.add(LANG); // dictionnaire envoyé une fois par langue
+  return wkCall('tp', { S: S2, lang: LANG, ld, gridIds, grids, tid: tp.id, keys: TPC_K.concat(['p', 'toolId', 'face']) }).finally(done).then(res => {
     for (const id in grids) WK.sent.add(grids[id]);
     if (!S.tps.includes(tp)) return;
     if (tpSig(tp) !== sig) { tp.stale = true; if (!tpManual()) tpLater(); return; } /* modifié pendant le calcul : refait plus tard */
