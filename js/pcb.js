@@ -610,7 +610,7 @@ function wheelKind(e) { if (e.ctrlKey) return 'zoom'; /* pincement (Chrome, Fire
   WHK = { k: tp ? 'pan' : 'zoom', t: now }; return WHK.k; }
 /* vue 3D : déplacement et rotation au pavé tactile (mêmes calculs que le glisser à la souris) */
 function camPanPx(ST, c, dx, dy) { const k = ST.dist / c.clientHeight * 0.75, cy = Math.cos(ST.yaw), sy_ = Math.sin(ST.yaw), sp = Math.sin(ST.pitch), right = [-sy_, cy, 0], up = [-cy * sp, -sy_ * sp, Math.cos(ST.pitch)]; for (let i = 0; i < 3; i++) ST.tgt[i] += (-dx * right[i] + dy * up[i]) * k; }
-function wheel3d(ST, e, c, dmin, dmax) { if (wheelKind(e) === 'zoom') { camZoom(ST, e, c, ST.mvp, Math.exp(e.deltaY * 0.0012), dmin, dmax); return; }
+function wheel3d(ST, e, c, dmin, dmax) { if (wheelKind(e) === 'zoom') { camZoom(ST, e, c, ST.mvp, Math.exp(e.deltaY * (e.ctrlKey && Math.abs(e.deltaY) < 40 ? 0.01 : 0.0012)), dmin, dmax); return; }
   if (e.shiftKey) camOrbit(ST, e.deltaX * 0.006, -e.deltaY * 0.006); else camPanPx(ST, c, -e.deltaX, -e.deltaY); }
 /* Safari : le pincement arrive en « gesture » (pas en molette) */
-function gesturePinch(el, onScale) { let s0 = 1; el.addEventListener('gesturestart', e => { e.preventDefault(); s0 = 1; }); el.addEventListener('gesturechange', e => { e.preventDefault(); const k = e.scale / s0; s0 = e.scale; if (k > 0 && isFinite(k)) onScale(k, e); }); el.addEventListener('gestureend', e => e.preventDefault()); }
+function gesturePinch(el, onScale) { let s0 = 1; el.addEventListener('gesturestart', e => { e.preventDefault(); s0 = 1; }); el.addEventListener('gesturechange', e => { e.preventDefault(); const k = Math.pow(e.scale / s0, 2); s0 = e.scale; if (k > 0 && isFinite(k)) onScale(k, e); /* Safari : zoom deux fois plus ample que l'écartement des doigts */ }); el.addEventListener('gestureend', e => e.preventDefault()); }

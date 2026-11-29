@@ -3,6 +3,9 @@
 // ---------- souris / tactile ----------
 let penCont = null, drag = null, pen = [], arcSt = [], dimSt = [], hover = null, hoverCorner = null, hoverEdge = null; const pointers = new Map(); let pinch = null, spaceDown = false;
 const DRAG_MIN = () => lastPtrType === 'touch' || lastPtrType === 'pen' ? 10 : 6; // seuil (px) avant qu'un glisser ne déplace l'objet
+const ROT_CUR = 'url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M18.5 9.5A7 7 0 1 0 19 14%22 stroke=%22%23fff%22 stroke-width=%224.2%22/%3E%3Cpath d=%22M19.5 4.5v5h-5%22 stroke=%22%23fff%22 stroke-width=%224.2%22/%3E%3Cpath d=%22M18.5 9.5A7 7 0 1 0 19 14%22 stroke=%22%23111%22 stroke-width=%222%22/%3E%3Cpath d=%22M19.5 4.5v5h-5%22 stroke=%22%23111%22 stroke-width=%222%22/%3E%3C/g%3E%3C/svg%3E") 12 12, alias'; // curseur de rotation (flèche circulaire)
+// pas de rotation : Maj ou Ctrl (Cmd) : 15° ; Maj + Ctrl (Cmd) ou Maj + Alt (Option) : 1° ; touches lues sur l'événement et au clavier
+const rotStep = e => { const c = e.ctrlKey || e.metaKey || (typeof ctrlHeld !== 'undefined' && ctrlHeld), s = e.shiftKey || (typeof shiftHeld !== 'undefined' && shiftHeld); return s && (c || e.altKey) ? 1 : s || c ? 15 : 0; };
 let lastPtrType = 'mouse', shiftHeld = false, ctrlHeld = false; window.addEventListener('keydown', e => { if (e.key === 'Control' || e.key === 'Meta') ctrlHeld = true; }, true); window.addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta') ctrlHeld = false; }, true); window.addEventListener('blur', () => { ctrlHeld = false; }); window.addEventListener('keydown', e => { if (e.key === 'Shift') shiftHeld = true; }, true); window.addEventListener('keyup', e => { if (e.key === 'Shift') shiftHeld = false; }, true); window.addEventListener('blur', () => { shiftHeld = false; }); const downHist = [];
 const evPt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const restCursor = () => S.ui.tool === 'pan' ? 'grab' : (S.ui.tool === 'select' || S.ui.tool === 'nodes') ? 'default' : 'crosshair';
@@ -20,7 +23,7 @@ cv.addEventListener('pointerdown', e => {
     if (xh) {
       const ss = selShapes(), orig = ss.map(s => [s, s.nodes.map(cloneNode), +s.rot || 0]), piv0 = PIV && PIV.key === selKey() ? PIV.p.slice() : null;
       if (xh.k === 'p') drag = { mode: 'pivot', moved: false };
-      else if (xh.k === 'r') { const c = pivotPt().slice(); drag = { mode: 'srot', c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), orig, ra: orig.length ? shapeAng(orig[0][0]) : 0, ang: 0, moved: false }; cv.style.cursor = 'grabbing'; }
+      else if (xh.k === 'r') { const c = pivotPt().slice(); drag = { mode: 'srot', c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), orig, ra: orig.length ? shapeAng(orig[0][0]) : 0, ang: 0, moved: false }; cv.style.cursor = ROT_CUR; }
       else drag = { mode: 'sscale', h: xh, orig, piv0, moved: false };
       draw(); return;
     }
@@ -140,7 +143,7 @@ cv.addEventListener('pointermove', e => {
     if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.mode === 'imove' && !D.moved && D.X0 !== undefined && Math.hypot(X - D.X0, Y - D.Y0) < DRAG_MIN()) return; imgDragMove(D, p, e); return; }
     if (D.mode === 'tabdrag') { const pr = projectOnLoops(D.tp.loops, p); if (pr) { D.tp.p.tabPts[D.idx] = [pr.x, pr.y]; if (D.tp.tabs && D.tp.tabs[D.idx]) D.tp.tabs[D.idx] = { x: pr.x, y: pr.y, a: pr.a }; if (hyp(p, D.start) * S.view.s > 3) D.moved = true; draw(); } return; }
     if (D.mode === 'pivot') { const q = snap(p); PIV = { key: selKey(), p: q }; D.moved = true; const o = outXY(q[0], q[1]); setCoords(q, tr('Pivot') + ' ' + fr(o[0]) + ' / ' + fr(o[1])); rotSync(); draw(); return; }
-    if (D.mode === 'srot') { let ang = (Math.atan2(p[1] - D.c[1], p[0] - D.c[0]) - D.a0) * 180 / Math.PI; ang = normDeg(ang); const r0 = D.ra || 0; if (e.ctrlKey || e.metaKey || e.shiftKey) { const q = (e.ctrlKey || e.metaKey) && e.shiftKey ? 1 : 15; ang = normDeg(Math.round((r0 + ang) / q) * q - r0); } /* Maj seule : 15° aussi (habitude Mac, Illustrator…) */ // Ctrl : angle absolu par 15° (0, 15, 30…), Ctrl + Maj : par 1°
+    if (D.mode === 'srot') { let ang = (Math.atan2(p[1] - D.c[1], p[0] - D.c[0]) - D.a0) * 180 / Math.PI; ang = normDeg(ang); const r0 = D.ra || 0; { const q = rotStep(e); if (q) ang = normDeg(Math.round((r0 + ang) / q) * q - r0); } /* Maj seule : 15° aussi (habitude Mac, Illustrator…) */ // Ctrl : angle absolu par 15° (0, 15, 30…), Ctrl + Maj : par 1°
     const f = rotPts(D.c, ang); for (const [s, o] of D.orig) { s.nodes = o.map(cloneNode); transformShape(s, f); } D.ang = ang; D.moved = D.moved || Math.abs(ang) > 1e-9; setCoords(p, tr('Angle') + ' ' + fDeg(normDeg(r0 + ang))); draw(); return; }
     if (D.mode === 'sscale' && D.h.deg) { const h = D.h, a = h.deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), L = v => [v[0] * c + v[1] * sn, -v[0] * sn + v[1] * c], Wf = v => [v[0] * c - v[1] * sn, v[0] * sn + v[1] * c], q = L(snap(p, S.sel)), ax = h.la[0], ay = h.la[1], dxw = h.lw[0] - ax, dyw = h.lw[1] - ay;
       let kx = h.cx && Math.abs(dxw) > 1e-9 ? (q[0] - ax) / dxw : 1, ky = h.cy && Math.abs(dyw) > 1e-9 ? (q[1] - ay) / dyw : 1;
@@ -203,7 +206,7 @@ function endPointer(e) {
   else if (D.mode === 'guide') { if (X < RB || Y < RB || X > W || Y > H) guideDel(D.axis, D.i); renderGuides(); commit(false); }
   else if (D.mode === 'move') { if (D.moved) { commit(); renderSel(); } else if (D.wasSel) { S.xf = !xfOn(); S.xfKey = selKey(); draw(); } }
   else if (D.mode === 'pivot') { rotSync(); draw(); }
-  else if (D.mode === 'srot') { cv.style.cursor = 'grab'; if (D.moved) { for (const [s, , r0] of D.orig) s.rot = normDeg(r0 + D.ang); commit(); renderSel(); } }
+  else if (D.mode === 'srot') { cv.style.cursor = ROT_CUR; if (D.moved) { for (const [s, , r0] of D.orig) s.rot = normDeg(r0 + D.ang); commit(); renderSel(); } }
   else if (D.mode === 'sscale') { if (D.moved) { commit(); renderSel(); } }
   else if (D.mode === 'tabdrag') { if (!D.moved) D.tp.p.tabPts.splice(D.idx, 1); tabChanged(D.tp); }
   else if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.rel) { relDragEnd(); if (D.moved) { relBump(); relDirty = true; commit(false); draw(); } else { if (D.toggleXf) { RXF = !RXF; draw(); } relBarShow('cw', X, Y); } relPanel(); } else { if (D.moved) commit(false); else if (D.toggleXf) { IXF = !IXF; draw(); } renderImgPanel(); } }
@@ -243,7 +246,7 @@ cv.addEventListener('dblclick', e => {
   if (S.ui.tool === 'poly' && pen.length) { while (pen.length > 1 && Math.hypot(pen[pen.length - 1].x - pen[pen.length - 2].x, pen[pen.length - 1].y - pen[pen.length - 2].y) < 1e-6) pen.pop(); finishPen(false); return; }
   if (S.ui.tool === 'nodes' && S.ne) { const s = shapeById(S.ne.sid); if (s && edgeDist(s, p) < 7 / S.view.s) { const k = insertNode(s, paramAt(s, p).u); if (k >= 0) { S.ne.ni = k; S.ne.ms = null; S.ne.seg = null; commit(); draw(); } } }
 });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (wheelKind(e) === 'pan') { S.view.ox -= e.deltaX; S.view.oy -= e.deltaY; draw(); return; } const [X, Y] = evPt(e); const f = Math.exp(-e.deltaY * 0.0015); const s = Math.max(0.05, Math.min(200, S.view.s * f)); const px = wx(X), py = wy(Y); S.view.s = s; S.view.ox = X - px * s; S.view.oy = Y + py * s; draw(); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (wheelKind(e) === 'pan') { S.view.ox -= e.deltaX; S.view.oy -= e.deltaY; draw(); return; } const [X, Y] = evPt(e); const f = Math.exp(-e.deltaY * (e.ctrlKey && Math.abs(e.deltaY) < 40 ? 0.012 : 0.0015)); /* pincement du pavé tactile (Ctrl + petits pas) : plus rapide */ const s = Math.max(0.05, Math.min(200, S.view.s * f)); const px = wx(X), py = wy(Y); S.view.s = s; S.view.ox = X - px * s; S.view.oy = Y + py * s; draw(); }, { passive: false });
 gesturePinch(cv, (k, e) => { const [X, Y] = evPt(e), s = Math.max(0.05, Math.min(200, S.view.s * k)), px = wx(X), py = wy(Y); S.view.s = s; S.view.ox = X - px * s; S.view.oy = Y + py * s; draw(); });
 // ---------- polices SVG (polices à trait unique : Hershey, EMS, Relief, Routed Gothic…) ----------
 function svgFontFrom(data) {
@@ -1916,7 +1919,7 @@ function xfHandlesRot(deg) { const F = oFrame(deg), H = [], pad = 7, rp = 18;
     if (cx && cy) H.push({ k: 'r', cx, cy, X: sx(w[0]) + dir[0] / dl * rp * 1.41, Y: sy(w[1]) - dir[1] / dl * rp * 1.41 }); }
   return H; }
 function xfHandleAt(X, Y) { if (!pivotShown()) return null; const P = pivotPt(); if (P && Math.hypot(sx(P[0]) - X, sy(P[1]) - Y) < 9) return { k: 'p' }; let best = null, bd = 8; for (const h of xfHandles()) { const d = Math.hypot(h.X - X, h.Y - Y); if (d < bd) { bd = d; best = h; } } return best; }
-function xfCursor(X, Y) { const h = xfHandleAt(X, Y); if (!h) return null; if (h.k === 'p') return 'move'; if (h.k === 'r') return 'grab'; return !h.cx ? 'ns-resize' : !h.cy ? 'ew-resize' : h.cx * h.cy > 0 ? 'nesw-resize' : 'nwse-resize'; }
+function xfCursor(X, Y) { const h = xfHandleAt(X, Y); if (!h) return null; if (h.k === 'p') return 'move'; if (h.k === 'r') return ROT_CUR; return !h.cx ? 'ns-resize' : !h.cy ? 'ew-resize' : h.cx * h.cy > 0 ? 'nesw-resize' : 'nwse-resize'; }
 function drawXf(C) {
   if (!pivotShown()) return;
   const hs = xfHandles();

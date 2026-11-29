@@ -65,10 +65,11 @@ function drawImgHandles(C) {
   if (IXF && !im.locked) for (const h of relXfHandles(im)) { ctx.beginPath(); if (h.k === 's') ctx.rect(h.X - 4.5, h.Y - 4.5, 9, 9); else ctx.arc(h.X, h.Y, 5, 0, 7); ctx.fillStyle = h.k === 's' ? C.panel : C.acc; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = C.acc; ctx.stroke(); }
   ctx.restore();
 }
-function imgCursor(X, Y) { const h = relHandleAt(X, Y) || imgHandleAt(X, Y); if (h) return h.kind === 'irot' ? 'grab' : h.kind === 'iedge' ? 'move' : 'nwse-resize'; return null; }
+function imgCursor(X, Y) { const h = relHandleAt(X, Y) || imgHandleAt(X, Y); if (h) return h.kind === 'irot' ? ROT_CUR : h.kind === 'iedge' ? 'move' : 'nwse-resize'; return null; }
 // déplacement d'une image ou d'un relief : le centre, les coins et les milieux des côtés s'accrochent aux points (brut, nœuds, milieux, intersections, centres…) ;
 // sinon les bords et le centre s'alignent sur les repères et le brut, et le centre suit la grille
-function imgMoveSnap(im, c0) {
+function imgMoveSnap(im, c0) { const was = S.ui.snapStock; S.ui.snapStock = true; try { return imgMoveSnap1(im, c0); } finally { S.ui.snapStock = was; } } // une image s'accroche toujours au brut (coins, milieux, centre), même si cette accroche est coupée pour les vecteurs
+function imgMoveSnap1(im, c0) {
   const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], L = (a, b) => [u[0] * a + v[0] * b, u[1] * a + v[1] * b], w = im.w / 2, h = im.h / 2;
   const A = [L(0, 0), L(-w, -h), L(w, -h), L(w, h), L(-w, h), L(0, -h), L(w, 0), L(0, h), L(-w, 0)];
   let best = null; for (const a of A) { const t = [c0[0] + a[0], c0[1] + a[1]], q = snap(t); if (snapMark && snapMark.k !== 'gd') { const d = hyp(q, t); if (!best || d < best.d - 1e-9) best = { d, c: [q[0] - a[0], q[1] - a[1]], m: snapMark }; } }
@@ -93,7 +94,7 @@ function imgDragMove(D, p, e) {
     if (D.sgn[0]) im.w = L; else im.h = L; // poignée de côté : seule cette dimension change
     im.x = D.anchor[0] + ax[0] * sg * L / 2; im.y = D.anchor[1] + ax[1] * sg * L / 2; setCoords(p, fr(im.w) + ' × ' + fr(im.h) + ' mm');
   } else if (D.mode === 'irot') {
-    let a = D.rot0 + (Math.atan2(p[1] - im.y, p[0] - im.x) - D.a0) * 180 / Math.PI; if (e.ctrlKey || e.metaKey || e.shiftKey) { const q = (e.ctrlKey || e.metaKey) && e.shiftKey ? 1 : 15; a = Math.round(a / q) * q; }
+    let a = D.rot0 + (Math.atan2(p[1] - im.y, p[0] - im.x) - D.a0) * 180 / Math.PI; { const q = rotStep(e); if (q) a = Math.round(a / q) * q; }
     im.rot = ((a % 360) + 540) % 360 - 180; setCoords(p, 'Angle ' + fr(im.rot, 1) + '°');
   }
   D.moved = true; if (D.rel) { const now = performance.now(); if (!D.tR || now - D.tR > 70) { relDirty = true; D.tR = now; } relPanel(true); } else renderImgPanel(true); draw();
