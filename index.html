@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.493">
-<link rel="stylesheet" href="css/copo.css?v=1.493">
+<link rel="stylesheet" href="css/machine.css?v=1.494">
+<link rel="stylesheet" href="css/copo.css?v=1.494">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -466,8 +466,8 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
             <button data-act="relStl" title="Importe un modèle 3D (STL), vu de dessus et à l’échelle du fichier"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Fichier STL</button>
             <button data-act="relGray" title="Transforme l’image sélectionnée en relief (le clair est en haut)"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path class="bl" d="M3.5 16c3-2 4-6 7-6s4 5 6.5 5 3-2 3.5-2.5"/></svg>Niveaux de gris</button>
             <button data-act="relDome" title="Dôme depuis le bord des vecteurs fermés sélectionnés (vecteurs intérieurs : trous)"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M3 19h18"/><path d="M4 19c0-6 3.6-10 8-10s8 4 8 10"/></svg>Dôme</button>
-            <button data-act="relExt" title="Moulure le long des vecteurs sélectionnés"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M3 16c4-8 8 2 18-8"/><path class="bl dsh" d="M3 20c4-8 8 2 18-8"/></svg>Extrusion</button>
-            <button data-act="relSweep" title="Lissage entre deux rails (vecteurs ouverts), avec ou sans profils en travers"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M4 5c5 2 11 2 16 0"/><path d="M4 19c5-3 11-3 16 0"/><path class="bl" d="M8 6v11M12 6.5v10M16 6v11"/></svg>Lissage</button>
+            <button data-act="relExt" title="Moulure le long des vecteurs sélectionnés. Pour un profil dessiné : sélectionnez-le en dernier (vecteur ouvert, plus petit que les tracés)"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M3 16c4-8 8 2 18-8"/><path class="bl dsh" d="M3 20c4-8 8 2 18-8"/></svg>Extrusion</button>
+            <button data-act="relSweep" title="Lissage entre deux rails (ouverts, ou fermés comme deux cercles l’un dans l’autre), avec ou sans profils dessinés en travers d’un rail à l’autre ; plusieurs profils : la section passe de l’un à l’autre"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M4 5c5 2 11 2 16 0"/><path d="M4 19c5-3 11-3 16 0"/><path class="bl" d="M8 6v11M12 6.5v10M16 6v11"/></svg>Lissage</button>
             <button data-act="relLoft" title="Raccord entre deux contours fermés : sélectionnez un contour intérieur (le haut, par exemple un cercle) et un contour extérieur (le bas, par exemple une étoile) ; la pente va de l’un à l’autre"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M12 2.5l2.6 6.7 7 .5-5.4 4.5 1.8 6.9L12 17.3l-6 3.8 1.8-6.9-5.4-4.5 7-.5z"/><circle class="bl" cx="12" cy="12" r="3.2"/></svg>Raccord</button>
           </div>
         </section>
@@ -505,14 +505,16 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
             <div class="rlclip"><span id="rlClipT" class="hint"></span><div class="row" id="rlClipA"><button data-act="relClip" title="Limite le relief à l’intérieur des vecteurs fermés choisis (vecteurs intérieurs : trous)">Limiter par des vecteurs…</button><button data-act="relUnclip" id="rlUnclip">Retirer la limite</button></div><div class="row" id="rlClipB" hidden><button data-act="relClipOk" class="primary" id="rlClipOk">Valider la limite</button><button data-act="relClipNo">Annuler</button></div></div>
             <div id="rlGen" class="tabbox" hidden>
               <div class="g2">
-                <label id="rlGPRow">Profil<select id="rlGP"><option value="round">Rond</option><option value="angular">Angulaire (en pointe)</option><option value="flat">Plat</option><option value="ogee">Doucine (en S)</option><option value="concave">Concave (creusé)</option></select></label>
+                <label id="rlGPRow">Profil<select id="rlGP"><option value="round">Rond</option><option value="angular">Angulaire (en pointe)</option><option value="flat">Plat</option><option value="ogee">Doucine (en S)</option><option value="concave">Concave (creusé)</option><option value="custom" id="rlGPC">Profil dessiné</option></select></label>
+                <label id="rlGSideRow">Position<select id="rlGSide"><option value="center">Centrée sur le vecteur</option><option value="in" id="rlGSideIn">Intérieur</option><option value="out" id="rlGSideOut">Extérieur</option></select></label>
                 <label id="rlGWRow"><span id="rlGWL">Largeur du bord (mm, 0 = jusqu’au centre)</span><input data-u="len" type="number" id="rlGW" step="0.5" min="0"></label>
                 <label id="rlGSRow">Vecteur de profil<select id="rlGS"><option value="0">Vecteur 1</option><option value="1">Vecteur 2</option><option value="2">Vecteur 3</option></select></label>
                 <label id="rlGERow">Hauteur à la fin (% du début)<input type="number" id="rlGE" step="5" min="0" max="400"></label>
               </div>
               <p class="hint" id="rlGInfo" hidden></p>
+              <label class="chk" id="rlGSharpRow"><input type="checkbox" id="rlGSharp"> Coins vifs (en onglet, comme une moulure d’encadrement)</label>
               <label class="chk" id="rlGTRow"><input type="checkbox" id="rlGT"> Transition douce entre les profils</label>
-              <label class="chk" id="rlGFRow"><input type="checkbox" id="rlGF"> Retourner le profil (échanger les deux rails)</label>
+              <label class="chk" id="rlGFRow"><input type="checkbox" id="rlGF"> <span id="rlGFL">Retourner le profil (échanger les deux rails)</span></label>
               <label class="chk" id="rlGPrRow"><input type="checkbox" id="rlGPr"> Hauteur proportionnelle à la largeur entre les rails</label>
             </div>
             <label class="chk" id="rlInvRow"><input type="checkbox" id="rlInv"> Inverser (le foncé est en haut)</label>
@@ -756,7 +758,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.493</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.494</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1178,22 +1180,22 @@ window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.493"></script>
-<script src="js/core.js?v=1.493"></script>
-<script src="js/geometry.js?v=1.493"></script>
-<script src="js/toolpaths.js?v=1.493"></script>
-<script src="js/gcode.js?v=1.493"></script>
-<script src="js/shapes.js?v=1.493"></script>
-<script src="js/app.js?v=1.493"></script>
-<script src="js/drawing.js?v=1.493"></script>
-<script src="js/pcb.js?v=1.493"></script>
-<script src="js/ui.js?v=1.493"></script>
-<script src="js/gadgets.js?v=1.493"></script>
-<script src="js/panels.js?v=1.493"></script>
-<script src="js/simulation.js?v=1.493"></script>
-<script src="js/relief.js?v=1.493"></script>
-<script src="js/startup.js?v=1.493"></script>
-<script src="js/machine.js?v=1.493"></script>
+<script src="lang/en.js?v=1.494"></script>
+<script src="js/core.js?v=1.494"></script>
+<script src="js/geometry.js?v=1.494"></script>
+<script src="js/toolpaths.js?v=1.494"></script>
+<script src="js/gcode.js?v=1.494"></script>
+<script src="js/shapes.js?v=1.494"></script>
+<script src="js/app.js?v=1.494"></script>
+<script src="js/drawing.js?v=1.494"></script>
+<script src="js/pcb.js?v=1.494"></script>
+<script src="js/ui.js?v=1.494"></script>
+<script src="js/gadgets.js?v=1.494"></script>
+<script src="js/panels.js?v=1.494"></script>
+<script src="js/simulation.js?v=1.494"></script>
+<script src="js/relief.js?v=1.494"></script>
+<script src="js/startup.js?v=1.494"></script>
+<script src="js/machine.js?v=1.494"></script>
 
 </body>
 </html>

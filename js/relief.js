@@ -347,7 +347,7 @@ function relPanel(soft) {
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
-    { const G = it.gen; $('#rlGen').hidden = !G; if (G) { $('#rlGP').value = G.prof || 'round'; $('#rlGPRow').hidden = G.type === 'sweep'; $('#rlGSRow').hidden = !(G.type === 'sweep' && G.all); if (G.all) $('#rlGS').value = String(G.secIdx); set('#rlGW', +(+G.W || 0).toFixed(2)); $('#rlGWRow').hidden = G.type === 'sweep' || G.type === 'loft'; $('#rlGWL').textContent = tr(G.type === 'dome' ? 'Largeur du bord (mm, 0 = jusqu’au centre)' : 'Largeur (mm)'); $('#rlGERow').hidden = G.type !== 'sweep'; set('#rlGE', G.end ?? 100); $('#rlGPrRow').hidden = G.type !== 'sweep'; $('#rlGPr').checked = !!G.prop; $('#rlGFRow').hidden = !(G.all || G.profs); $('#rlGTRow').hidden = !(G.profs && G.profs.length > 1); $('#rlGT').checked = G.smoothT !== false; $('#rlGF').checked = !!G.secFlip; const pi = $('#rlGInfo'); if (pi) { pi.hidden = G.type !== 'sweep'; pi.textContent = G.type !== 'sweep' ? '' : G.profs ? trf('{n} profils, placés à {p} de la longueur des rails : la section passe de l’un à l’autre.', { n: G.profs.length, p: G.profs.map(q => Math.round(q.t * 100) + ' %').join(', ') }) : G.all ? tr('Un profil : la même section tout le long.') : tr('Sans profil : section ronde.'); } } } const g = relGrid[it.id];
+    { const G = it.gen; $('#rlGen').hidden = !G; if (G) { $('#rlGP').value = G.prof || 'round'; $('#rlGPRow').hidden = G.type === 'sweep'; $('#rlGSRow').hidden = !(G.type === 'sweep' && G.all); if (G.all) $('#rlGS').value = String(G.secIdx); set('#rlGW', +(+G.W || 0).toFixed(2)); $('#rlGWRow').hidden = G.type === 'sweep' || G.type === 'loft'; $('#rlGWL').textContent = tr(G.type === 'dome' ? 'Largeur du bord (mm, 0 = jusqu’au centre)' : 'Largeur (mm)'); $('#rlGERow').hidden = G.type !== 'sweep' || !!(G.polys[0] && G.polys[0].closed); set('#rlGE', G.end ?? 100); $('#rlGPrRow').hidden = G.type !== 'sweep'; $('#rlGPr').checked = !!G.prop; $('#rlGFRow').hidden = !(G.all || G.profs || (G.type === 'extrude' && G.sec && G.prof === 'custom')); { const t = G.type === 'extrude' ? 'Retourner le profil dessiné (de l’autre côté de la largeur)' : 'Retourner le profil (échanger les deux rails)'; if ($('#rlGFL').textContent !== t) $('#rlGFL').textContent = t; } { const ex = G.type === 'extrude', op = G.polys.every(p => !p.closed); $('#rlGSideRow').hidden = $('#rlGSharpRow').hidden = !ex; $('#rlGSide').value = G.side || 'center'; $('#rlGSharp').checked = !!G.sharp; $('#rlGPC').hidden = $('#rlGPC').disabled = !(ex && G.sec); if ($('#rlGSideIn').textContent !== (op ? 'À gauche du tracé' : 'Intérieur')) { $('#rlGSideIn').textContent = op ? 'À gauche du tracé' : 'Intérieur'; $('#rlGSideOut').textContent = op ? 'À droite du tracé' : 'Extérieur'; } } $('#rlGTRow').hidden = !(G.profs && G.profs.length > 1); $('#rlGT').checked = G.smoothT !== false; $('#rlGF').checked = !!G.secFlip; const pi = $('#rlGInfo'); if (pi) { pi.hidden = G.type !== 'sweep'; pi.textContent = G.type !== 'sweep' ? '' : G.profs ? trf('{n} profils, placés à {p} de la longueur des rails : la section passe de l’un à l’autre.', { n: G.profs.length, p: G.profs.map(q => Math.round(q.t * 100) + ' %').join(', ') }) : G.all ? tr('Un profil : la même section tout le long.') : tr('Sans profil : section ronde.'); } } } const g = relGrid[it.id];
     $('#rlInfo').textContent = (it.kind === 'stl' ? trf('Modèle STL {w} × {h} × {z} mm, {n} triangles.', { w: fr(it.nat[0], 1), h: fr(it.nat[1], 1), z: fr(it.nat[2], 1), n: (it.tris || 0).toLocaleString() }) + ' ' : '') + (g ? trf('Grille source {a} × {b} points ({p} mm par point).', { a: g.nx, b: g.ny, p: fr(it.w / (g.nx - 1), 2) }) : tr('Données absentes : réimportez le fichier.'));
   }
   $('#relShow').checked = S.relief.show !== false;
@@ -382,9 +382,11 @@ function bindRelPanel() {
   $('#rlMode').onchange = () => relSet(i => { i.mode = $('#rlMode').value; }); $('#rlInv').onchange = () => relSet(i => { i.invert = $('#rlInv').checked; });
   $('#rlCut').onchange = () => relSet(i => { i.cut = $('#rlCut').checked ? +$('#rlCutS').value || 8 : 0; }); $('#rlCutS').oninput = () => { $('#rlCutv').textContent = $('#rlCutS').value + ' %'; }; $('#rlCutS').onchange = () => relSet(i => { i.cut = +$('#rlCutS').value; });
   const regen = fn => { const it = relCur(); if (!it || !it.gen) return; fn(it.gen); try { relRegen(it); } catch (e) { toast(e.message); } relBump(); relDirty = true; commit(false); relPanel(true); draw(); };
-  $('#rlGP').onchange = () => regen(G => { G.prof = $('#rlGP').value; });
+  $('#rlGP').onchange = () => regen(G => { G.prof = $('#rlGP').value === 'custom' && !G.sec ? (G.prof || 'round') : $('#rlGP').value; });
+  $('#rlGSide').onchange = () => regen(G => { G.side = $('#rlGSide').value; });
+  $('#rlGSharp').onchange = () => regen(G => { G.sharp = $('#rlGSharp').checked; });
   $('#rlGS').onchange = () => regen(G => { relSweepRoles(G, +$('#rlGS').value); });
-  $('#rlGF').onchange = () => regen(G => { const f = $('#rlGF').checked; if (G.profs) { if (!!G.secFlip !== f) G.profs.forEach(q => q.sec = q.sec.slice().reverse()); G.secFlip = f; } else { G.secFlip = f; relSweepRoles(G, G.secIdx); } });
+  $('#rlGF').onchange = () => regen(G => { const f = $('#rlGF').checked; if (G.type === 'extrude') { if (G.sec && !!G.secFlip !== f) G.sec = G.sec.slice().reverse(); G.secFlip = f; } else if (G.profs) { if (!!G.secFlip !== f) G.profs.forEach(q => q.sec = q.sec.slice().reverse()); G.secFlip = f; } else { G.secFlip = f; relSweepRoles(G, G.secIdx); } });
   $('#rlGT').onchange = () => regen(G => { G.smoothT = $('#rlGT').checked; });
   $('#rlGW').onchange = () => regen(G => { const v = num('#rlGW'); if (v >= 0) G.W = v; });
   $('#rlGE').onchange = () => regen(G => { const v = num('#rlGE'); if (v >= 0) G.end = v; });
@@ -406,7 +408,7 @@ function relEDT(f, nx, ny) {
 }
 const relProf = (pr, t) => { t = Math.max(0, Math.min(1, t)); return pr === 'concave' ? 1 - Math.sqrt(1 - t * t) : pr === 'angular' ? t : pr === 'flat' ? 1 : pr === 'ogee' ? (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)) : Math.sqrt(1 - (1 - t) * (1 - t)); };
 function relGenGrid(G) {
-  const P = G.polys, pad = G.type === 'extrude' ? (+G.W || 1) / 2 + 0.5 : G.tight ? 0 : 0.5; /* dôme, raccord récents : cadre du relief = cadre du dessin (cercle de 50 → relief de 50 × 50) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const exNew = G.type === 'extrude' && ((G.side && G.side !== 'center') || G.sharp || (G.prof === 'custom' && G.sec)), exBand = Math.max(0.01, +G.W || 1), P = G.polys, pad = G.type === 'extrude' ? (exNew ? (G.side && G.side !== 'center' ? exBand : exBand / 2) * (G.sharp ? 4 : 1) + 0.5 : (+G.W || 1) / 2 + 0.5) : G.tight ? 0 : 0.5; /* dôme, raccord récents : cadre du relief = cadre du dessin (cercle de 50 → relief de 50 × 50) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const pl of P) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad; const W = x1 - x0, Hh = y1 - y0, c = Math.max(0.04, Math.max(W, Hh) / 1023), nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), N = nx * ny;
   const X = i => x0 + i * c, Y = j => y1 - j * c, h = new Float32Array(N).fill(NaN);
@@ -437,6 +439,7 @@ function relGenGrid(G) {
     const edt = pl => { const f = new Float64Array(N).fill(Infinity), a = [...pl.pts, pl.pts[0]]; for (let k = 0; k + 1 < a.length; k++) { const A = a[k], B = a[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / (c * 0.5))); for (let s2 = 0; s2 <= n; s2++) { const i = Math.round((A[0] + (B[0] - A[0]) * s2 / n - x0) / c), j = Math.round((y1 - (A[1] + (B[1] - A[1]) * s2 / n)) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) f[j * nx + i] = 0; } } relEDT(f, nx, ny); exactBand(f, segIdx([pl]), 24); return f; };
     const out = P[0], inn = P[1], inO = fill(out), inI = fill(inn), dO = edt(out), dI = edt(inn);
     for (let i = 0; i < N; i++) { if (!inO[i]) continue; if (inI[i]) { h[i] = 1; continue; } const a = dO[i], b = dI[i], t = a + b > 0 ? a / (a + b) : 0; h[i] = relProf(G.prof, t); }
+  } else if (G.type === 'extrude' && exNew) { relExtrudeNew(G, h, { nx, ny, c, X, Y }); // profil dessiné, intérieur / extérieur, coins vifs
   } else if (G.type === 'extrude') {
     const f = new Float64Array(N).fill(Infinity), hw = Math.max(c, (+G.W || 1) / 2);
     for (const pl of P) { const a = pl.closed ? [...pl.pts, pl.pts[0]] : pl.pts; for (let k = 0; k + 1 < a.length; k++) { const A = a[k], B = a[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / (c * 0.5))); for (let s = 0; s <= n; s++) { const x = A[0] + (B[0] - A[0]) * s / n, y = A[1] + (B[1] - A[1]) * s / n, i = Math.round((x - x0) / c), j = Math.round((y1 - y) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) f[j * nx + i] = 0; } } }
@@ -445,15 +448,18 @@ function relGenGrid(G) {
     const rs = pts => { const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return { pts, L, T: L[L.length - 1] }; };
     const at = (r, t) => { const s = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
     const sec = G.sec && G.sec.length > 1 ? G.sec : null, sAt = (S_, u) => { const x = Math.max(0, Math.min(1, u)) * (S_.length - 1), k = Math.min(S_.length - 2, Math.floor(x)); return S_[k] + (S_[k + 1] - S_[k]) * (x - k); }, secAt = u => sAt(sec, u);
-    const PR = G.profs && G.profs.length ? G.profs : null, hm = PR ? Math.max(...PR.map(q => q.h)) || 1 : 1;
+    const CLs = !!(P[0].closed && P[1].closed), PR0 = G.profs && G.profs.length ? G.profs : null, PR = PR0 && CLs && PR0.length > 1 ? [...PR0.slice(-2).map(q => ({ ...q, t: q.t - 1 })), ...PR0, ...PR0.slice(0, 2).map(q => ({ ...q, t: q.t + 1 }))] : PR0, /* rails fermés : la transition fait le tour (deux profils recopiés de chaque côté, même pente des deux côtés du départ) */ hm = PR ? Math.max(...PR.map(q => q.h)) || 1 : 1;
     const soft = G.smoothT !== false, multiAt = (u, t) => { const n = PR.length, val = k => sAt(PR[k].sec, u) * PR[k].h / hm; if (t <= PR[0].t) return val(0); if (t >= PR[n - 1].t) return val(n - 1); let k = 1; while (PR[k].t < t) k++;
       const a = k - 1, b = k, ta = PR[a].t, tb = PR[b].t, h = Math.max(1e-9, tb - ta), w = (t - ta) / h, va = val(a), vb = val(b); if (!soft) return va + (vb - va) * w;
       // transition douce : courbe d'Hermite passant par chaque profil, pentes nulles aux extrémités et aux sommets (pas de dépassement)
       const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = val(i - 1), vi = val(i), vn = val(i + 1); if ((vi - vp) * (vn - vi) <= 0) return 0; return (vn - vp) / Math.max(1e-9, PR[i + 1].t - PR[i - 1].t); };
       const ma = slope(a) * h, mb = slope(b) * h, w2 = w * w, w3 = w2 * w; return Math.max(0, (2 * w3 - 3 * w2 + 1) * va + (w3 - 2 * w2 + w) * ma + (-2 * w3 + 3 * w2) * vb + (w3 - w2) * mb); }; // plusieurs profils : la section passe de l'un à l'autre le long des rails // plusieurs profils : la section passe de l'un à l'autre le long des rails
-    let A = P[0].pts, B = P[1].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0])) B = B.slice().reverse();
+    let A = P[0].pts, B = P[1].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (CLs) { const ar = Q => { let s2 = 0; for (let k = 0; k < Q.length; k++) { const p = Q[k], q = Q[(k + 1) % Q.length]; s2 += p[0] * q[1] - q[0] * p[1]; } return s2; }; // rails fermés : B part du point le plus proche du départ de A, dans le même sens ; les deux se referment
+      let k0 = 0, m = Infinity; B.forEach((q, k) => { const d = dd(q, A[0]); if (d < m) { m = d; k0 = k; } }); let Bq = B.slice(k0).concat(B.slice(0, k0)); if (Math.sign(ar(A)) !== Math.sign(ar(Bq))) Bq = [Bq[0], ...Bq.slice(1).reverse()]; A = [...A, A[0]]; B = [...Bq, Bq[0]]; }
+    else if (dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0])) B = B.slice().reverse();
     const ra = rs(A), rb = rs(B), M = Math.max(2, Math.ceil(Math.max(ra.T, rb.T) / (c * 2))), SA = [], SB = []; for (let k = 0; k <= M; k++) { SA.push(at(ra, k / M)); SB.push(at(rb, k / M)); }
-    const wid = SA.map((q, k) => dd(q, SB[k])), w0 = Math.max(...wid) || 1, end = (G.end ?? 100) / 100;
+    const wid = SA.map((q, k) => dd(q, SB[k])), w0 = Math.max(...wid) || 1, end = CLs ? 1 : (G.end ?? 100) / 100;
     const tri = (P1, P2, P3) => { const [ax, ay] = P1, [bx, by] = P2, [qx, qy] = P3, den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy); if (Math.abs(den) < 1e-12) return;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx, qx) - x0) / c)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, qx) - x0) / c)), j0 = Math.max(0, Math.floor((y1 - Math.max(ay, by, qy)) / c)), j1 = Math.min(ny - 1, Math.ceil((y1 - Math.min(ay, by, qy)) / c));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X(i), y = Y(j), l1 = ((by - qy) * (x - qx) + (qx - bx) * (y - qy)) / den, l2 = ((qy - ay) * (x - qx) + (ax - qx) * (y - qy)) / den, l3 = 1 - l1 - l2; if (l1 < -1e-7 || l2 < -1e-7 || l3 < -1e-7) continue;
@@ -461,8 +467,45 @@ function relGenGrid(G) {
     for (let k = 0; k < M; k++) { const a0 = [...SA[k], 0, k / M, wid[k]], a1 = [...SA[k + 1], 0, (k + 1) / M, wid[k + 1]], b0 = [...SB[k], 1, k / M, wid[k]], b1 = [...SB[k + 1], 1, (k + 1) / M, wid[k + 1]]; tri(a0, a1, b1); tri(a0, b1, b0); }
   }
   let mx = 0; for (let i = 0; i < N; i++) if (h[i] > mx) mx = h[i]; if (!(mx > 0)) mx = 1;
+  if (exNew) { let i0 = nx, i1 = -1, j0 = ny, j1 = -1; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (h[j * nx + i] === h[j * nx + i]) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; } // cadre réduit à la forme
+    if (i1 >= i0) { i0 = Math.max(0, i0 - 1); j0 = Math.max(0, j0 - 1); i1 = Math.min(nx - 1, i1 + 1); j1 = Math.min(ny - 1, j1 + 1); const nx2 = i1 - i0 + 1, ny2 = j1 - j0 + 1, d2 = new Uint16Array(nx2 * ny2);
+      for (let j = 0; j < ny2; j++) for (let i = 0; i < nx2; i++) { const v = h[(j + j0) * nx + i + i0]; d2[j * nx2 + i] = v === v ? 1 + Math.round(Math.max(0, v / mx) * 65534) : 0; }
+      return { g: { nx: nx2, ny: ny2, d: d2 }, box: [X(i0), Y(j1), X(i1), Y(j0)] }; } }
   const d = new Uint16Array(N); for (let i = 0; i < N; i++) d[i] = h[i] === h[i] ? 1 + Math.round(Math.max(0, h[i] / mx) * 65534) : 0;
   return { g: { nx, ny, d }, box: [x0, y0, x1, y1] };
+}
+// extrusion le long des vecteurs : section (profil tout fait ou dessiné) en travers d'une bande de largeur W,
+// centrée sur le vecteur, à l'intérieur ou à l'extérieur (vecteur ouvert : à gauche ou à droite) ; coins arrondis ou vifs (onglet)
+function relExtrudeNew(G, h, R) {
+  const { nx, ny, c, X, Y } = R, W = Math.max(c, +G.W || 1), side = G.side || 'center', sharp = !!G.sharp, sec = G.prof === 'custom' && G.sec && G.sec.length > 1 ? G.sec : null;
+  const band = side === 'center' ? W / 2 : W, lim = 4 * band; // pointe des coins vifs coupée au-delà de 4 largeurs
+  const sAt = u => { const x = Math.max(0, Math.min(1, u)) * (sec.length - 1), k = Math.min(sec.length - 2, Math.floor(x)); return sec[k] + (sec[k + 1] - sec[k]) * (x - k); };
+  const val = u => u < -1e-9 || u > 1 + 1e-9 ? NaN : sec ? sAt(u) : relProf(G.prof || 'round', 1 - Math.abs(2 * u - 1));
+  const ND = new Float64Array(nx * ny).fill(Infinity), NS = new Float64Array(nx * ny); // distance au tracé (la plus courte) et côté (+ : gauche / intérieur)
+  for (const pl of G.polys) {
+    let a = pl.pts.filter((q, k, A) => !k || Math.hypot(q[0] - A[k - 1][0], q[1] - A[k - 1][1]) > 1e-9); const cl = pl.closed !== false && a.length > 2; if (cl && Math.hypot(a[0][0] - a[a.length - 1][0], a[0][1] - a[a.length - 1][1]) < 1e-9) a = a.slice(0, -1);
+    if (a.length < 2) continue; let ar = 0; if (cl) for (let k = 0; k < a.length; k++) { const p = a[k], q = a[(k + 1) % a.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+    const inSg = cl ? (ar > 0 ? 1 : -1) : 1; // gauche = intérieur pour un contour dans le sens direct
+    const ns = cl ? a.length : a.length - 1, T = [], Ln = [];
+    for (let k = 0; k < ns; k++) { const A = a[k], B = a[(k + 1) % a.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]); T.push([(B[0] - A[0]) / L, (B[1] - A[1]) / L]); Ln.push(L); }
+    // remplissage pair-impair du contour fermé : le côté se lit sans ambiguïté (coins arrondis)
+    let ins = null; if (cl && !sharp) { ins = new Uint8Array(nx * ny); for (let j = 0; j < ny; j++) { const y = Y(j), xs = []; for (let k = 0; k < a.length; k++) { const A = a[k], B = a[(k + 1) % a.length]; if ((A[1] <= y) !== (B[1] <= y)) xs.push(A[0] + (y - A[1]) * (B[0] - A[0]) / (B[1] - A[1])); } xs.sort((u, v) => u - v); for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil((xs[k] - X(0)) / c)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - X(0)) / c)); for (let i = i0; i <= i1; i++) ins[j * nx + i] = 1; } } }
+    const reach = sharp ? lim + band : band;
+    for (let k = 0; k < ns; k++) {
+      const A = a[k], B = a[(k + 1) % a.length], t = T[k], L = Ln[k], tp = k > 0 || cl ? T[(k - 1 + ns) % ns] : null, tn = k < ns - 1 || cl ? T[(k + 1) % ns] : null;
+      const i0 = Math.max(0, Math.floor((Math.min(A[0], B[0]) - reach - X(0)) / c)), i1 = Math.min(nx - 1, Math.ceil((Math.max(A[0], B[0]) + reach - X(0)) / c)), j0 = Math.max(0, Math.floor((Y(0) - Math.max(A[1], B[1]) - reach) / c)), j1 = Math.min(ny - 1, Math.ceil((Y(0) - Math.min(A[1], B[1]) + reach) / c));
+      // coins vifs : partie du plan de ce segment, entre les bissectrices de ses deux coins ; pointe limitée
+      const mA = tp ? [tp[0] + t[0], tp[1] + t[1]] : t, mB = tn ? [t[0] + tn[0], t[1] + tn[1]] : t;
+      for (let j = j0; j <= j1; j++) { const y = Y(j); for (let i = i0; i <= i1; i++) { const x = X(i), q = j * nx + i, px = x - A[0], py = y - A[1], lt = px * t[0] + py * t[1], sl = t[0] * py - t[1] * px; let d, sg;
+        if (sharp) { if (px * mA[0] + py * mA[1] < 0 || (x - B[0]) * mB[0] + (y - B[1]) * mB[1] > 0) continue;
+          if (lt < -lim || lt > L + lim) continue; // pointe d'un coin très aigu : coupée
+          d = Math.abs(sl); sg = sl >= 0 ? 1 : -1; }
+        else { const u = Math.max(0, Math.min(L, lt)), ex = x - (A[0] + t[0] * u), ey = y - (A[1] + t[1] * u); d = Math.hypot(ex, ey); sg = ins ? (ins[q] ? inSg : -inSg) : (lt > 0 && lt < L ? (sl >= 0 ? 1 : -1) : (t[0] * ey - t[1] * ex >= 0 ? 1 : -1)); }
+        if (d > reach || d >= ND[q]) continue; ND[q] = d; NS[q] = sg * inSg; } }
+    }
+  }
+  for (let q = 0; q < nx * ny; q++) { const d = ND[q]; if (d === Infinity) continue; const s = d * NS[q]; // s > 0 : côté intérieur (gauche pour un vecteur ouvert)
+    const u = side === 'center' ? (s + W / 2) / W : side === 'in' ? s / W : -s / W, v = val(u); if (v === v) h[q] = Math.max(0, v); }
 }
 // lissage à plusieurs profils : les deux rails sont les vecteurs que touchent les profils ; chaque profil s'applique là où il croise les rails
 function relSweepMulti(G, polys) {
@@ -470,12 +513,13 @@ function relSweepMulti(G, polys) {
   const len = pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L; };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
   const tol = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03); let best = null;
-  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { let n = 0; polys.forEach((pl, k) => { if (k === i || k === j) return; const e0 = pl.pts[0], e1 = pl.pts[pl.pts.length - 1], A = polys[i].pts, B = polys[j].pts; if ((dSeg(e0, A).d <= tol && dSeg(e1, B).d <= tol) || (dSeg(e1, A).d <= tol && dSeg(e0, B).d <= tol)) n++; }); const sc = n * 1e6 + len(polys[i].pts) + len(polys[j].pts); if (!best || sc > best.sc) best = { i, j, n, sc }; }
+  const nCl = polys.filter(p => p.closed).length; if (nCl && nCl !== 2) { toast(tr('Lissage : deux rails fermés (par exemple deux cercles l’un dans l’autre) ou deux rails ouverts, et des profils ouverts dessinés en travers.')); return false; }
+  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { if (nCl && !(polys[i].closed && polys[j].closed)) continue; let n = 0; polys.forEach((pl, k) => { if (k === i || k === j) return; const e0 = pl.pts[0], e1 = pl.pts[pl.pts.length - 1], A = polys[i].pts, B = polys[j].pts; if ((dSeg(e0, A).d <= tol && dSeg(e1, B).d <= tol) || (dSeg(e1, A).d <= tol && dSeg(e0, B).d <= tol)) n++; }); const sc = n * 1e6 + len(polys[i].pts) + len(polys[j].pts); if (!best || sc > best.sc) best = { i, j, n, sc }; }
   if (!best || best.n < polys.length - 2) { toast(tr('Chaque profil doit toucher les deux rails par ses extrémités : dessinez-le en travers, d’un rail à l’autre.')); return false; }
-  const A = polys[best.i].pts; let B = polys[best.j].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), revB = dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0]);
-  G.polys = [{ pts: A, closed: false }, { pts: B, closed: false }]; G.all = null; G.profs = [];
+  const CL = !!nCl, A0 = polys[best.i].pts, A = CL ? [...A0, A0[0]] : A0; let B = CL ? [...polys[best.j].pts, polys[best.j].pts[0]] : polys[best.j].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), revB = dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0]);
+  G.polys = [{ pts: A0, closed: CL }, { pts: polys[best.j].pts, closed: CL }]; G.all = null; G.profs = [];
   polys.forEach((pl, k) => { if (k === best.i || k === best.j) return; let pr = pl.pts; if (dSeg(pr[0], A).d + dSeg(pr[pr.length - 1], B).d > dSeg(pr[pr.length - 1], A).d + dSeg(pr[0], B).d) pr = pr.slice().reverse();
-    const tA = dSeg(pr[0], A).s, tB0 = dSeg(pr[pr.length - 1], B).s, tB = revB ? 1 - tB0 : tB0, r = relSecOf(pr); G.profs.push({ t: (tA + tB) / 2, sec: r.sec, h: r.h }); });
+    const tA = dSeg(pr[0], A).s, tB0 = dSeg(pr[pr.length - 1], B).s, tB = revB ? 1 - tB0 : tB0, r = relSecOf(pr); G.profs.push({ t: CL ? tA : (tA + tB) / 2, sec: r.sec, h: r.h }); });
   G.profs.sort((a, b) => a.t - b.t); if (G.secFlip) G.profs.forEach(q => q.sec = q.sec.slice().reverse()); G.secH = Math.max(...G.profs.map(q => q.h)); return true;
 }
 // section d'un profil dessiné en travers : hauteur au-dessus de la corde, normalisée, du rail A (u = 0) au rail B (u = 1)
@@ -494,8 +538,8 @@ function relSecSample(pts) {
   return { sec: sec.map(v => mx > 0 ? v / mx : 0), h: mx };
 }
 function relSweepRoles(G, si) {
-  const all = G.all, prof = all[si].pts, rails = all.filter((x, k) => k !== si); G.secIdx = si; G.polys = rails.map(x => ({ pts: x.pts, closed: false }));
-  const dSeg = (p, pl) => { let m = Infinity; for (let k = 0; k + 1 < pl.length; k++) { const a = pl[k], b = pl[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); m = Math.min(m, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)); } return m; };
+  const all = G.all, prof = all[si].pts, rails = all.filter((x, k) => k !== si); G.secIdx = si; G.polys = rails.map(x => ({ pts: x.pts, closed: !!x.closed && rails.every(r => r.closed) }));
+  const dSeg = (p, pl0) => { const pl = pl0.length > 2 && rails.every(r => r.closed) ? [...pl0, pl0[0]] : pl0; let m = Infinity; for (let k = 0; k + 1 < pl.length; k++) { const a = pl[k], b = pl[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); m = Math.min(m, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)); } return m; };
   let pr = prof; const e0 = pr[0], e1 = pr[pr.length - 1]; if (dSeg(e0, rails[0].pts) + dSeg(e1, rails[1].pts) > dSeg(e1, rails[0].pts) + dSeg(e0, rails[1].pts)) pr = pr.slice().reverse();
   const a = pr[0], b = pr[pr.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
   const pts = pr.map(q => [((q[0] - a[0]) * ux + (q[1] - a[1]) * uy) / L, (q[0] - a[0]) * -uy + (q[1] - a[1]) * ux]);
@@ -507,17 +551,24 @@ function relRegenOld() { let n = 0; for (const it of S.relief.items) if (it.kind
 function relRegen(it) { it.gen.gv = REL_GEN_V; relSm.delete(it.id); const R = relGenGrid(it.gen), ow = it.w || 1, k = it.gen.box ? ow / (it.gen.box[2] - it.gen.box[0]) : 1; it.w = (R.box[2] - R.box[0]) * k; it.h = (R.box[3] - R.box[1]) * k; it.gen.box = R.box; relStore(it.id, R.g); }
 function relFromDrawing(type) {
   const ord = [...S.sel], sh = selShapes().filter(x => x.pts && x.pts.length > 1).sort((a, b) => ord.indexOf(a.id) - ord.indexOf(b.id)), lbl = { dome: 'Dôme', extrude: 'Extrusion', sweep: 'Lissage', loft: 'Raccord' }[type];
-  let polys;
+  let polys, exProf = null;
   if (type === 'dome') { polys = sh.filter(x => x.closed && x.pts.length > 2).map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: true })); if (!polys.length) { toast(tr('Sélectionnez une ou plusieurs formes fermées.')); return; } }
   else if (type === 'loft') { const cl = sh.filter(x => x.closed && x.pts.length > 2); if (cl.length !== 2) { toast(tr('Raccord : sélectionnez deux contours fermés, l’un dans l’autre (par exemple un cercle dans une étoile).')); return; }
     const ar = x => { let a = 0; const P = x.pts; for (let k = 0; k < P.length; k++) { const A = P[k], B = P[(k + 1) % P.length]; a += A[0] * B[1] - B[0] * A[1]; } return Math.abs(a / 2); }; cl.sort((a, b) => ar(b) - ar(a)); polys = cl.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: true })); }
-  else if (type === 'extrude') { polys = sh.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed })); if (!polys.length) { toast(tr('Sélectionnez un ou plusieurs vecteurs.')); return; } }
-  else { const op = sh.filter(x => !x.closed); if (op.length < 2) { toast(tr('Sélectionnez deux rails et, si vous voulez, un ou plusieurs profils dessinés en travers des rails (vecteurs ouverts).')); return; } polys = op.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: false })); }
+  else if (type === 'extrude') { let src = sh; // profil dessiné : le dernier vecteur sélectionné, ouvert et nettement plus petit que les tracés
+    if (sh.length >= 2) { const pr = sh[sh.length - 1], diag = x => { const b = bbOf(x.pts); return Math.hypot(b.x1 - b.x0, b.y1 - b.y0); }, others = sh.slice(0, -1);
+      if (!pr.closed && diag(pr) < 0.5 * Math.max(...others.map(diag))) { src = others; let P = pr.pts.map(q => [q[0], q[1]]); const near = q => Math.min(...others.map(o => { let m = Infinity; for (const p of o.pts) m = Math.min(m, Math.hypot(p[0] - q[0], p[1] - q[1])); return m; }));
+        if (near(P[P.length - 1]) < near(P[0])) P = P.reverse(); exProf = { r: relSecOf(P), w: Math.hypot(P[P.length - 1][0] - P[0][0], P[P.length - 1][1] - P[0][1]) }; } } // le bout du profil le plus près du tracé est posé sur le tracé
+    polys = src.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed })); if (!polys.length) { toast(tr('Sélectionnez un ou plusieurs vecteurs.')); return; } }
+  else { const cl = sh.filter(x => x.closed && x.pts.length > 2), op = sh.filter(x => !x.closed), use = cl.length >= 2 ? cl.slice(0, 2).concat(op) : op; // rails fermés : deux contours (l'un dans l'autre) et des profils ouverts
+    if (cl.length === 1 || cl.length > 2 || use.length < 2) { toast(tr(cl.length ? 'Lissage : deux rails fermés (par exemple deux cercles l’un dans l’autre) ou deux rails ouverts, et des profils ouverts dessinés en travers.' : 'Sélectionnez deux rails et, si vous voulez, un ou plusieurs profils dessinés en travers des rails (vecteurs ouverts).')); return; }
+    polys = use.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed })); }
   const G = { type, polys, prof: type === 'loft' ? 'concave' : 'round', W: type === 'extrude' ? 10 : 0, end: 100, prop: false, gv: REL_GEN_V, ...(type === 'dome' || type === 'loft' ? { tight: true } : {}) };
+  if (exProf) Object.assign(G, { prof: 'custom', sec: exProf.r.sec, secH: exProf.r.h, W: +exProf.w.toFixed(3), side: 'center', sharp: false });
   if (type === 'sweep' && polys.length > 3) { if (!relSweepMulti(G, polys)) return; }
   if (type === 'sweep' && polys.length === 3) { // profil : le vecteur qui relie les deux autres, sinon le dernier sélectionné
     G.all = polys; const dd = (p, pl) => Math.min(...pl.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))), score = k => { const o = polys.filter((x, i) => i !== k), e = polys[k].pts; return Math.min(dd(e[0], o[0].pts) + dd(e[e.length - 1], o[1].pts), dd(e[0], o[1].pts) + dd(e[e.length - 1], o[0].pts)); };
-    const sc = [0, 1, 2].map(score), best = sc.indexOf(Math.min(...sc)), tol = Math.max(2, Math.min(...polys.map(x => Math.hypot(x.pts[0][0] - x.pts[x.pts.length - 1][0], x.pts[0][1] - x.pts[x.pts.length - 1][1]))) * 0.25);
+    const sc = [0, 1, 2].map(k => polys[k].closed ? Infinity : score(k)), best = sc.indexOf(Math.min(...sc)), tol = Math.max(2, Math.min(...polys.map(x => Math.hypot(x.pts[0][0] - x.pts[x.pts.length - 1][0], x.pts[0][1] - x.pts[x.pts.length - 1][1]))) * 0.25);
     relSweepRoles(G, sc[best] <= tol ? best : 2); }
   try { const R = relGenGrid(G); G.box = R.box; const st = S.stock;
     relAdd({ kind: 'gen', gen: G, face: sh.length && sh.every(x => faceOf(x) === 2) ? 2 : 1, name: tr(lbl) + ' ' + (S.relief.items.filter(i => i.gen && i.gen.type === type).length + 1), x: (R.box[0] + R.box[2]) / 2, y: (R.box[1] + R.box[3]) / 2, w: R.box[2] - R.box[0], h: R.box[3] - R.box[1], rot: 0, zH: G.sec || G.profs ? Math.max(0.5, G.secH) : Math.min(type === 'extrude' ? 4 : 8, st.t / 2), z0: 0, invert: false, smooth: 0, mode: 'add', visible: true }, R.g);
