@@ -1690,7 +1690,7 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.474</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.475</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -8714,7 +8714,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.474', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.475', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -12148,7 +12148,7 @@ const portName = p => { const i = p.getInfo ? p.getInfo() : {}; return (VID[i.us
 async function serialOpen(port) {
   await port.open({ baudRate: +CF.baud || 115200, bufferSize: 4096 });
   const enc = new TextEncoder(), dec = new TextDecoder(), w = port.writable.getWriter(); let reading = true, reader = port.readable.getReader();
-  const T = { kind: 'serial', write: s => w.write(enc.encode(s)).catch(() => { }), close: async () => { reading = false; try { await reader.cancel(); } catch { } try { w.releaseLock(); } catch { } try { await port.close(); } catch { } } };
+  const T = { kind: 'serial', write: s => w.write(s.length === 1 && s.charCodeAt(0) > 0x7f && s.charCodeAt(0) < 0x100 ? Uint8Array.of(s.charCodeAt(0)) : enc.encode(s)).catch(() => { }), /* commandes temps réel 0x80–0xFF (réglages d'avance et de broche, arrêt du déplacement) : un seul octet brut, pas 2 octets UTF-8 */ close: async () => { reading = false; try { await reader.cancel(); } catch { } try { w.releaseLock(); } catch { } try { await port.close(); } catch { } } };
   (async () => { let buf = ''; try { while (reading) { const { value, done } = await reader.read(); if (done) break; buf += dec.decode(value, { stream: true }); const parts = buf.split(/\r\n|\n|\r/); buf = parts.pop(); for (const l of parts) if (l.trim()) T.onLine && T.onLine(l.trim()); } } catch (e) { } finally { try { reader.releaseLock(); } catch { } if (reading && T.onClose) T.onClose(); } })();
   return T;
 }
