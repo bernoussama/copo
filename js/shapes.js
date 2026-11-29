@@ -338,7 +338,7 @@ function joinNodes(list, tol, mode) {
   const P = n => [n.x, n.y], curve = mode === 'curve';
   const attach = (front, add) => {
     if (front) { const a = add[add.length - 1], c = chain[0]; if (hyp(P(a), P(c)) < tol) { c.i = a.i; add = add.slice(0, -1); } else if (curve) bridgeNodes(a, add[add.length - 2], c, chain[1]); chain = add.concat(chain); }
-    else { const c = chain[chain.length - 1], a = add[0]; if (hyp(P(a), P(c)) < tol) { c.o = a.o; add = add.slice(1); } else if (curve) bridgeNodes(c, chain[chain.length - 2], a, add[1]); chain = chain.concat(add); }
+    else { const c = chain[chain.length - 1], a = add[0]; if (hyp(P(a), P(c)) < tol) { c.o = a.o; if ('b' in a) c.b = a.b; else delete c.b; add = add.slice(1); } else if (curve) bridgeNodes(c, chain[chain.length - 2], a, add[1]); chain = chain.concat(add); }
   };
   while (rem.length) {
     let best = null;

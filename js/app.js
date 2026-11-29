@@ -606,6 +606,7 @@ function cmVector(in3d) {
     oneGroup ? { label: 'Dégrouper', ico: 'ungroup', kbd: 'Ctrl+Maj+G', fn: () => act('ungroup') } : { label: 'Grouper', ico: 'group', kbd: 'Ctrl+G', fn: () => act('group'), off: us.length < 2 },
     { label: 'Souder', ico: 'boolU', fn: () => act('boolU'), off: nc < 2 },
     { label: 'Contour décalé…', ico: 'offset', fn: () => { setTab('dessin'); dSec('offset'); } },
+    { label: 'Convertir en arcs', fn: () => act('toArcs') },
     { label: 'Miroir…', ico: 'mirror', fn: () => { setTab('dessin'); dSec('mirror'); } },
     { label: 'Rotation…', ico: 'rotate', fn: () => { setTab('dessin'); dSec('rotate'); } },
     { label: 'Centrer sur le brut', ico: 'ctr', fn: () => act('center') },

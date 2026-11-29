@@ -748,15 +748,16 @@ function renderGuides() {
 
 // ---------- opérations ----------
 function regionPaths(shapes) {
+  const inside = (P, Q) => { const st = Math.max(1, Math.floor(P.length / 64)); for (let k = 0; k < P.length; k += st) if (!pip(P[k], Q)) return false; return true; }; // contenu en entier (pas seulement son premier point : deux cercles égaux qui se chevauchent donnaient un OU exclusif)
   const cl = shapes.filter(s => s.closed && s.pts.length > 2);
-  return cl.map(s => { const a = Math.abs(area(s.pts)), depth = cl.filter(o => o !== s && Math.abs(area(o.pts)) > a && pip(s.pts[0], o.pts)).length; const pos = area(s.pts) > 0; return toCP(pos === (depth % 2 === 0) ? s.pts : s.pts.slice().reverse()); });
+  return cl.map(s => { const a = Math.abs(area(s.pts)), depth = cl.filter(o => o !== s && Math.abs(area(o.pts)) > a * (1 + 1e-9) && inside(s.pts, o.pts)).length; const pos = area(s.pts) > 0; return toCP(pos === (depth % 2 === 0) ? s.pts : s.pts.slice().reverse()); });
 }
 function cBool(type, subj, clip) { const c = new ClipperLib.Clipper(); c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); if (clip.length) c.AddPaths(clip, ClipperLib.PolyType.ptClip, true); const s = []; c.Execute(type, s, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero); return s; }
 function simplifyLoop10(l) { const q = l.map(p => [p[0], p[1], 0]); q.push(q[0]); const r = rdp3(q, 0.01); r.pop(); return r.length >= 3 ? r.map(p => [p[0], p[1]]) : l; }
 function simplifyLoop(l) { const q = l.map(p => [p[0], p[1], 0]); q.push(q[0]); const r = rdp3(q, 0.003); r.pop(); return r.map(p => [p[0], p[1]]); }
 function replaceMany(olds, loops, layer) {
   const ids = new Set(olds.map(s => s.id)); S.shapes = S.shapes.filter(s => !ids.has(s.id)); S.sel.clear();
-  const made = loops.map(l => mkShape(nodesFromPts(simplifyLoop(l)), true, { layer })).filter(Boolean); made.forEach(m => S.sel.add(m.id));
+  const made = loops.map(l => mkShape(arcNodesFrom(l, true) || nodesFromPts(simplifyLoop(l)), true, { layer })).filter(Boolean); made.forEach(m => S.sel.add(m.id));
   for (const tp of S.tps) if (tp.shapeIds.some(id => ids.has(id))) tp.shapeIds = [...tp.shapeIds.filter(id => !ids.has(id)), ...made.map(m => m.id)];
   return made;
 }
@@ -1078,6 +1079,7 @@ function act(a, btn) {
     case 'distH': doDistribute('x'); return;
     case 'distV': doDistribute('y'); return;
     case 'boolU': doBool('union'); return;
+    case 'toArcs': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); let n = 0, v = 0; for (const s of ss) { const c = toArcsShape(s); if (c) { n += c; v++; } } if (!n) return toast(tr('Aucun arc de cercle trouvé dans la sélection.')); commit(); renderSel(); draw(); toast(trf('{n} arc(s) converti(s) dans {v} vecteur(s).', { n, v })); return; }
     case 'boolS': doBool('sub'); return;
     case 'boolI': doBool('inter'); return;
     case 'array': doArray(); return;
@@ -1172,7 +1174,7 @@ function act(a, btn) {
       let side = S.ui.offSide || 'out'; if (d < 0) { d = -d; side = side === 'out' ? 'in' : side === 'in' ? 'out' : side; } // distance négative : de l'autre côté
       const sharp = S.ui.offSharp !== false, cl = ss.filter(x => x.closed && x.pts.length > 2), op = ss.filter(x => !x.closed && x.pts.length > 1);
       if (!cl.length && !op.length) return toast('Sélectionnez des vecteurs (ouverts ou fermés).');
-      const made = [], add = (pts, closed) => { const q = pts.map(p => [p[0], p[1], 0]); if (closed) q.push(q[0]); let r = rdp3(q, 0.003); if (closed) r.pop(); const n = mkShape(nodesFromPts(r.map(p => [p[0], p[1]])), closed); if (n) made.push(n); };
+      const made = [], add = (pts, closed) => { const q = pts.map(p => [p[0], p[1], 0]); if (closed) q.push(q[0]); let r = rdp3(q, 0.003); if (closed) r.pop(); const n = mkShape(arcNodesFrom(pts, closed) || nodesFromPts(r.map(p => [p[0], p[1]])), closed); if (n) made.push(n); };
       if (cl.length) { const base = baseLoops(cl); for (const sg of side === 'both' ? [1, -1] : [side === 'in' ? -1 : 1]) for (const l of loopsOf(cOffsetJ(base.map(toCP), sg * d, sharp))) add(l, true); }
       for (const o of op) {
         if (side === 'both') { for (const l of loopsOf(cOffsetJ([toCP(o.pts)], d, sharp, sharp ? ClipperLib.EndType.etOpenButt : ClipperLib.EndType.etOpenRound))) add(l, true); }
@@ -1700,7 +1702,7 @@ function bzErr(P, b, u) { let d = 0, i = Math.floor(P.length / 2); for (let k = 
 // tangente estimée sur quelques points (à une distance d'au moins w)
 function tanAt(P, i, dir, w) { const a = P[i]; let j = i + dir, best = null; while (j >= 0 && j < P.length) { best = P[j]; if (v2.len(v2.sub(P[j], a)) >= w) break; j += dir; } return best ? v2.norm(v2.sub(best, a)) : [1, 0]; }
 // --- arcs : extension gloutonne d'arcs (ou de droites) tant que l'écart reste sous la tolérance ---
-function arcFitRun(P, tol, push) {
+function arcFitRun(P, tol, push, sag) { // sag : flèche maximale de chaque corde sous l'arc (refuse un polygone dont les sommets sont sur un cercle)
   const n = P.length;
   const test = (i, j) => {
     if (j - i < 2) return { line: true };
@@ -1708,10 +1710,13 @@ function arcFitRun(P, tol, push) {
     if (lineOk) return { line: true };
     const m = (i + j) >> 1, c = circle3(P[i], P[m], P[j]); if (!c || c.r > 1e5) return null;
     for (let k = i + 1; k < j; k++) if (Math.abs(v2.len(v2.sub(P[k], c.C)) - c.r) > tol) return null;
+    if (sag) { let mx = 0; const ha = k => Math.asin(Math.min(1, v2.len(v2.sub(P[k + 1], P[k])) / 2 / c.r)); for (let k = i + 1; k < j - 1; k++) mx = Math.max(mx, ha(k)); // Clipper fait un pas un peu plus long au début et à la fin d'un arrondi
+      for (let k = i; k < j; k++) { const h = v2.len(v2.sub(P[k + 1], P[k])) / 2; if (h > c.r) return null; const sg = c.r - Math.sqrt(c.r * c.r - h * h); if (sg > sag && !(j - i > 3 && (k === i || k === j - 1) && sg <= 3 * sag && ha(k) <= 1.6 * mx)) return null; } }
     const a0 = Math.atan2(P[i][1] - c.C[1], P[i][0] - c.C[0]), a1 = Math.atan2(P[j][1] - c.C[1], P[j][0] - c.C[0]), am = Math.atan2(P[m][1] - c.C[1], P[m][0] - c.C[0]), T = 2 * Math.PI, nm = a => ((a % T) + T) % T;
     const s1 = nm(a1 - a0), sweep = nm(am - a0) < s1 ? s1 : s1 - T;
     // les points doivent progresser dans le même sens que l'arc
-    let prev = 0; for (let k = i + 1; k <= j; k++) { const ak = Math.atan2(P[k][1] - c.C[1], P[k][0] - c.C[0]), r = sweep > 0 ? nm(ak - a0) : nm(a0 - ak); if (r + 1e-6 < prev && k < j) return null; prev = r; }
+    let prev = 0; for (let k = i + 1; k <= j; k++) { const ak = Math.atan2(P[k][1] - c.C[1], P[k][0] - c.C[0]), r = sweep > 0 ? nm(ak - a0) : nm(a0 - ak); if (r + 1e-6 < prev && k < j) return null; if (sag && k < j && r - prev > Math.PI / 3) return null; prev = r; }
+    if (sag && c.r < 0.05) return null; // pas d'arc minuscule (bruit)
     return { C: c.C, r: c.r, a0, sweep };
   };
   let i = 0;
@@ -1721,6 +1726,57 @@ function arcFitRun(P, tol, push) {
     if (hi !== null) { while (hi - lo > 1) { const mid = (lo + hi) >> 1, t = test(i, mid); if (t) { lo = mid; f = t; } else hi = mid; } }
     push(i, lo, f); i = lo;
   }
+}
+// polyligne (résultat de Clipper, contour aplati…) -> nœuds : les parties posées sur un cercle redeviennent de vrais arcs (≤ 90° chacun),
+// les parties droites des segments ; écart ≤ tol aux sommets, cordes à moins de sag de l'arc (sinon c'est un polygone, gardé tel quel)
+function arcNodesFrom(pts, closed, tol = 0.003, sag = 0.012) {
+  let P = []; for (const p of pts) if (!P.length || hyp(P[P.length - 1], p) > 1e-6) P.push([p[0], p[1]]);
+  if (closed && P.length > 2 && hyp(P[0], P[P.length - 1]) < 1e-6) P.pop();
+  if (P.length < (closed ? 3 : 2)) return null;
+  if (closed) { const n = P.length; let bk = 0, bt = -1; for (let k = 0; k < n; k++) { const a = P[(k - 1 + n) % n], b = P[k], c = P[(k + 1) % n], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], t = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])); if (t > bt + 1e-9) { bt = t; bk = k; } } P = P.slice(bk).concat(P.slice(0, bk)); P.push(P[0]); } // départ sur le coin le plus vif
+  const fit = () => { const o = []; arcFitRun(P, tol, (i, j, f) => o.push(f.line ? { line: true, i, j } : { C: f.C, r: f.r, a0: f.a0, sw: f.sweep, i, j }), sag); return o; };
+  let runs = fit();
+  if (closed && runs.length > 1) { let best = null; for (const r of runs) if (r.line && (!best || hyp(P[r.i], P[r.j]) > hyp(P[best.i], P[best.j]))) best = r; // départ au début de la plus longue droite (pas au milieu d'un arrondi)
+    if (best && best.i > 0) { P.pop(); P = P.slice(best.i).concat(P.slice(0, best.i)); P.push(P[0]); runs = fit(); } }
+  const onC = (A, q) => Math.abs(hyp(q, A.C) - A.r) < tol, absorb = (r, A) => { const h = hyp(P[r.i], P[r.j]) / 2; if (!A || A.line || h > A.r || A.r - Math.sqrt(A.r * A.r - h * h) > 3 * sag || !onC(A, P[r.i]) || !onC(A, P[r.j])) return false;
+    const a0 = Math.atan2(P[r.i][1] - A.C[1], P[r.i][0] - A.C[0]); let sw = Math.atan2(P[r.j][1] - A.C[1], P[r.j][0] - A.C[0]) - a0; sw = Math.atan2(Math.sin(sw), Math.cos(sw)); if (Math.sign(sw) !== Math.sign(A.sw)) return false;
+    Object.assign(r, { line: false, C: A.C, r: A.r, a0, sw }); return true; }; // corde seule restée entre deux morceaux d'un même arc
+  runs.forEach((r, k) => { if (!r.line || r.j - r.i !== 1) return; const pr = runs[k - 1] || (closed ? runs[runs.length - 1] : null), nx = runs[k + 1] || (closed ? runs[0] : null); absorb(r, pr) || absorb(r, nx); });
+  const T = 2 * Math.PI, NP = P.length - 1, same = (a, b) => !a.line && !b.line && !a.bad && !b.bad && Math.sign(a.sw) === Math.sign(b.sw) && hyp(a.C, b.C) < 4 * tol && Math.abs(a.r - b.r) < 4 * tol;
+  const endSw = (a0, approx, C, q) => { let d = Math.atan2(q[1] - C[1], q[0] - C[0]) - (a0 + approx); d = Math.atan2(Math.sin(d), Math.cos(d)); return approx + d; };
+  // l'arc fusionné doit encore passer par tous les points, dans l'ordre (sinon on garde les morceaux)
+  const okArc = (A, i, j) => { const sg = Math.sign(A.sw), W = Math.abs(A.sw), et = 2 * tol / A.r; if (!(W <= T + 1e-3)) return false;
+    let prev = 0, k = i; for (let c = 0; c <= NP + 1; c++) { const q = P[k]; if (Math.abs(hyp(q, A.C) - A.r) > 2 * tol) return false;
+      let u = (Math.atan2(q[1] - A.C[1], q[0] - A.C[0]) - A.a0) * sg; u = ((u % T) + T) % T; if (c === 0 && u > T - et) u = 0; if (u < prev - et && prev > T - 0.1 && W > T - 0.1) u += T; // dernier point d'un tour complet
+      if (u < prev - et || u - prev > Math.PI / 3 || u > W + et) return false; prev = Math.max(prev, u);
+      if (k === j && c > 0) return Math.abs(prev - W) < Math.max(et, 1e-3); k++; if (k > NP) { if (!closed) return false; k = 1; } }
+    return false; };
+  runs.forEach(r => { if (!r.line && !okArc(r, r.i, r.j)) r.bad = true; }); // arc douteux : gardé en segments droits
+  const R = []; for (const r of runs) { const l = R[R.length - 1]; if (l && same(l, r)) { const m = { C: l.C, r: l.r, a0: l.a0, sw: endSw(l.a0, l.sw + r.sw, l.C, P[r.j]), i: l.i, j: r.j }; if (okArc(m, m.i, m.j)) { Object.assign(l, m); continue; } } R.push(r); } // arcs voisins du même cercle : un seul
+  if (closed && R.length > 1 && same(R[0], R[R.length - 1])) { const l = R[R.length - 1], f = R[0], m = { C: l.C, r: l.r, a0: l.a0, sw: endSw(l.a0, l.sw + f.sw, l.C, P[f.j]), i: l.i, j: f.j }; if (okArc(m, m.i, m.j)) { R.pop(); Object.assign(f, m); } }
+  const out = [];
+  for (const r of R) { const s0 = NODE(P[r.i][0], P[r.i][1]); out.push(s0); if (r.bad) { const q = P.slice(r.i, r.j + 1).map(p => [p[0], p[1], 0]), d = rdp3(q, tol); for (let k = 1; k < d.length - 1; k++) out.push(NODE(d[k][0], d[k][1])); continue; } if (r.line) continue;
+    const m = Math.max(1, Math.ceil(Math.abs(r.sw) / (Math.PI / 2) - 1e-6)), b = Math.tan(r.sw / m / 4); s0.b = b;
+    for (let q = 1; q < m; q++) { const a = r.a0 + r.sw * q / m, nd = NODE(r.C[0] + r.r * Math.cos(a), r.C[1] + r.r * Math.sin(a)); nd.b = b; nd.sm = true; out.push(nd); } }
+  if (!closed) out.push(NODE(P[P.length - 1][0], P[P.length - 1][1]));
+  if (closed) { for (let k = 0; k < out.length; k++) { const a = out[(k - 1 + out.length) % out.length], v = out[k]; if (isArcB(a.b) && isArcB(v.b) && Math.sign(a.b) === Math.sign(v.b) && R.length === 1) v.sm = true; } }
+  return out.length >= (closed ? 2 : 2) ? out : null;
+}
+// Convertir en arcs : les courbes de Bézier qui sont des arcs (poignées 4/3·tan(θ/4)·r, ou à moins de 0,01 mm d'un arc) deviennent de vrais arcs ;
+// un vecteur fait seulement de segments droits (polyligne importée, ancienne soudure…) est relu en arcs et droites
+function toArcsShape(s, tol = 0.01) {
+  const ns = nseg(s); let n = 0;
+  if (ns && s.nodes.every((a, k) => k >= ns || !a.o && !s.nodes[(k + 1) % s.nodes.length].i)) { // polyligne
+    const nn = arcNodesFrom(s.nodes.map(a => [a.x, a.y]), s.closed, 0.003, 0.012); if (!nn || !nn.some(a => isArcB(a.b))) return 0;
+    const c = nn.filter(a => isArcB(a.b)).length; s.nodes = nn; refresh(s); return c; }
+  for (let k = 0; k < ns; k++) { const a = s.nodes[k]; if (isArcB(a.b)) continue; const g = segOf(s, k); if (g.line || g.arc) continue;
+    let b = null; const ca = bezArc(g);
+    if (ca) b = Math.tan(ca.sw / 4);
+    else { const m = bez(g, 0.5), nb = bOf3(g.p0, m, g.p3); if (nb != null && Math.abs(nb) < 1 && Math.abs(nb) > 1e-4) { const A = arcOfB(g.p0, g.p3, nb); let ok = !!A; for (let q = 1; ok && q < 16; q++) { const p = bez(g, q / 16); if (Math.abs(hyp(p, [A.x, A.y]) - A.r) > tol) ok = false; }
+      const t0 = [g.c1[0] - g.p0[0], g.c1[1] - g.p0[1]], at = [-(g.p0[1] - (A ? A.y : 0)) * Math.sign(nb), (g.p0[0] - (A ? A.x : 0)) * Math.sign(nb)]; if (ok && Math.hypot(...t0) > 1e-9 && t0[0] * at[0] + t0[1] * at[1] <= 0) ok = false; // même sens de départ
+      if (ok) b = nb; } }
+    if (b != null) { a.b = b; ARC_H.delete(a); n++; } }
+  if (n) refresh(s); return n;
 }
 function fitNodesPush(out, seg) { if (out.length && Math.hypot(out[out.length - 1].x - seg[0].x, out[out.length - 1].y - seg[0].y) < 1e-6) { out[out.length - 1].o = seg[0].o; if ('b' in seg[0]) out[out.length - 1].b = seg[0].b; out.push(...seg.slice(1)); } else out.push(...seg); }
 function fitShape(s, o) {
