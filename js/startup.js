@@ -510,7 +510,7 @@ let curFile = ''; try { curFile = LS.get('copo.curFile') || ''; } catch { }
 function setCurFile(n) { curFile = String(n || ''); try { LS.set('copo.curFile', curFile); } catch { } showCurFile(); }
 function showCurFile() { const e = document.getElementById('curFile'), n = (curFile || tr('Sans titre')).replace(/\.copo$/i, ''); if (e) { e.textContent = n; e.title = tr('Fichier en cours') + ' : ' + n; e.classList.toggle('dirty', !!projDirtyV); } document.title = (projDirtyV ? '• ' : '') + n + ' — COPO'; }
 setTimeout(showCurFile, 0);
-let projDirtyV = false; function projDirty(v) { if (projDirtyV === v) return; projDirtyV = v; showCurFile(); const b = document.getElementById('tbSave'); if (b) { b.classList.toggle('dirty', v); b.dataset.tip = v ? tr('Enregistrer le projet (Ctrl+S) : modifications non enregistrées') : tr('Enregistrer le projet (Ctrl+S)'); } }
+let projDirtyV = false; function projDirty(v) { if (projDirtyV === v) return; projDirtyV = v; try { LS.set('copo.dirty', v ? '1' : ''); } catch { } showCurFile(); const b = document.getElementById('tbSave'); if (b) { b.classList.toggle('dirty', v); b.dataset.tip = v ? tr('Enregistrer le projet (Ctrl+S) : modifications non enregistrées') : tr('Enregistrer le projet (Ctrl+S)'); } }
 
 // ---------- bibliothèque de machines : plusieurs profils (nom, post-processeur, vitesses, Z, course, broche, notes) ----------
 const MACH = { list: [], id: null };
@@ -798,3 +798,13 @@ function kbAct(a) {
   return false;
 }
 COPO_READY.then(() => { try { kbBuild(); } catch (e) { console.warn(e); } });
+
+// ---------- fermeture avec un projet non enregistré ; COPO ouvert dans plusieurs onglets ----------
+const projHasWork = () => !!(S.shapes.length || S.tps.length || S.images.length || (S.relief && S.relief.items.length));
+COPO_READY.then(() => { try { if (LS.get('copo.dirty') === '1' && !BLANK_START && projHasWork()) projDirty(true); } catch { } }); // rechargement de la page : l'état « non enregistré » est gardé
+window.addEventListener('beforeunload', e => { if (projDirtyV && projHasWork() && !window.COPO_NO_UNLOAD) { e.preventDefault(); e.returnValue = ''; } }); // le navigateur demande s'il faut quitter (son message, ses boutons)
+// autre onglet de COPO : la sauvegarde automatique et les fichiers récents sont partagés entre les onglets d'un même navigateur
+(() => { if (typeof BroadcastChannel !== 'function') return; let bc; try { bc = new BroadcastChannel('copo' + (window.COPO_TEST ? '-test' : '')); } catch { return; } const me = Math.random().toString(36).slice(2); let told = false;
+  bc.onmessage = e => { const m = e.data || {}; if (m.from === me) return; if (m.t === 'hello') bc.postMessage({ t: 'here', from: me }); if ((m.t === 'here' || m.t === 'hello') && !told) { told = true; setTimeout(() => toast(tr('COPO est déjà ouvert dans un autre onglet : la sauvegarde automatique est commune aux onglets. Enregistrez votre projet (Ctrl+S) avant de changer d’onglet.')), 1500); } };
+  bc.postMessage({ t: 'hello', from: me }); })();
+
