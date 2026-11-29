@@ -1029,13 +1029,14 @@ function ilRelMale(tp, tool, M) {
   const P = tp.p, warns = [];
   const fem = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'fem');
   if (!fem) throw new Error(tr('Incrustation sur relief : le parcours femelle n’existe plus.'));
-  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  const rough = P.ilRole === 'maleRough'; if (!rough && tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
   const fc = { ...JSON.parse(JSON.stringify({ ...fem, moves: null, dmoves: null, loops: null, holes: null, tabs: null, threads: null, stats: null })) }; computeTP(fc);
   if (fc.err) throw new Error(trf('Incrustation sur relief : le parcours femelle a une erreur ({e}).', { e: fc.err }));
   const fm = fc.dmoves || fc.moves; if (!fm || !fm.length) throw new Error(tr('Incrustation sur relief : le parcours femelle est vide.'));
   const face = fem.face === 2 ? 2 : 1, items = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === face);
   if (!items.length) throw new Error(face === 2 ? tr('Projection sur le relief : aucun relief visible sur la face 2.') : tr('Projection sur le relief : aucun relief visible.'));
-  let mxA = +P.ilMx; const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0), pf = toolProf(tool), g = coneGeom(tool), th = g.th, R = tool.dia / 2;
+  let mxA = +P.ilMx; const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0); // la femelle et la pente se calculent avec la fraise en V de l'incrustation
+  const vt = rough ? (S.tools.find(t => t.id === fem.toolId) || tool) : tool, pf = toolProf(vt), g = coneGeom(vt), th = g.th, R = Math.max(vt.dia, tool.dia) / 2;
   const frames = (P.ilFrames || []).map(shapeById).filter(Boolean), mot = tp.shapeIds.map(shapeById).filter(s => s && !frames.includes(s));
   const reg = frames.length ? frames : mot; if (!reg.length) throw new Error('Les vecteurs de ce parcours ont été supprimés.');
   const bb = bbox(reg), regL = baseLoops(reg);
@@ -1071,21 +1072,23 @@ function ilRelMale(tp, tool, M) {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i - a, j2 = j - b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; }
     for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i + a, j2 = j + b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; } }
   // fraise posée sur la cible (pointe la plus basse sans entrer dans la cible)
-  const K = toolKernel(tool, c, c, Math.min(0.05, c * 0.5)), memo = new Float32Array(N).fill(NaN);
-  const hc = (i, j) => { const q = j * nx + i; let v = memo[q]; if (v === v) return v; v = -Infinity; const { di, dj, dz, n } = K; for (let k = 0; k < n; k++) { const a = i + di[k], b = j + dj[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const h = T[b * nx + a] - dz[k]; if (h > v) v = h; } return memo[q] = v; };
+  const drop = (tl, add) => { const K = toolKernel(tl, c, c, Math.min(0.05, c * 0.5)), memo = new Float32Array(N).fill(NaN); return (i, j) => { const q = j * nx + i; let v = memo[q]; if (v === v) return v; v = -Infinity; const { di, dj, dz, n } = K; for (let k = 0; k < n; k++) { const a = i + di[k], b = j + dj[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const h = T[b * nx + a] - dz[k]; if (h > v) v = h; } return memo[q] = v + add; }; };
+  // dégagement du mâle (fraise droite) : la cible plus une surépaisseur, que la fraise en V finit ; mâle en V : ce qui reste après le dégagement
+  const allow = Math.max(0.2, +P.ilAllow || 0.3), hc = drop(tool, rough ? allow : 0);
+  const rtp = rough ? null : S.tps.find(x => x !== tp && x.visible !== false && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'maleRough' && S.tps.indexOf(x) < S.tps.indexOf(tp)), rTool = rtp && S.tools.find(t => t.id === rtp.toolId), hR = rTool ? drop(rTool, Math.max(0.2, +rtp.p.ilAllow || 0.3) + 0.2) : null; // dessus de la matière laissée par le dégagement
   // balayage en X, lignes espacées du pas ; seulement dans le cadre
   // pas fin (0,15 mm) dans la bande des parois du motif, où l'ajustement se joue ; pas large ailleurs (fond et support : jeu J et écart E)
   const band = new Uint8Array(N), mb0 = baseLoops(mot); if (mb0.length) { scan(offLoops(mb0, g.r(E) + 0.6), band, 1); scan(offLoops(mb0, -(g.r(D) + 0.6)), band, 0); }
-  const st = Math.max(0.1, +P.ilStep || 0.6), stF = Math.min(st, Math.max(c, +P.ilStepF || 0.15)), sj = Math.max(1, Math.round(stF / c)), kc = Math.max(1, Math.round(st / (sj * c))), rows = []; let zmin = 0;
-  for (let j = 0, r = 0, rr = 0; j < ny; j += sj, rr++) { const full = rr % kc === 0, spans = []; let a = -1; for (let i = 0; i <= nx; i++) { const q = j * nx + i, ins = i < nx && inReg[q] && (full || band[q]); if (ins && a < 0) a = i; if (!ins && a >= 0) { spans.push([a, i - 1]); a = -1; } } r++;
-    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; L.push([XM(i), YM(j), z]); } return L; }); rows.push(r % 2 ? pts.reverse().map(L => L.reverse()) : pts); }
+  const st = rough ? Math.max(c, tool.dia * 0.4) : Math.max(0.1, +P.ilStep || 0.6), stF = rough ? st : Math.min(st, Math.max(c, +P.ilStepF || 0.15)), sj = Math.max(1, Math.round(stF / c)), kc = Math.max(1, Math.round(st / (sj * c))), rows = []; let zmin = 0;
+  for (let j = 0, r = 0, rr = 0; j < ny; j += sj, rr++) { const full = rough || rr % kc === 0, spans = []; let a = -1; for (let i = 0; i <= nx; i++) { const q = j * nx + i, ins = i < nx && inReg[q] && (full || band[q]); if (ins && a < 0) a = i; if (!ins && a >= 0) { spans.push([a, i - 1]); a = -1; } } r++;
+    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; L.push([XM(i), YM(j), z, hR ? Math.min(0, hR(i, j)) : 0]); } return L; }); rows.push(r % 2 ? pts.reverse().map(L => L.reverse()) : pts); }
   if (!rows.length) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
   const mb = new MB(M), feed = tool.feed, plunge = tool.plunge, ps = +tool.pass > 0 ? +tool.pass : 2;
   // liaison directe vers le début de la ligne suivante quand elle est proche : à la hauteur de la fraise la plus haute sur le trajet (pas de remontée à chaque ligne)
   const zLine = (a, b) => { const n = Math.max(1, Math.ceil(hyp(a, b) / c)); let z = -Infinity; for (let k = 0; k <= n; k++) { const t = k / n, i = Math.round((a[0] + (b[0] - a[0]) * t - X0) / c), j = Math.round((a[1] + (b[1] - a[1]) * t - Y0) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) z = Math.max(z, hc(i, j)); } return Math.min(0, z); };
   const run = (L, zf, link) => { let on = false; for (const p of L) { const z = zf(p); if (!on) { if (link && mb.x !== null && mb.z < 0 && Math.hypot(p[0] - mb.x, p[1] - mb.y) <= 2.5 * st) { const zl = Math.max(zLine([mb.x, mb.y], p), z, mb.z); mb.g1(mb.x, mb.y, zl, feed); mb.g1(p[0], p[1], zl, feed); mb.g1(p[0], p[1], z, plunge); } else { mb.approach(p[0], p[1], Math.max(z, 0), plunge); if (z < 0) mb.g1(p[0], p[1], z, plunge); } on = true; } else mb.g1(p[0], p[1], z, feed); } };
   const lv = depthLevels(-zmin, ps); lv.pop(); // paliers, la passe finale suit la cible
-  for (const zl of lv) for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) { run(seg, p => zl); mb.up(M.clearZ); } seg = []; }; for (const p of L) { if (p[2] < zl - 1e-3) seg.push(p); else flush(); } flush(); }
+  for (const zl of lv) for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) { run(seg, p => zl); mb.up(M.clearZ); } seg = []; }; for (const p of L) { if (p[2] < zl - 1e-3 && p[3] > zl + 1e-3) seg.push(p); else flush(); } flush(); } // (p[3] : dessus de la matière après le dégagement)
   for (const R2 of rows) for (const L of R2) { run(L, p => p[2], true); }
   mb.up(M.safeZ);
   // contrôles : pente du relief sous le contour, épaisseur de planche
@@ -1093,6 +1096,7 @@ function ilRelMale(tp, tool, M) {
   for (const l of fl) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], n = Math.max(1, Math.ceil(hyp(a, b) / 1)); for (let s = 0; s < n; s++) { const x = mxA - (a[0] + (b[0] - a[0]) * s / n), y = a[1] + (b[1] - a[1]) * s / n - dyA, e = 0.5, zx = (hz(x + e, y) - hz(x - e, y)) / (2 * e), zy = (hz(x, y + e) - hz(x, y - e)) / (2 * e); if (zx === zx && zy === zy) smax = Math.max(smax, Math.atan(Math.hypot(zx, zy)) * 180 / Math.PI); } }
   if (smax > half - 1) warns.push(trf('Incrustation sur relief : la pente du relief sous le motif atteint {a}°, plus que le demi-angle de la fraise ({h}°). L’ajustement sera moins bon : prenez une fraise plus pointue.', { a: Math.round(smax), h: Math.round(half) }));
   const need = -zmin; if (need > S.stock.t - 0.5) warns.push(trf('Incrustation sur relief : le mâle demande une planche d’au moins {e} mm d’épaisseur (brut : {t} mm).', { e: fr(need + 1, 1), t: fr(S.stock.t, 1) }));
+  if (rough) return { moves: mb.m, warns, info: trf('dégagement du mâle · prof. max {d} mm · surépaisseur {a} mm laissée à la fraise en V', { d: LANG === 'fr' ? fr(-zmin, 2) : (-zmin).toFixed(2), a: LANG === 'fr' ? fr(allow, 2) : allow.toFixed(2) }) };
   const F2 = v => LANG === 'fr' ? fr(v, 2) : v.toFixed(2), info = trf('mâle calculé d’après la cavité de la femelle · prof. max {d} mm · pas {s} mm ({f} mm le long des parois) · après collage, refaites la finition du relief pour araser le mâle', { d: F2(need), s: F2(st), f: F2(sj * c) });
   return { moves: mb.m, warns, info };
 }

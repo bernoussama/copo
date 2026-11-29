@@ -259,10 +259,11 @@ function ilMake(force) {
       // mâle : le dégagement vide tout jusqu'au cadre, à la profondeur F, sauf la paroi du motif (largeur Sg × tan) que fait la fraise en V
       /* le cadre du calque « mâle » est la limite du dégagement : le modifier modifie le parcours ; les îlots (paroi du motif) vont sur le calque « dégagement » */
       const isl = offLoops(baseLoops(maleSh), rW(v.Sg)), fb = baseLoops(frames), inF = isl.every(l => l.every(q => pipSet(q, fb)));
+      let mRough = null; if (v.rel) { const t0 = v.clrTools.slice().sort((a, b) => b.dia - a.dia)[0]; mRough = { id: uid(), name: tpAutoName('clr', mL, t0, 1), nameAuto: false, type: 'pocket', toolId: t0.id, shapeIds: male.shapeIds.slice(), p: { ...newForm(), type: 'pocket', depth: v.F, vstart: 0, zrel: 1, allow: 0, dir: 'climb', ilId: g, ilRole: 'maleRough', ilRel: 1, ilD: v.D, ilE: v.Sg, ilJ: v.gap, ilMx: male.p.ilMx, ilFrames: male.p.ilFrames, ilAllow: 0.3 }, visible: true, face: 1 }; } // mâle sur relief : dégagement par la plus grosse fraise, en balayage par paliers
       const cm = v.rel ? [] : inF ? chain(isl, mL, v.F, true, 1, frames) : chain(loopsOf(cUnion([...baseLoops(frames), ...isl].map(toCP))), mL, v.F, true, 1);
       if (cm.length) { male.shapeIds = maleSh.map(x => x.id); male.p = { ...male.p, vChamfer: true }; }
-      out.push(...cf, fem, ...cm, male);
-      if (!cf.length && !cm.length) toast(tr('Pas de fond plat assez large pour la fraise de dégagement : seule la fraise en V travaille.'));
+      out.push(...cf, fem, ...cm, ...(mRough ? [mRough] : []), male);
+      if (!cf.length && !cm.length && !mRough) toast(tr('Pas de fond plat assez large pour la fraise de dégagement : seule la fraise en V travaille.'));
     } else out.push(fem, male);
     S.tps.push(...out); out.forEach(t => { t.stale = true; }); // calcul en tâche de fond (barre de progression, « Abandonner ») ; les reprises trouvent leur parcours de départ dans la liste, calculée dans l'ordre
   }
@@ -363,7 +364,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.505', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.506', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
