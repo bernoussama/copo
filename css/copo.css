@@ -275,7 +275,7 @@ textarea#gcOut{height:260px;font:12px/1.5 var(--f-mono);resize:vertical;white-sp
 .cowel{position:fixed;inset:0;z-index:80;background:rgb(0 0 0 / .55);display:grid;place-items:center;padding:16px}
 .cowel .about-card{max-width:460px}
 .cowel .cw-card{max-width:720px;padding:22px 26px 18px;gap:12px;max-height:calc(100vh - 32px);overflow:auto}
-.cowel .cw-rule{height:2px;background:var(--accent);margin:2px 0 4px;position:relative;width:60%}
+.cowel .cw-rule{height:2px;background:var(--accent);margin:2px auto 4px;position:relative;width:60%}
 .cowel .cw-rule::before,.cowel .cw-rule::after{content:"";position:absolute;top:-5px;width:2px;height:12px;background:var(--accent)}.cowel .cw-rule::before{left:0}.cowel .cw-rule::after{right:0}
 .cowel .cw-sec h5{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
 .cowel .cw-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
