@@ -95,7 +95,7 @@ async function setLang(l) {
   try { await langLoad(l); } catch (e) { langMarks(); return toast(tr('Langue indisponible : vérifiez la connexion puis réessayez.')); }
   try { localStorage.setItem('copo.lang', l); } catch { }
   trObs.disconnect(); trRestore(document.body); LANG = l; trRe = null; if (trOn()) trTree(document.body); trWatch();
-  document.documentElement.lang = langOf(LANG).html || LANG; langMarks(); gcDirty = true; renderGcode(); setTool(S.ui.tool); draw();
+  document.documentElement.lang = langOf(LANG).html || LANG; langMarks(); gcDirty = true; renderGcode(); setTool(S.ui.tool); draw(); if (typeof kbLabels === 'function') { kbLabels(); kbRender(); }
   toast(langOf(LANG).ok);
 }
 /* aide aux traducteurs : dans la console, copoLangMissing('zh') donne les textes pas encore traduits (ils s'affichent en anglais) */

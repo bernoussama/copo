@@ -604,6 +604,8 @@ function showMeasure() { const m = S.measure, el = $('#measOut'); if (!m || !el)
 window.addEventListener('keydown', e => {
   const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
   const k = e.key, mod = e.ctrlKey || e.metaKey;
+  if (typeof kbRun === 'function' && kbRun(e)) return; // raccourcis (personnalisables : Paramètres › Raccourcis clavier)
+  if (typeof kbRun !== 'function') { // (secours : raccourcis d'origine)
   if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
   if (mod && (k === 'd' || k === 'D')) { e.preventDefault(); act('dup'); return; }
@@ -617,6 +619,7 @@ window.addEventListener('keydown', e => {
   if (mod && (k === 'o' || k === 'O')) { e.preventDefault(); act('open'); return; }
   if (mod && (k === 'a' || k === 'A') && S.ui.tool === 'nodes' && S.ne && shapeById(S.ne.sid)) { e.preventDefault(); neSetSel(shapeById(S.ne.sid).nodes.map((_, i) => i)); syncNe(); draw(); return; }
   if (mod && (k === 'a' || k === 'A')) { e.preventDefault(); S.shapes.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); return; }
+  }
   if (k === ' ' && S.ui.tool === 'poly' && pen.length && !e.repeat) { e.preventDefault(); while (pen.length > 1 && Math.hypot(pen[pen.length - 1].x - pen[pen.length - 2].x, pen[pen.length - 1].y - pen[pen.length - 2].y) < 1e-6) pen.pop(); finishPen(false); ciClear(); toast(tr('Ligne terminée : cliquez pour en commencer une nouvelle.')); return; }
   if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (S.imgSel && !S.sel.size) { imgAct('imgDel'); return; } if (S.relSel && !S.sel.size && (document.activeElement === document.body || document.activeElement === cv || (document.activeElement && document.activeElement.id === 'rvc'))) { imgAct('relDel'); return; } if (S.ui.tool === 'nodes' && S.ne && (neSel().length || (S.ne.seg !== null && S.ne.seg !== undefined))) act('neDel'); else if (S.selDim) { S.dims = S.dims.filter(d => d.id !== S.selDim); S.selDim = null; commit(false); draw(); } else act('del'); return; }
@@ -629,7 +632,7 @@ window.addEventListener('keydown', e => {
   if (k.startsWith('Arrow') && S.imgSel && !S.sel.size) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); imgSet(im => { im.x += k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0; im.y += k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0; }); return; }
   if (k.startsWith('Arrow') && S.ui.tool === 'nodes' && neSel().length) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); if (neMove(k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0)) { commit(); syncNe(); draw(); } return; }
   if (k.startsWith('Arrow') && S.sel.size) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); const dx = k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, dy = k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0; selShapes().forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); commit(); renderSel(); draw(); return; }
-  if (mod) return;
+  if (mod || typeof kbRun === 'function') return;
   const map = { v: 'select', n: 'nodes', h: 'pan', r: 'rect', e: 'ellipse', c: 'circle', o: 'polygon', p: 'poly', a: 'arc', t: 'text', k: 'chamfer', f: 'fillet', b: 'dogbone', x: 'trim', u: 'cut', m: 'measure', d: 'dim' };
   if (map[k.toLowerCase()]) setTool(map[k.toLowerCase()]);
 });
@@ -1145,6 +1148,7 @@ function act(a, btn) {
     case 'bugSend': bugSend(); return;
     case 'aboutClose': $('#about').hidden = true; return;
     case 'tourStart': cfgClose(); coWelClose(); coTour(); return;
+    case 'kbResetAll': case 'kbExport': case 'kbImport': kbAct(a); return;
     case 'welcome': closeMenus(); coWelcome(); return;
     case 'tipsReset': coTipsReset(); return;
     case 'nestOpen': { setTab('dessin'); dSec('nest'); return; }

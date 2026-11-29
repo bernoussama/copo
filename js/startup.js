@@ -465,7 +465,7 @@ async function importPDFDoc(doc, lib) {
 
 // ---------- paramètres (Édition › Paramètres) : rubriques à gauche, contenu qui défile à droite ----------
 const relLevel = () => { const v = LS.get('copo.relQ'); return v === 'std' || v === 'fast' ? 0 : v === 'vhigh' ? 2 : 1; }; /* résolution d'affichage du relief : standard, haute (défaut), très haute */
-const CFG_ICO = { dlib: '<path d="M5 4v16M9 4v16M13 4v16"/><path d="M16.5 4.5l3.5 15"/>', nav3d: '<path d="M12 3l7 4v8l-7 4-7-4V7z"/><path d="M5 7l7 4 7-4M12 11v8"/><path d="M3 18c3 3.5 15 3.5 18 0"/>', gen: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>', units: '<path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 13l1.8 1.8M10 10l1.8 1.8M13 7l1.8 1.8"/>', machine: '<rect x="4" y="3" width="16" height="7" rx="1"/><path d="M12 10v5M9.5 15h5l-1 3h-3z"/><path d="M3 21h18"/>', snap: '<path d="M5 4v7a7 7 0 0 0 14 0V4"/><path d="M5 8h4M15 8h4"/>', view: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>', sim: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>' };
+const CFG_ICO = { keys: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/>', dlib: '<path d="M5 4v16M9 4v16M13 4v16"/><path d="M16.5 4.5l3.5 15"/>', nav3d: '<path d="M12 3l7 4v8l-7 4-7-4V7z"/><path d="M5 7l7 4 7-4M12 11v8"/><path d="M3 18c3 3.5 15 3.5 18 0"/>', gen: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>', units: '<path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 13l1.8 1.8M10 10l1.8 1.8M13 7l1.8 1.8"/>', machine: '<rect x="4" y="3" width="16" height="7" rx="1"/><path d="M12 10v5M9.5 15h5l-1 3h-3z"/><path d="M3 21h18"/>', snap: '<path d="M5 4v7a7 7 0 0 0 14 0V4"/><path d="M5 8h4M15 8h4"/>', view: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>', sim: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>' };
 function cfgFill() {
   $('#cfgWelcome').checked = LS.get('copo.welcomeOff') !== '1'; $('#cfgTips').checked = LS.get('copo.tipsOff') !== '1';
   $('#cfgRelQ').value = ['std', 'high', 'vhigh'][relLevel()]; $('#cfgSimQ').value = $('#v3Q').value || '1'; $('#cfgRelShow').checked = !!(S.relief && S.relief.show !== false);
@@ -483,7 +483,7 @@ function gcPostName() { const el = $('#gcPostName'); if (!el) return; const o = 
   const nav = $('#cfgNav'); for (const x of $$('#cfgBody .cfg-sec')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.go = x.dataset.cfg; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (CFG_ICO[x.dataset.ico] || '') + '</svg><span>' + x.querySelector('h2').textContent + '</span>'; b.onclick = () => { const bd = $('#cfgBody'); bd.scrollTop = x.offsetTop - bd.offsetTop; }; nav.appendChild(b); }
   $('#cfgBody').addEventListener('scroll', () => requestAnimationFrame(cfgSpy));
   $('#cfg').addEventListener('click', e => { if (e.target.id === 'cfg') cfgClose(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#cfg').hidden && !document.querySelector('.cobub, .cowel')) { e.preventDefault(); cfgClose(); } else if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); $('#cfg').hidden ? cfgOpen() : cfgClose(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#cfg').hidden && !document.querySelector('.cobub, .cowel')) { e.preventDefault(); cfgClose(); } });
   $('#cfgWelcome').onchange = e => LS.set('copo.welcomeOff', e.target.checked ? '' : '1');
   $('#cfgTips').onchange = e => { if (e.target.checked) { LS.set('copo.tipsOff', ''); } else LS.set('copo.tipsOff', '1'); };
   $('#cfgDlibMode').value = DLIB.mode(); $('#cfgDlibMode').onchange = async e => { if (e.target.value === 'dir' && !window.showDirectoryPicker) { toast(tr('Ce navigateur ne permet pas d’utiliser un dossier de l’ordinateur : la bibliothèque reste dans le navigateur.')); e.target.value = 'idb'; return; } LS.set('copo.dlibMode', e.target.value); if (e.target.value === 'dir' && !(await dlMetaGet('dir'))) await dlibPickDir(); dlibCfgSync(); if (!$('#dlib').hidden) dlibRender(); };
@@ -675,3 +675,126 @@ function machImportText(txt, fn) {
 $('#fMach').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) f.text().then(t => machImportText(t, f.name)); });
 copoReadyGo();
 
+
+// ---------- raccourcis clavier personnalisables (Paramètres › Raccourcis clavier) ----------
+// combinaison écrite « Ctrl+Alt+Shift+Touche » ; Ctrl = Ctrl ou Cmd (Mac). Échap, Suppr, Entrée, Espace, Tab et les flèches restent fixes.
+const KB_FIXED = new Set(['Escape', 'Delete', 'Backspace', 'Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const KB_BROWSER = new Set(['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+Q']);
+const KB_CODE = { BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.', Slash: '/', Minus: '-', Equal: '=', Semicolon: ';', Quote: "'", Backslash: '\\', Backquote: '`' };
+function kbCombo(e) {
+  let k = e.key; if (!k || ['Control', 'Meta', 'Shift', 'Alt', 'AltGraph', 'CapsLock', 'Dead', 'Unidentified'].includes(k)) return null;
+  const c = e.ctrlKey || e.metaKey, a = e.altKey, s = e.shiftKey;
+  if (k === ' ') k = 'Space';
+  else if ((c || a || s) && KB_CODE[e.code]) k = KB_CODE[e.code]; // touches de ponctuation : indépendantes de la disposition et de Maj
+  else if ((c || a) && /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(k)) k = e.code.slice(3); // Alt (Mac) donne un autre caractère
+  else if ((c || a || s) && /^Digit\d$/.test(e.code)) k = e.code.slice(5);
+  else if (k.length === 1) k = k.toUpperCase();
+  return (c ? 'Ctrl+' : '') + (a ? 'Alt+' : '') + (s && (k.length > 1 || /[A-Z0-9[\],./\-=;'\\`]/.test(k)) ? 'Shift+' : '') + k;
+}
+const kbBase = c => c ? c.split('+').pop() : '';
+function kbShow(c) { if (!c) return ''; const mac = /Mac|iPhone|iPad/.test(navigator.platform || ''); return c.split('+').map(p => p === 'Ctrl' ? (mac ? 'Cmd' : 'Ctrl') : p === 'Shift' ? (LANG === 'fr' ? 'Maj' : 'Shift') : p === 'Space' ? (LANG === 'fr' ? 'Espace' : 'Space') : p).join('+'); }
+const KB_TOOLS = { select: 'V', nodes: 'N', pan: 'H', rect: 'R', ellipse: 'E', circle: 'C', polygon: 'O', poly: 'P', arc: 'A', text: 'T', chamfer: 'K', fillet: 'F', dogbone: 'B', trim: 'X', cut: 'U', measure: 'M', dim: 'D' };
+const KB_ACT = { undo: 'undo', redo: 'redo', dup: 'dup', clipCopy: 'copy', clipCut: 'cut', clipPaste: 'paste', group: 'group', ungroup: 'ungroup', save: 'save', saveAs: 'saveAs', open: 'open', cfgOpen: 'cfg' }; // boutons de menu -> commandes de base
+let KB_CMDS = null, KB_MAP = null;
+function kbBaseCmds() {
+  const G = 'Édition', F = 'Fichier';
+  const L = [
+    { id: 'undo', label: 'Annuler', grp: G, def: ['Ctrl+Z'], run: () => undo() },
+    { id: 'redo', label: 'Rétablir', grp: G, def: ['Ctrl+Y', 'Ctrl+Shift+Z'], run: () => redo() },
+    { id: 'cut', label: 'Couper', grp: G, def: ['Ctrl+X'], run: () => act('clipCut') },
+    { id: 'copy', label: 'Copier', grp: G, def: ['Ctrl+C'], run: () => { if (window.getSelection && String(window.getSelection())) return false; act('clipCopy'); } },
+    { id: 'paste', label: 'Coller', grp: G, def: ['Ctrl+V'], run: () => act('clipPaste') },
+    { id: 'dup', label: 'Dupliquer', grp: G, def: ['Ctrl+D'], run: () => act('dup') },
+    { id: 'selAll', label: 'Tout sélectionner', grp: G, def: ['Ctrl+A'], run: () => { if (S.ui.tool === 'nodes' && S.ne && shapeById(S.ne.sid)) { neSetSel(shapeById(S.ne.sid).nodes.map((_, i) => i)); syncNe(); draw(); return; } S.shapes.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); } },
+    { id: 'group', label: 'Grouper', grp: G, def: ['Ctrl+G'], run: () => act('group') },
+    { id: 'ungroup', label: 'Dégrouper', grp: G, def: ['Ctrl+Shift+G'], run: () => act('ungroup') },
+    { id: 'zUp', label: 'Avancer d’un plan', grp: G, def: ['Ctrl+]'], run: () => arrange('zUp') },
+    { id: 'zFront', label: 'Mettre au premier plan', grp: G, def: ['Ctrl+Shift+]'], run: () => arrange('zFront') },
+    { id: 'zDown', label: 'Reculer d’un plan', grp: G, def: ['Ctrl+['], run: () => arrange('zDown') },
+    { id: 'zBack', label: 'Mettre à l’arrière-plan', grp: G, def: ['Ctrl+Shift+['], run: () => arrange('zBack') },
+    { id: 'open', label: 'Ouvrir un projet…', grp: F, def: ['Ctrl+O'], run: () => act('open') },
+    { id: 'save', label: 'Enregistrer le projet', grp: F, def: ['Ctrl+S'], run: () => act('save') },
+    { id: 'saveAs', label: 'Enregistrer sous…', grp: F, def: ['Ctrl+Shift+S'], run: () => act('saveAs') },
+    { id: 'cfg', label: 'Paramètres…', grp: G, def: ['Ctrl+,'], run: () => { $('#cfg').hidden ? cfgOpen() : cfgClose(); } },
+  ];
+  for (const [t, k] of Object.entries(KB_TOOLS)) L.push({ id: 'tool:' + t, label: TNAME[t] || t, grp: 'Outils', def: [k], run: () => { if (t === 'pan') { setTool('pan'); return; } setTool(t); } });
+  return L;
+}
+// identifiant de commande d'un bouton de menu (null : bouton sans commande propre)
+function kbBtnId(b) {
+  const a = b.dataset.act; if (!a) return null; if (KB_ACT[a]) return KB_ACT[a];
+  if (a === 'toolGo' && b.dataset.tool) return 'tool:' + b.dataset.tool;
+  return 'm:' + a + (b.dataset.tool ? ':' + b.dataset.tool : '') + (b.dataset.sec ? ':' + b.dataset.sec : '');
+}
+function kbCmds() {
+  if (KB_CMDS) return KB_CMDS; const L = kbBaseCmds(), have = new Set(L.map(c => c.id));
+  for (const b of $$('#menubar .mdrop button[data-act]')) {
+    const id = kbBtnId(b); if (!id || have.has(id) || b.closest('.langmenu') || b.dataset.act === 'new') continue; have.add(id);
+    const menu = b.closest('.menu'), top = menu && menu.querySelector('.mtop'), cat = b.closest('.mcat'), mh = cat && cat.querySelector('.mh');
+    const lbl = kbTxt(b); if (!lbl) continue;
+    L.push({ id, label: lbl, grp: (top ? kbTxt(top) : '') + (mh ? ' › ' + kbTxt(mh) : ''), def: [], run: () => b.click() });
+  }
+  if (!have.has('new')) L.push({ id: 'new', label: 'Nouveau projet', grp: 'Fichier', def: [], run: () => { newArm = Date.now(); act('new'); } });
+  const top = g => g.split(' › ')[0], ord = ['Fichier', 'Édition', 'Outils']; for (const c of L) if (!ord.includes(top(c.grp))) ord.push(top(c.grp)); // rangées par menu, dans l'ordre des menus
+  L.forEach((c, i) => c.i = i); L.sort((a, b) => ord.indexOf(top(a.grp)) - ord.indexOf(top(b.grp)) || (a.grp === b.grp ? 0 : a.grp === top(a.grp) ? -1 : b.grp === top(b.grp) ? 1 : 0) || a.i - b.i);
+  return KB_CMDS = L;
+}
+function kbTxt(el) { let t = ''; for (const n of el.childNodes) { if (n.nodeType === 3) t += trOrig.get(n) ?? n.data; else if (n.nodeType === 1 && !/^(KBD|svg|SVG)$/.test(n.tagName)) t += kbTxt(n); } return t.replace(/\s+/g, ' ').trim(); } // texte français d'origine (avant traduction)
+function kbUser() { try { return JSON.parse(LS.get('copo.keys') || '{}') || {}; } catch { return {}; } }
+function kbKeys(c, U = kbUser()) { return Array.isArray(U[c.id]) ? U[c.id] : c.def; }
+function kbBuild() { const U = kbUser(); KB_MAP = new Map(); for (const c of kbCmds()) for (const k of kbKeys(c, U)) if (!KB_MAP.has(k)) KB_MAP.set(k, c); kbLabels(); }
+// raccourcis affichés dans les menus
+function kbLabels() {
+  const U = kbUser(), byId = new Map(kbCmds().map(c => [c.id, c]));
+  for (const b of $$('#menubar .mdrop button[data-act]')) { const c = byId.get(kbBtnId(b)); if (!c) continue; const k = kbKeys(c, U)[0]; let kb = b.querySelector('kbd');
+    if (!k) { if (kb) kb.remove(); continue; } if (!kb) { kb = document.createElement('kbd'); b.appendChild(kb); } kb.textContent = kbShow(k); kb.setAttribute('data-notr', ''); }
+}
+function kbLabel(id) { const c = kbCmds().find(x => x.id === id); const k = c && kbKeys(c)[0]; return k ? kbShow(k) : ''; }
+function kbRun(e) {
+  const c = kbCombo(e); if (!c || KB_FIXED.has(kbBase(c))) return false; if (!KB_MAP) kbBuild(); const cmd = KB_MAP.get(c); if (!cmd) return false;
+  if (e.repeat && !cmd.id.startsWith('tool:') && !['undo', 'redo'].includes(cmd.id)) { e.preventDefault(); return true; }
+  if (cmd.run(e) === false) return false; e.preventDefault(); return true;
+}
+function kbSet(id, keys) { const U = kbUser(), c = kbCmds().find(x => x.id === id); if (!c) return; if (keys && JSON.stringify(keys) === JSON.stringify(c.def)) delete U[id]; else U[id] = keys || [];
+  LS.set('copo.keys', JSON.stringify(U)); kbBuild(); kbRender(); }
+// ---- page des paramètres ----
+let KB_CAP = null; // commande en cours de saisie
+function kbRender() {
+  const box = $('#kbList'); if (!box) return; const q = ($('#kbQ').value || '').trim().toLowerCase(), U = kbUser(), L = kbCmds(); let html = '', grp = null;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  for (const c of L) { const keys = kbKeys(c, U), lbl = c.label, g = c.grp, has = x => x.toLowerCase().includes(q) || disp(x).toLowerCase().includes(q);
+    if (q && !(has(lbl) || has(g) || keys.some(k => kbShow(k).toLowerCase().includes(q)))) continue;
+    if (g !== grp) { grp = g; html += '<h4 class="kb-g">' + esc(g) + '</h4>'; }
+    const cap = KB_CAP && KB_CAP.id === c.id, changed = Array.isArray(U[c.id]);
+    html += '<div class="kb-row' + (cap ? ' cap' : '') + '" data-id="' + esc(c.id) + '"><span class="kb-l">' + esc(lbl) + '</span><button type="button" class="kb-k mono" data-kb="set">' + (cap ? '<span>Tapez une touche…</span>' : keys.length ? keys.map(k => '<kbd data-notr>' + esc(kbShow(k)) + '</kbd>').join(' ') : '<em>aucun</em>') + '</button>'
+      + '<button type="button" class="kb-r" data-kb="reset"' + (changed ? '' : ' hidden') + ' title="' + esc('Raccourci d’origine') + (c.def.length ? ' : ' + esc(c.def.map(kbShow).join(', ')) : '') + '" aria-label="' + esc('Raccourci d’origine') + '">↺</button>'
+      + (cap && KB_CAP.msg ? '<div class="kb-msg" data-notr>' + KB_CAP.msg + '</div>' : '') + '</div>'; }
+  box.innerHTML = html || '<p class="hint">Aucune commande trouvée.</p>';
+}
+(function kbInit() {
+  const box = $('#kbList'); if (!box) return;
+  $('#kbQ').addEventListener('input', kbRender);
+  box.addEventListener('click', e => { const b = e.target.closest('[data-kb]'), row = e.target.closest('.kb-row'); if (!b || !row) return; const id = row.dataset.id;
+    if (b.dataset.kb === 'reset') { KB_CAP = null; kbSet(id, null); toast(tr('Raccourci d’origine rétabli.')); return; }
+    if (b.dataset.kb === 'set') { KB_CAP = KB_CAP && KB_CAP.id === id ? null : { id }; kbRender(); const nb = box.querySelector('.kb-row.cap .kb-k'); if (nb) nb.focus(); return; }
+    if (b.dataset.kb === 'swap') { const c = KB_CAP; KB_CAP = null; const other = kbCmds().find(x => x.id === c.other); if (other) kbSet(other.id, kbKeys(other).filter(k => k !== c.combo)); kbSet(c.id, [c.combo]); return; }
+    if (b.dataset.kb === 'cancel') { KB_CAP = null; kbRender(); return; } });
+  // saisie : la touche tapée est prise avant tout autre raccourci
+  document.addEventListener('keydown', e => { if (!KB_CAP || $('#cfg').hidden) return; e.preventDefault(); e.stopPropagation(); const c = kbCombo(e); if (!c) return; const T = tr;
+    if (c === 'Escape') { KB_CAP = null; kbRender(); return; }
+    if (c === 'Delete' || c === 'Backspace') { const id = KB_CAP.id; KB_CAP = null; kbSet(id, []); return; }
+    if (KB_FIXED.has(kbBase(c))) { KB_CAP.msg = T('Cette touche est réservée (Échap, Suppr, Entrée, Espace, Tab, flèches).'); kbRender(); return; }
+    if (KB_BROWSER.has(c)) { KB_CAP.msg = trf('{k} est gardé par le navigateur : choisissez une autre combinaison.', { k: kbShow(c) }); kbRender(); return; }
+    const U = kbUser(), other = kbCmds().find(x => x.id !== KB_CAP.id && kbKeys(x, U).includes(c));
+    if (other) { Object.assign(KB_CAP, { combo: c, other: other.id, msg: trf('{k} est déjà utilisé par « {c} ».', { k: '<kbd>' + kbShow(c) + '</kbd>', c: tr(other.label) }) + ' <button type="button" data-kb="swap" class="primary">' + T('Remplacer') + '</button><button type="button" data-kb="cancel">' + T('Annuler') + '</button>' }); kbRender(); return; }
+    const id = KB_CAP.id; KB_CAP = null; kbSet(id, [c]); }, true);
+  $('#fKeys').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const o = JSON.parse(t), U = o && o.copoKeys; if (!U || typeof U !== 'object') throw 0; LS.set('copo.keys', JSON.stringify(U)); kbBuild(); kbRender(); toast(tr('Raccourcis importés.')); } catch { toast(tr('Ce fichier ne contient pas de raccourcis COPO.')); } }); e.target.value = ''; });
+  kbRender();
+})();
+function kbAct(a) {
+  if (a === 'kbResetAll') { LS.set('copo.keys', '{}'); KB_CAP = null; kbBuild(); kbRender(); toast(tr('Tous les raccourcis d’origine sont rétablis.')); return true; }
+  if (a === 'kbExport') { saveFile('raccourcis-copo.json', JSON.stringify({ copoKeys: kbUser() }, null, 1), tr('Raccourcis clavier')); return true; }
+  if (a === 'kbImport') { $('#fKeys').click(); return true; }
+  return false;
+}
+COPO_READY.then(() => { try { kbBuild(); } catch (e) { console.warn(e); } });

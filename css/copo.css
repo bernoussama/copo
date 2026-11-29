@@ -624,3 +624,20 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .clrrow{display:flex;gap:6px;align-items:center}.clrrow .toolpick{flex:1;min-width:0}
 [data-pane="projet"] .figrow{grid-template-columns:64px minmax(0,1fr)}
 .rseg svg.rico{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.rseg svg .bl{stroke:var(--accent);stroke-width:1.6}.rseg svg .dsh{stroke-dasharray:2.6 2}.rseg button:hover{background:var(--accent-soft)}
+/* raccourcis clavier (Paramètres) */
+.kb-list{display:grid;gap:2px;max-height:none}
+.kb-g{margin:12px 0 4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0}
+.kb-row{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:8px;padding:3px 6px;border-radius:6px}
+.kb-row:hover{background:var(--raised)}
+.kb-l{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-k{min-width:120px;text-align:center;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font-size:12px;cursor:pointer}
+.kb-k:hover,.kb-k:focus-visible{border-color:var(--accent);outline:none}
+.kb-k kbd{font:inherit;padding:0 4px;border-radius:4px;background:var(--raised)}
+.kb-k em{color:var(--muted);font-style:normal}
+.kb-row.cap .kb-k{border-color:var(--accent);color:var(--accent)}
+.kb-r{width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:15px}
+.kb-r:hover{background:var(--raised);color:var(--ink)}
+.kb-msg{grid-column:1/-1;font-size:12px;color:var(--warn,#e8590c);display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 0 4px}
+.kb-msg button{padding:3px 10px;border:1px solid var(--line);border-radius:5px;background:var(--raised);color:var(--ink);font:inherit;cursor:pointer}
+.kb-msg button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#kbQ{width:100%}

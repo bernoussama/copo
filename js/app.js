@@ -602,8 +602,8 @@ function cmVector(in3d) {
   return [title, [
     { label: 'Usiner', ico: 'mach', sub: [{ label: 'Profil', fn: () => tpNew('profile') }, { label: 'Poche', fn: () => tpNew('pocket'), off: !nc }, { label: 'V-carve', fn: () => tpNew('vcarve'), off: !nc }, { label: 'Perçage', fn: () => tpNew('drill') }] },
     '-',
-    { label: 'Dupliquer', ico: 'dup', kbd: 'Ctrl+D', fn: () => act('dup') },
-    oneGroup ? { label: 'Dégrouper', ico: 'ungroup', kbd: 'Ctrl+Maj+G', fn: () => act('ungroup') } : { label: 'Grouper', ico: 'group', kbd: 'Ctrl+G', fn: () => act('group'), off: us.length < 2 },
+    { label: 'Dupliquer', ico: 'dup', kbd: kbL('dup', 'Ctrl+D'), fn: () => act('dup') },
+    oneGroup ? { label: 'Dégrouper', ico: 'ungroup', kbd: kbL('ungroup', 'Ctrl+Maj+G'), fn: () => act('ungroup') } : { label: 'Grouper', ico: 'group', kbd: kbL('group', 'Ctrl+G'), fn: () => act('group'), off: us.length < 2 },
     { label: 'Souder', ico: 'boolU', fn: () => act('boolU'), off: nc < 2 },
     { label: 'Contour décalé…', ico: 'offset', fn: () => { setTab('dessin'); dSec('offset'); } },
     { label: 'Convertir en arcs', fn: () => act('toArcs') },
@@ -618,6 +618,7 @@ function cmVector(in3d) {
     '-',
     { label: 'Supprimer', ico: 'del', kbd: 'Suppr', danger: true, fn: () => act('del') }]];
 }
+const kbL = (id, d) => typeof kbLabel === 'function' ? kbLabel(id) : d; // raccourci (personnalisable) affiché dans le menu du clic droit
 function cmImage() {
   const im = S.imgSel && imgById(S.imgSel); if (!im) return null;
   return [tr('Image') + ' · ' + im.name, [
