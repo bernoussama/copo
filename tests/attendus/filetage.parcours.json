@@ -1,0 +1,36 @@
+[
+ {
+  "nom": "Percage-D-nominal_poche_19mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "8 passes · spirale int. → ext. · pas latéral 7,60 mm",
+  "mouvements": 8035,
+  "longueur": 2443,
+  "encombrement": [
+   14.5,
+   14.5,
+   -22,
+   55.5,
+   55.5,
+   0
+  ],
+  "empreinte": "8d247375"
+ },
+ {
+  "nom": "D-nominal_filetage_20mm",
+  "type": "thread",
+  "erreur": "",
+  "resume": "1 × M60 × 3 · perçage préalable Ø57 · 2 passes",
+  "mouvements": 1536,
+  "longueur": 1884,
+  "encombrement": [
+   15,
+   15,
+   -18,
+   55,
+   55,
+   3
+  ],
+  "empreinte": "3f10ccfc"
+ }
+]

@@ -1,0 +1,104 @@
+[
+ {
+  "nom": "Profil sur la ligne 1",
+  "type": "profile",
+  "erreur": "",
+  "resume": "4 passes",
+  "mouvements": 1208,
+  "longueur": 453,
+  "encombrement": [
+   123,
+   111.1,
+   -3,
+   173,
+   136.1,
+   0
+  ],
+  "empreinte": "deec5408"
+ },
+ {
+  "nom": "Perçage",
+  "type": "drill",
+  "erreur": "",
+  "resume": "2 trous · débourrage 3 mm",
+  "mouvements": 41,
+  "longueur": 42,
+  "encombrement": [
+   70,
+   99,
+   -18,
+   230,
+   100,
+   0
+  ],
+  "empreinte": "018ca51b"
+ },
+ {
+  "nom": "V-carving 2",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · 3 paliers · prof. max 3,67 mm",
+  "mouvements": 1610,
+  "longueur": 990,
+  "encombrement": [
+   95.67,
+   72.65,
+   -3.67,
+   204.33,
+   103.07,
+   0
+  ],
+  "empreinte": "c84b9b8e"
+ },
+ {
+  "nom": "Profil sur la ligne 2",
+  "type": "profile",
+  "erreur": "",
+  "resume": "9 passes · 4 ponts",
+  "mouvements": 10507,
+  "longueur": 5736,
+  "encombrement": [
+   31.8,
+   46.8,
+   -18,
+   268.2,
+   148.2,
+   0
+  ],
+  "empreinte": "934ac0d5"
+ },
+ {
+  "nom": "Poche 1",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 2,40 mm",
+  "mouvements": 100,
+  "longueur": 746,
+  "encombrement": [
+   56.54,
+   85.46,
+   -4,
+   83.43,
+   116.51,
+   0
+  ],
+  "empreinte": "8e2f91f8"
+ },
+ {
+  "nom": "F2 · Poche 2",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "1 passe · aller-retour 0° + contour · pas latéral 2,40 mm",
+  "mouvements": 46,
+  "longueur": 504,
+  "encombrement": [
+   214.53,
+   85.71,
+   -2,
+   245.49,
+   115.16,
+   0
+  ],
+  "empreinte": "69b13809"
+ }
+]

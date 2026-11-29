@@ -15,6 +15,14 @@ const cercle = (id, cx, cy, r, layer = 'l1') => {
     nodes: [N(cx + r, cy, [0, -k], [0, k], true), N(cx, cy + r, [k, 0], [-k, 0], true), N(cx - r, cy, [0, k], [0, -k], true), N(cx, cy - r, [-k, 0], [k, 0], true)],
   };
 };
+// arc de cercle en Bézier (comme l'outil Arc de COPO : morceaux de 90° au plus, poignées 4/3·tan(θ/4)·r)
+const arcN = (cx, cy, r, a0, sw) => { const m = Math.max(1, Math.ceil(Math.abs(sw) / (Math.PI / 2) - 1e-9)), ph = sw / m, h = 4 / 3 * Math.tan(ph / 4) * r, o = [];
+  for (let j = 0; j <= m; j++) { const a = a0 + ph * j, t = [-Math.sin(a), Math.cos(a)]; o.push(N(cx + r * Math.cos(a), cy + r * Math.sin(a), j > 0 ? [-t[0] * h, -t[1] * h] : null, j < m ? [t[0] * h, t[1] * h] : null, true)); }
+  return o; };
+const rectArrondi = (id, x, y, w, h, r, layer = 'l1') => ({ id, closed: true, layer, g: null, nodes: [...arcN(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2), ...arcN(x + w - r, y + h - r, r, 0, Math.PI / 2), ...arcN(x + r, y + h - r, r, Math.PI / 2, Math.PI / 2), ...arcN(x + r, y + r, r, Math.PI, Math.PI / 2)] });
+const rectCreuse = (id, x, y, w, h, r, layer = 'l1') => ({ id, closed: true, layer, g: null, nodes: [...arcN(x, y, r, Math.PI / 2, -Math.PI / 2), ...arcN(x + w, y, r, Math.PI, -Math.PI / 2), ...arcN(x + w, y + h, r, -Math.PI / 2, -Math.PI / 2), ...arcN(x, y + h, r, 0, -Math.PI / 2)] });
+const arcOuvert = (id, cx, cy, r, a0, sw, layer = 'l1') => ({ id, closed: false, layer, g: null, nodes: arcN(cx, cy, r, a0, sw) });
+const ellipse = (id, cx, cy, rx, ry, layer = 'l1') => { const kx = K4 * rx, ky = K4 * ry; return { id, closed: true, layer, g: null, nodes: [N(cx + rx, cy, [0, -ky], [0, ky], true), N(cx, cy + ry, [kx, 0], [-kx, 0], true), N(cx - rx, cy, [0, ky], [0, -ky], true), N(cx, cy - ry, [-kx, 0], [kx, 0], true)] }; };
 const ligne = (id, pts, layer = 'l1') => ({ id, nodes: pts.map(([x, y]) => N(x, y)), closed: false, layer, g: null });
 
 const OUTILS = [
@@ -84,6 +92,17 @@ const PROJETS = {
     tp('Face 2, poche', 'pocket', 't2', ['a2'], { depth: 4 }, 2),
     tp('Face 1, V-carving', 'vcarve', 't3', ['a3'], { depth: 3 }),
   ], [{ id: 'l1', name: 'Calque 1', visible: true, locked: false }, { id: 'f2', name: 'Face 2', visible: true, locked: false, face: 2 }]),
+  // arcs : rectangle à coins arrondis (G2 exacts raccordés aux droites), cercle, arc ouvert, ellipse (pas un arc), coins creusés
+  arcs: projet('Arcs', { w: 260, h: 180, t: 18 }, [
+    rectArrondi('ra', 20, 20, 110, 80, 12), cercle('ca', 190, 60, 25), arcOuvert('ao', 40, 140, 30, 0.2, 2.6), ellipse('el', 190, 140, 40, 20),
+    rectCreuse('rc', 90, 115, 50, 45, 8),
+  ], [
+    tp('Rectangle arrondi, extérieur, rampe et ponts', 'profile', 't2', ['ra'], { side: 'out', depth: 12, entry: 'ramp', rampLen: 11.3, tabs: true, tabN: 4, tabL: 14, tabH: 2 }),
+    tp('Cercle, poche en balayage', 'pocket', 't2', ['ca'], { depth: 4, strategy: 'raster' }),
+    tp('Arc ouvert, sur la ligne', 'profile', 't1', ['ao'], { side: 'on', depth: 1.5 }),
+    tp('Ellipse, intérieur', 'profile', 't1', ['el'], { side: 'in', depth: 3 }),
+    tp('Coins creusés, poche', 'pocket', 't1', ['rc'], { depth: 3 }),
+  ]),
 };
 
 const dir = path.join(__dirname, 'projets');

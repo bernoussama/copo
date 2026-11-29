@@ -1,0 +1,121 @@
+[
+ {
+  "nom": "Calque-2_profil-ligne_60deg",
+  "type": "profile",
+  "erreur": "",
+  "resume": "1 passe",
+  "mouvements": 864,
+  "longueur": 793,
+  "encombrement": [
+   5.36,
+   9.7,
+   -1,
+   77.5,
+   102.57,
+   0
+  ],
+  "empreinte": "26ce5857"
+ },
+ {
+  "nom": "Calque-1_degagement_3mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
+  "mouvements": 4231,
+  "longueur": 2292,
+  "encombrement": [
+   17,
+   22.99,
+   -3,
+   73.01,
+   88.56,
+   0
+  ],
+  "empreinte": "52a09b84"
+ },
+ {
+  "nom": "Calque-1_vcarve_9,991deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · 2 paliers · prof. max 3,00 mm",
+  "mouvements": 11901,
+  "longueur": 6105,
+  "encombrement": [
+   15.15,
+   21.14,
+   -3,
+   74.86,
+   90.88,
+   0
+  ],
+  "empreinte": "165f4a4c"
+ },
+ {
+  "nom": "mâle_degagement_3mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
+  "mouvements": 11132,
+  "longueur": 7126,
+  "encombrement": [
+   8.5,
+   14.5,
+   -4.6,
+   81.5,
+   97.5,
+   0
+  ],
+  "empreinte": "991f5b50"
+ },
+ {
+  "nom": "mâle_vcarve_9,991deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "paroi du motif · 3 paliers · mâle : paroi calée pour s’enfoncer de 2,80 mm",
+  "mouvements": 7871,
+  "longueur": 4371,
+  "encombrement": [
+   14.84,
+   20.84,
+   -4.6,
+   75.15,
+   91.16,
+   0
+  ],
+  "empreinte": "dcce47db"
+ },
+ {
+  "nom": "Surfacage_poche1_19mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "1 passe · aller-retour 0° · pas latéral 7,60 mm · départ à -0,20 mm",
+  "mouvements": 23,
+  "longueur": 630,
+  "encombrement": [
+   16.5,
+   26.22,
+   0.2,
+   73.5,
+   85.78,
+   0.2
+  ],
+  "empreinte": "1e27decb"
+ },
+ {
+  "nom": "Surfacage_poche 2_19mm (2)",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "1 passe · aller-retour 0° · pas latéral 7,60 mm",
+  "mouvements": 23,
+  "longueur": 630,
+  "encombrement": [
+   16.5,
+   26.22,
+   -0.1,
+   73.5,
+   85.78,
+   0
+  ],
+  "empreinte": "d3ea4fb9"
+ }
+]

@@ -2,3 +2,5 @@
 # sans cela, Git les convertit en CRLF sous Windows (core.autocrlf) et la comparaison échoue.
 attendus/** text eol=lf
 projets/** text eol=lf
+# simulations attendues (compressées) : fichiers binaires, jamais convertis
+attendus/*.gz binary

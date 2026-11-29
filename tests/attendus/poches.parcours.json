@@ -1,0 +1,87 @@
+[
+ {
+  "nom": "Anneaux, rampe",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "3 passes · spirale int. → ext. · pas latéral 2,40 mm",
+  "mouvements": 195,
+  "longueur": 5596,
+  "encombrement": [
+   23,
+   23,
+   -6,
+   97,
+   77,
+   0
+  ],
+  "empreinte": "63a71c30"
+ },
+ {
+  "nom": "Balayage 30°",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · aller-retour 30° + contour · pas latéral 2,40 mm",
+  "mouvements": 158,
+  "longueur": 4111,
+  "encombrement": [
+   123,
+   23,
+   -4,
+   197,
+   77,
+   0
+  ],
+  "empreinte": "cf88bbea"
+ },
+ {
+  "nom": "Zigzag",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · aller-retour 0° · pas latéral 2,40 mm",
+  "mouvements": 99,
+  "longueur": 2591,
+  "encombrement": [
+   223,
+   24.17,
+   -3,
+   277,
+   75.83,
+   0
+  ],
+  "empreinte": "0030c484"
+ },
+ {
+  "nom": "Anneaux vers l’intérieur, îlot, hélice",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "3 passes · spirale ext. → int. · pas latéral 2,40 mm",
+  "mouvements": 8280,
+  "longueur": 9594,
+  "encombrement": [
+   23,
+   113,
+   -5,
+   137,
+   177,
+   0
+  ],
+  "empreinte": "bbfc7778"
+ },
+ {
+  "nom": "Surépaisseur et finition, opposition",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "6 passes · spirale int. → ext. · pas latéral 1,27 mm",
+  "mouvements": 839,
+  "longueur": 35112,
+  "encombrement": [
+   171.59,
+   111.59,
+   -4,
+   278.41,
+   178.41,
+   0
+  ],
+  "empreinte": "e37e8cc7"
+ }
+]

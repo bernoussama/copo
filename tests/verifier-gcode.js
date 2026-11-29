@@ -15,8 +15,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
-const puppeteer = require('puppeteer-core');
+const { lancer } = require('./navigateur.js');
+const { serveur: serveurDe } = require('./serveur.js');
 
 const RACINE = path.resolve(__dirname, '..');
 const PROJETS = path.join(__dirname, 'projets');
@@ -32,33 +32,12 @@ const CAS = {
   profils: ['grbl', 'linuxcnc'],
   percages: ['grbl', 'grblhal', 'linuxcnc', 'mach3'], // les cycles G81/G82/G83 dépendent du post-processeur
   'double-face': ['grbl'],
+  arcs: ['grbl', 'linuxcnc'], // G2/G3 exacts (coins arrondis, cercles, arcs)
+  'boite-filetee': ['grbl'], filetage: ['grbl'], 'dome-vcarve-projete': ['grbl'],
+  'inlay-e': ['grbl'], 'inlay-javelot-10deg': ['grbl'], 'inlay-javelot-bezier': ['grbl'], 'soleil2-inlay': ['grbl'],
 };
 // heure figée pendant la production du G-code (certains post-processeurs Vectric écrivent la date)
 const HEURE_FIXE = '2026-01-01T12:00:00';
-
-// ---------------------------------------------------------------- serveur local (COPO doit être servi en http)
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.py': 'text/plain' };
-function serveur() {
-  const srv = http.createServer((req, res) => {
-    const p = path.normalize(path.join(RACINE, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-    if (!p.startsWith(RACINE)) { res.writeHead(403).end(); return; }
-    fs.readFile(p, (err, data) => {
-      if (err) { res.writeHead(404).end(); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' }).end(data);
-    });
-  });
-  return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok(srv)));
-}
-
-function cheminChrome() {
-  const c = [process.env.COPO_CHROME,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
-  const t = c.find(p => p && fs.existsSync(p));
-  if (!t) throw new Error('Chrome ou Edge introuvable : indiquez son chemin dans la variable COPO_CHROME.');
-  return t;
-}
 
 // ---------------------------------------------------------------- dans la page : calcul des parcours et G-code
 // (fonction exécutée dans le navigateur : elle n'utilise que les fonctions de COPO)
@@ -82,6 +61,8 @@ async function gcodeDansLaPage(txt, posts, heureFixe) {
   };
   const erreurs = () => S.tps.filter(t => t.err).map(t => t.name + ' : ' + t.err);
 
+  // parcours enregistrés dans le fichier (tpData) ignorés : tout est recalculé par la version testée
+  { const o = JSON.parse(txt); if (o.tpData) { delete o.tpData; txt = JSON.stringify(o); } }
   openProjectText(txt);
   await new Promise(ok => tpRecalcThen(ok));
   const principal = produire(), err1 = erreurs();
@@ -95,23 +76,14 @@ async function gcodeDansLaPage(txt, posts, heureFixe) {
 }
 
 // ---------------------------------------------------------------- comparaison
-// fins de ligne CRLF (fichier extrait sous Windows) et LF : même G-code
-const lignes = t => t.replace(/\r\n/g, '\n').split('\n');
-function differences(attendu, obtenu, max = 8) {
-  const a = lignes(attendu), b = lignes(obtenu), out = [];
-  for (let i = 0; i < Math.max(a.length, b.length) && out.length < max; i++) {
-    if (a[i] !== b[i]) out.push(`    ligne ${i + 1}\n      attendu : ${a[i] ?? '(fin du fichier)'}\n      obtenu  : ${b[i] ?? '(fin du fichier)'}`);
-  }
-  const n = a.filter((l, i) => l !== b[i]).length + Math.max(0, b.length - a.length);
-  return { n, texte: out.join('\n') };
-}
+const { differences } = require('./diff.js');
 const nomFichier = (projet, post) => `${projet}__${post.replace(':', '-')}.nc`;
 
 // --voir : une fenêtre Chrome vierge, comme pendant le test, avec le projet ouvert et l'onglet G-code affiché ;
 // le post-processeur choisi est le premier de la liste CAS. S'arrête quand on ferme la fenêtre.
 async function voir(projet) {
-  const srv = await serveur(), url = `http://127.0.0.1:${srv.address().port}/index.html`;
-  const nav = await puppeteer.launch({ executablePath: cheminChrome(), headless: false, defaultViewport: null, args: ['--start-maximized'] });
+  const srv = await serveurDe(RACINE), url = `http://127.0.0.1:${srv.address().port}/index.html`;
+  const nav = await lancer({ headless: false, args: ['--start-maximized'] });
   const [page] = await nav.pages();
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem('copo.welcomeOff', '1');
@@ -151,8 +123,8 @@ async function main() {
   }
   fs.mkdirSync(ATTENDUS, { recursive: true });
 
-  const srv = await serveur(), url = `http://127.0.0.1:${srv.address().port}/index.html`;
-  const nav = await puppeteer.launch({ executablePath: cheminChrome(), headless: true });
+  const srv = await serveurDe(RACINE), url = `http://127.0.0.1:${srv.address().port}/index.html`;
+  const nav = await lancer({ headless: true });
   let echecs = 0, cas = 0;
   try {
     for (const projet of projets) {

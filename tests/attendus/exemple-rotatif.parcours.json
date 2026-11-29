@@ -1,0 +1,36 @@
+[
+ {
+  "nom": "Profil sur la ligne 1",
+  "type": "profile",
+  "erreur": "",
+  "resume": "3 passes",
+  "mouvements": 908,
+  "longueur": 342,
+  "encombrement": [
+   50,
+   152.47,
+   -3,
+   100,
+   177.47,
+   0
+  ],
+  "empreinte": "ffd19d48"
+ },
+ {
+  "nom": "V-carving COPO",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · 2 paliers · prof. max 3,67 mm",
+  "mouvements": 1038,
+  "longueur": 681,
+  "encombrement": [
+   21.67,
+   114.02,
+   -3.67,
+   128.33,
+   144.44,
+   0
+  ],
+  "empreinte": "f9653af2"
+ }
+]

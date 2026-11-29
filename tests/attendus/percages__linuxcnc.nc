@@ -7,6 +7,7 @@ G0 Z10
 (=== FACE 1 dessus ===)
 (Outil : Foret 118° - 6 mm)
 T6 M6
+G0 Z10
 S13000 M3
 G4 P3
 (Parcours : Foret, d’un trait)
@@ -58,6 +59,7 @@ Z10
 M5
 (Outil : Fraise droite 6 mm)
 T2 M6
+G0 Z10
 S17000 M3
 G4 P3
 (Parcours : Fraise, trous en hélice)
@@ -78,7 +80,7 @@ G1 X142.067 Y49.248
 X142.167 Y49.618
 X142.2 Y50
 X141.1
-G0 Z2
+G0 Z1
 X144.6
 Z0.5
 G1 Z0 F440
@@ -96,7 +98,7 @@ G1 X144.323 Y48.427
 X144.53 Y49.201
 X144.6 Y50
 X142.3
-G0 Z2
+G0 Z1
 X147
 Z0.5
 G1 Z0 F440
@@ -132,7 +134,7 @@ G1 X175.564 Y49.795
 X175.591 Y49.896
 X175.6 Y50
 X175.3
-G0 Z2
+G0 Z1
 X178
 Z0.5
 G1 Z0 F440
