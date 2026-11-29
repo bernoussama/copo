@@ -7,18 +7,23 @@ let copoReadyGo; const COPO_READY = new Promise(r => { copoReadyGo = r; });
   const D = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'), ok = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
   const isFr = () => { try { return LANG === 'fr'; } catch { return true; } };
   const dec = st => { const m = String(st).match(/\.(\d+)/); return m ? m[1].length : 0; };
+  // champs marqués data-u (longueur, avance) : affichés dans l'unité choisie, lus et écrits en mm par le reste du code
+  const kOf = el => { try { return el.dataset.u ? uK(el.dataset.u) : 1; } catch { return 1; } };
   const fix = el => {
     if (el.dataset.num) return; const v = D.get.call(el); el.dataset.num = '1';
     el.setAttribute('type', 'text'); el.setAttribute('inputmode', 'decimal'); el.setAttribute('autocomplete', 'off'); el.spellcheck = false;
     Object.defineProperty(el, 'type', { get: () => 'number', set: () => { }, configurable: true });
-    Object.defineProperty(el, 'value', { get() { const t = D.get.call(this).replace(/\s/g, '').replace(',', '.'); return ok.test(t) ? t : ''; }, set(x) { const t = x == null ? '' : String(x); if (document.activeElement === this) { const cur = this.value; if (cur === '' ? t === '' || isNaN(+t) || D.get.call(this).trim() !== '' : +cur === +t) return; } D.set.call(this, isFr() ? t.replace('.', ',') : t); }, configurable: true });
+    Object.defineProperty(el, 'value', { get() { const t = D.get.call(this).replace(/\s/g, '').replace(',', '.'); if (!ok.test(t)) return ''; const k = kOf(this); if (k === 1) return t; if (this._uDisp != null && t === this._uDisp) return String(this._uMM); return String(+(+t * k).toFixed(6)); },
+      set(x) { let t = x == null ? '' : String(x); if (document.activeElement === this) { const cur = this.value; if (cur === '' ? t === '' || isNaN(+t) || D.get.call(this).trim() !== '' : +cur === +t) return; }
+        const k = kOf(this); if (k !== 1 && t !== '' && isFinite(+t)) { const d = String(+(+t / k).toFixed(4)); this._uMM = +t; this._uDisp = d; t = d; } else this._uDisp = null; D.set.call(this, isFr() ? t.replace('.', ',') : t); }, configurable: true });
     Object.defineProperty(el, 'valueAsNumber', { get() { const t = this.value; return t === '' ? NaN : +t; }, set(x) { this.value = x; }, configurable: true });
     el.addEventListener('beforeinput', e => { if (e.data && /[^0-9.,\-+eE*\/xX×÷() ]/.test(e.data)) e.preventDefault(); });
     el.addEventListener('keydown', e => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault();
       const sa = el.getAttribute('step'), st = sa && sa !== 'any' ? +sa || 1 : 1, mn = el.getAttribute('min'), mx = el.getAttribute('max');
-      let n = (+el.value || 0) + (e.key === 'ArrowUp' ? st : -st) * (e.shiftKey ? 10 : 1); if (mn !== null && mn !== '') n = Math.max(+mn, n); if (mx !== null && mx !== '') n = Math.min(+mx, n);
-      el.value = +n.toFixed(Math.max(dec(sa || ''), dec(el.value))); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      const k = kOf(el), cur = D.get.call(el).replace(/\s/g, '').replace(',', '.'); // flèches : pas et limites dans l'unité affichée
+      let n = (+cur || 0) + (e.key === 'ArrowUp' ? st : -st) * (e.shiftKey ? 10 : 1); if (mn !== null && mn !== '') n = Math.max(+mn, n); if (mx !== null && mx !== '') n = Math.min(+mx, n);
+      el.value = +n.toFixed(Math.max(dec(sa || ''), dec(cur))) * k; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     el.addEventListener('blur', () => { const t = el.value; if (t !== '' && D.get.call(el) !== (isFr() ? t.replace('.', ',') : t)) el.value = t; });
     el.value = v;
