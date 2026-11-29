@@ -1690,7 +1690,7 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.475</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.476</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -2674,7 +2674,9 @@ const nearestPt = (loop, cur) => loop[nearestIdx(loop, cur[0], cur[1])];
 const retrOf = M => { const r = M.retr; return r === undefined || r === null || r === '' ? 1 : Math.max(0, +r || 0); };
 function segIn(x0, y0, x1, y1, region) { for (let i = 0; i <= 16; i++) { const t = i / 16; if (!pipSet([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t], region)) return false; } return true; }
 function liftIn(M, region, zc) { const rt = retrOf(M); if (!(rt > 0)) return null; const h = Math.min(M.clearZ, zc + rt); return (x0, y0, x1, y1) => segIn(x0, y0, x1, y1, region) ? h : M.clearZ; }
-function linkOK(a, b, region, maxLen) { if (hyp(a, b) > maxLen) return false; for (let i = 1; i < 16; i++) { const t = i / 16; if (!pipSet([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], region)) return false; } return true; }
+// liaison sans remonter : les points sur le bord même de la zone permise (à 0,01 mm près) comptent comme dedans ; sinon, en aller-retour, la liaison qui longe la paroi entre deux passes était refusée un coup sur deux (arrondis du décalage) et la fraise remontait
+function onEdge(p, region, tol) { for (const l of region) for (let k = 0, n = l.length; k < n; k++) { const A = l[k], B = l[(k + 1) % n], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy; let t = L2 ? ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(A[0] + dx * t - p[0], A[1] + dy * t - p[1]) <= tol) return true; } return false; }
+function linkOK(a, b, region, maxLen) { if (hyp(a, b) > maxLen) return false; for (let i = 1; i < 16; i++) { const t = i / 16, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!pipSet(q, region) && !onEdge(q, region, 0.01)) return false; } return true; }
 
 // longueur de rampe : celle saisie, sinon (champ vide) calculée pour descendre la passe sous l'angle conseillé pour le matériau des outils :
 // 10° bois tendre, MDF et plastiques ; 5° bois dur ; 4° aluminium et laiton ; jamais moins de 1,5 × Ø
@@ -3907,6 +3909,7 @@ function makeGcode(tps, tools, stock, M, faceMode) {
         pendH = tool.num || 1; pendS = rpmClamp(tool.rpm || 0); st = { g: null, x: null, y: null, z: null, f: null }; }
       else if (PP.tc === 'pause') { cm((lastTool === null ? 'Outil : ' : "Changer d'outil : ") + tool.name); if (lastTool !== null) L.push('M0'); }
       else { cm('Outil : ' + tool.name); L.push(PP.m6.replace('{T}', tool.num || 1)); }
+      if (!ISO) { const zs = 'G0 Z' + nx(M.safeZ + oz); let li = L.length - 1; while (li >= 0 && /^\s*[(;]/.test(L[li])) li--; if (L[li] !== zs) L.push(zs); st = { g: 0, x: null, y: null, z: M.safeZ + oz, f: null }; } // nouvel outil : d'abord au Z de sécurité (après le changement, la fraise peut être basse : zéro Z refait, déplacements à la main), avant tout déplacement en X Y
       if (!ISO) posGo(PS, "Position de depart de l'outil");
       if ((!CUS || TC) && !ISO) { L.push('S' + rpmClamp(tool.rpm || 0) + ' M3'); L.push('G4 P3'); }
       lastTool = tool.id; flipTool = null;
@@ -8714,7 +8717,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.475', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.476', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
