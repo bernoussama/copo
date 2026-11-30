@@ -1049,21 +1049,31 @@ function ilRelMale(tp, tool, M) {
   const hz = relHeightFn(items, false), ZR = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = hz(XF(i), YM(j) - dyA); ZR[j * nx + i] = v === v ? v : 0; }
   // enveloppe des cônes de la fraise femelle (le bord de la fraise compte jusqu'à la hauteur utile : D + E + marge)
   const ENV = new Float32Array(N).fill(Infinity), rK = Math.min(R, g.r(D + E + 2) + c), nk = Math.ceil(rK / c) + 1, fx0 = mxA - XM(nx - 1); // x femelle de la case i = nx − 1
-  const stamp = (x, y, z) => { const ci = (mxA - x - X0) / c, cj = (y + dyA - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
+  let PF = pf, RK = rK, NK = nk; // fraise en cours d'empreinte (fraise en V, puis fraises de dégagement de la femelle)
+  const stamp = (x, y, z) => { const pf = PF, rK = RK, nk = NK, ci = (mxA - x - X0) / c, cj = (y + dyA - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
     const i0 = Math.max(0, Math.ceil(ci - nk)), i1 = Math.min(nx - 1, Math.floor(ci + nk)), j0 = Math.max(0, Math.ceil(cj - nk)), j1 = Math.min(ny - 1, Math.floor(cj + nk));
     for (let j = j0; j <= j1; j++) { const dy = (j - cj) * c, dy2 = dy * dy, row = j * nx; for (let i = i0; i <= i1; i++) { const dx = (i - ci) * c, d2 = dx * dx + dy2; if (d2 > rK * rK) continue; const v = z + pf(Math.sqrt(d2)); if (v < ENV[row + i]) ENV[row + i] = v; } } };
-  let px = null, py = 0, pz = 0, nst = 0;
-  for (const m of fm) { if ((m.g !== 0 && m.g !== 1) || typeof m.x !== 'number') continue;
+  let nst = 0; const walk = mv => { let px = null, py = 0, pz = 0;
+  for (const m of mv) { if ((m.g !== 0 && m.g !== 1) || typeof m.x !== 'number') continue;
     if (m.g === 1 && px !== null && (m.z < 0.5 || pz < 0.5)) { const L = Math.hypot(m.x - px, m.y - py), n = Math.max(1, Math.ceil(L / c)); for (let k = 1; k <= n; k++) { const t = k / n; stamp(px + (m.x - px) * t, py + (m.y - py) * t, pz + (m.z - pz) * t); } nst += n; }
     else if (m.g === 1 && m.z < 0.5) stamp(m.x, m.y, m.z);
-    px = m.x; py = m.y; pz = m.z; }
+    px = m.x; py = m.y; pz = m.z; } };
+  walk(fm);
+  /* poches de dégagement de la femelle (fraise droite au milieu du motif) : sans elles, le milieu de la cavité comptait comme non creusé et le mâle y était creusé d'autant.
+     Ce sont les poches projetées de la même face, placées avant la femelle, dont les vecteurs sont dans le motif femelle (ou marquées ilRole 'femClr') */
+  { const fs = fem.shapeIds.map(shapeById).filter(Boolean), bf = fs.length ? bbox(fs) : null, kF = S.tps.indexOf(fem);
+    const inF = t => { if (t.p && t.p.ilId === P.ilId && t.p.ilRole === 'femClr') return true; if (t.p && t.p.ilId || !bf || !t.p || !t.p.proj || (t.face === 2 ? 2 : 1) !== face) return false; const ss = t.shapeIds.map(shapeById).filter(Boolean); if (!ss.length) return false; const b2 = bbox(ss); return b2.x0 >= bf.x0 - 0.01 && b2.x1 <= bf.x1 + 0.01 && b2.y0 >= bf.y0 - 0.01 && b2.y1 <= bf.y1 + 0.01; };
+    for (const t of S.tps) { if (t === fem || t.type !== 'pocket' || t.visible === false || !inF(t) || (S.tps.indexOf(t) > kF && !(t.p.ilRole === 'femClr'))) continue; const tl = S.tools.find(x => x.id === t.toolId); if (!tl) continue;
+      const cc = { ...JSON.parse(JSON.stringify({ ...t, moves: null, dmoves: null, loops: null, holes: null, tabs: null, threads: null, stats: null })) }; computeTP(cc); const mv = cc.dmoves || cc.moves; if (cc.err || !mv || !mv.length) continue;
+      PF = toolProf(tl); RK = tl.dia / 2; NK = Math.ceil(RK / c) + 1; walk(mv); } }
   // surface que le mâle doit épouser, puis cible (retournée) : le haut de la cible au dessus de la planche
   const T = new Float32Array(N); let top = -Infinity; const inReg = new Uint8Array(N);
   // cases dans des contours (règle pair-impair), ligne par ligne
   const scan = (L, msk, v) => { for (let j = 0; j < ny; j++) { const y = YM(j), xs = []; for (const l of L) for (let k = 0; k < l.length; k++) { const a = l[k], b2 = l[(k + 1) % l.length]; if ((a[1] <= y) !== (b2[1] <= y)) xs.push(a[0] + (y - a[1]) * (b2[0] - a[0]) / (b2[1] - a[1])); } xs.sort((u, w) => u - w);
       for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil((xs[k] - X0) / c)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - X0) / c)); for (let i = i0; i <= i1; i++) msk[j * nx + i] = v; } } };
-  scan(regL, inReg, 1);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, zr = ZR[q], fmv = Math.max(Math.min(zr + E, ENV[q]), zr - D + J); T[q] = -fmv; if (inReg[q] && T[q] > top) top = T[q]; }
+  scan(regL, inReg, 1); const inMot = new Uint8Array(N); scan(baseLoops(mot), inMot, 1);
+  /* le dessus de la planche du mâle = le point le plus haut du motif et de ses flancs (là où la fraise femelle a creusé), pas du cadre : sur un relief bombé, le cadre descend loin sous le motif et creusait tout le mâle d'autant ; dans le cadre, la cible peut passer au-dessus de la planche (rien à couper) */
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, zr = ZR[q], fmv = Math.max(Math.min(zr + E, ENV[q]), zr - D + J); T[q] = -fmv; if (inReg[q] && (inMot[q] || ENV[q] < zr + E) && T[q] > top) top = T[q]; }
   if (!(top > -Infinity)) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
   for (let q = 0; q < N; q++) T[q] -= top;
   // pente limitée à celle du flanc : L(p) = min_q (T(q) + |p − q| / tan(demi-angle)), voisinage de 16 cases (écart < 2 % à la distance vraie)
