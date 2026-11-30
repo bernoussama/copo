@@ -650,3 +650,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .kb-msg button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 #kbQ{width:100%}
 .cw-ask .about-card{max-width:440px;gap:10px}.cw-ask .cw-btns{grid-auto-flow:column;justify-content:end;gap:8px;margin-top:8px}
+#tpList li,#layerList li{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#layerList li input[type=text]{-webkit-user-select:text;user-select:text} /* appui long : notre menu, pas celui d'iOS */

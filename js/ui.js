@@ -724,7 +724,13 @@ function layerDel(l) { const to = S.layers.find(x => x.id === S.layerActive && x
 function tpVis(tp, solo) { if (solo) { const so = soloVis(S.tps, tp); toast(so ? trf('Seul le parcours « {n} » est affiché et exporté (Alt+clic encore : tous).', { n: tp.name }) : tr('Tous les parcours sont affichés.')); } else tp.visible = !tp.visible; commit(false); gcDirty = true; renderTpList(); draw(); }
 function soloVis(list, it) { const alone = it.visible && list.every(x => x === it || !x.visible); for (const x of list) x.visible = alone ? true : x === it; return !alone; }
 const soloKey = e => !!(e && (e.altKey || e.ctrlKey || e.metaKey));
-function longPress(b, fn) { if (!b) return; let t = 0; b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; clearTimeout(t); t = setTimeout(() => { b._lp = fn(e) !== false; }, 550); }); /* fn renvoie false : appui long ignoré */ for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => clearTimeout(t)); b.addEventListener('contextmenu', e => { if (b._lp) e.preventDefault(); }); }
+function longPress(b, fn) { if (!b) return; let t = 0, x0 = 0, y0 = 0, lpT = 0;
+  /* au doigt : la ligne n'est pas glissable (sur iPad, le glisser natif annulait l'appui long), un petit tremblement ne l'annule pas, et le clic du relâchement ne rouvre pas l'élément sous le menu */
+  b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (b.draggable) { b._dg = 1; b.draggable = false; } x0 = e.clientX; y0 = e.clientY; clearTimeout(t); t = setTimeout(() => { b._lp = fn(e) !== false; if (b._lp) lpT = Date.now(); }, 550); }); /* fn renvoie false : appui long ignoré */
+  b.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clearTimeout(t); });
+  for (const k of ['pointerup', 'pointercancel']) b.addEventListener(k, () => { clearTimeout(t); if (b._dg) setTimeout(() => { b.draggable = true; b._dg = 0; }, 0); });
+  b.addEventListener('click', e => { if (Date.now() - lpT < 900) { lpT = 0; b._lp = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  b.addEventListener('contextmenu', e => { if (b._lp || Date.now() - lpT < 900) e.preventDefault(); }); }
 function layerVis(l, solo) { if (solo) { const so = soloVis(S.layers, l); toast(so ? trf('Seul le calque « {n} » est affiché (Alt+clic encore : tous).', { n: l.name }) : tr('Tous les calques sont affichés.')); } else l.visible = !l.visible; const hid = new Set(S.layers.filter(x => !x.visible).map(x => x.id)); S.shapes.filter(s => hid.has(s.layer)).forEach(s => S.sel.delete(s.id)); commit(false); renderLayers(); renderSel(); draw(); }
 /* pastille de chaque calque : « sélectionnés/total » encadrée quand une forme du calque est sélectionnée (indépendant de la couleur et du calque actif) */
 function layerSelSync() { const ul = document.getElementById('layerList'); if (!ul) return; const tot = new Map(), sel = new Map(), l0 = S.layers[0] && S.layers[0].id;
@@ -757,7 +763,7 @@ function renderLayers() { snapVer++;
     // clic droit (appui long sur tablette) : menu du calque ; glisser-déposer pour le ranger (les flèches font la même chose)
     li.addEventListener('contextmenu', e => { if (e.target === name && document.activeElement === name) return; /* nom en cours de saisie : menu du navigateur (copier, coller) */ e.preventDefault(); e.stopPropagation(); layerMenu(l, li, e.clientX, e.clientY); });
     longPress(li, e => { if (e.target !== name && e.target.closest('button, input') || document.activeElement === name) return false; const r = li.getBoundingClientRect(); layerMenu(l, li, r.left + 40, r.top + r.height / 2); });
-    li.draggable = true; li.addEventListener('pointerdown', e => { li.draggable = !e.target.closest('input'); });
+    li.draggable = true; li.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') li.draggable = !e.target.closest('input'); });
     li.addEventListener('dragstart', e => { layerDragId = l.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', l.id); } catch { } li.classList.add('dragging'); });
     li.addEventListener('dragend', () => { layerDragId = null; li.classList.remove('dragging'); $$('#layerList .dropb, #layerList .dropa').forEach(x => x.classList.remove('dropb', 'dropa')); });
     li.addEventListener('dragover', e => { if (!layerDragId || layerDragId === l.id) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2; li.classList.toggle('dropa', af); li.classList.toggle('dropb', !af); });
