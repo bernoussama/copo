@@ -649,7 +649,11 @@ window.cncOnTab = t => {
   else if (U.prevDraw !== undefined) { RV.showDraw = U.prevDraw; U.prevDraw = undefined; drawBtn(RV.showDraw); rvReq(); }
   if (!on && U.prevViews) { VIEWS.d2 = U.prevViews.d2; VIEWS.d3 = U.prevViews.d3; U.prevViews = null; viewsApply(); rv.classList.remove('cnc-on'); ov.hidden = true; }
 };
-function ui() { if (!pane) return; tabBtn.classList.toggle('cnc-conn', !!K.T && K.st !== 'Alarm'); tabBtn.classList.toggle('cnc-alarm', K.st === 'Alarm'); if (curTab === 'usiner') { topRender(); drRender(); } tcRender(); live(); }
+/* machine connectée : l'écran (et donc l'ordinateur) ne se met pas en veille, sinon l'envoi du G-code s'arrête ; le navigateur relâche ce verrou quand l'onglet est caché, on le reprend au retour */
+let wakeL = null, wakeP = false;
+function wakeSync() { const want = !!K.T; if (!('wakeLock' in navigator)) return; if (want && !wakeL && !wakeP && document.visibilityState === 'visible') { wakeP = true; navigator.wakeLock.request('screen').then(l => { wakeP = false; if (!K.T) { l.release().catch(() => {}); return; } wakeL = l; l.addEventListener('release', () => { if (wakeL === l) wakeL = null; }); }).catch(() => { wakeP = false; }); } else if (!want && wakeL) { const l = wakeL; wakeL = null; l.release().catch(() => {}); } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeSync(); });
+function ui() { wakeSync(); if (!pane) return; tabBtn.classList.toggle('cnc-conn', !!K.T && K.st !== 'Alarm'); tabBtn.classList.toggle('cnc-alarm', K.st === 'Alarm'); if (curTab === 'usiner') { topRender(); drRender(); } tcRender(); live(); }
 
 function stat() { return {
   s1: conn() ? 'done' : '',
