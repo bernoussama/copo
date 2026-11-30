@@ -528,7 +528,7 @@ function libToProject(t, mat) {
   if (!pt) { let num = +t.num; if (!(num > 0)) { num = 1; while (S.tools.some(x => +x.num === num)) num++; } pt = { id: uid(), libId: t.id, num, ...v }; S.tools.push(pt); } else Object.assign(pt, v);
   return pt;
 }
-function libSyncProject() { const mat = projMat(); let ch = false; for (const pt of S.tools) { const t = pt.libId && libTool(pt.libId); if (t) { Object.assign(pt, libProjVals(t, mat)); ch = true; } } if (ch) { recomputeAll(); if (typeof renderForm === 'function') renderForm(); } }
+function libSyncProject() { const mat = projMat(); let ch = false; for (const pt of S.tools) { const t = pt.libId && libTool(pt.libId); if (t) { const nm = pt.num; Object.assign(pt, libProjVals(t, mat)); if (pt.numSet && +nm > 0) pt.num = nm; ch = true; } } /* numéro réglé dans l'onglet G-code : propre au projet (issue 43) */ if (ch) { recomputeAll(); if (typeof renderForm === 'function') renderForm(); } }
 // relie les outils d'un projet à la bibliothèque s'ils y sont identiques (forme et réglages de coupe), sinon les y ajoute tels quels :
 // on ouvre un projet comme il a été enregistré, ses outils ne prennent jamais les valeurs d'un autre outil (issue 46)
 function libSameTool(pt, m) { const v = libProjVals(m, projMat()), n = x => +x || 0, eq = (a, b, e) => Math.abs(n(a) - n(b)) <= e, rel = (a, b) => Math.abs(n(a) - n(b)) <= 0.005 * Math.max(1, Math.abs(n(a)));
@@ -727,11 +727,11 @@ function gcTps() { const m = $('#gcFace').value, all = S.tps.filter(t => t.visib
 // deux outils différents du programme avec le même numéro : la machine prendrait le mauvais
 function gcTcWarn(tps) { const P = postOf(S.machine);
   if (S.machine.post === 'fluidnc' && S.machine.tcMode === 'cmd' && /M0?6/i.test(String(S.machine.tcB ?? ' M6') + String(S.machine.tcA ?? 'T')) && new Set(tps.filter(t => t.moves && t.moves.length).map(t => t.toolId)).size > 1) return ' · ⚠ ' + tr('FluidNC n’exécute M6 que si config.yaml déclare un changeur d’outil (atc_manual) ; sinon la machine continue sans s’arrêter : choisissez la pause M0');
-  if (S.machine.post === 'vp_carvera_mm') { const big = [...new Set(tps.filter(t => t.moves && t.moves.length).map(t => (S.tools.find(x => x.id === t.toolId) || {}).num || 1))].filter(n => n > 6).sort((a, b) => a - b); if (big.length) return ' · ⚠ ' + trf('La Carvera C1 n’a que 6 places (T1 à T6) : {l} hors du changeur. Donnez à ces outils un numéro de 1 à 6 dans la bibliothèque (Carvera Air : changement à la main, tout numéro convient)', { l: big.map(n => 'T' + n).join(', ') }); }
+  if (S.machine.post === 'vp_carvera_mm') { const big = [...new Set(tps.filter(t => t.moves && t.moves.length).map(t => (S.tools.find(x => x.id === t.toolId) || {}).num || 1))].filter(n => n > 6).sort((a, b) => a - b); if (big.length) return ' · ⚠ ' + trf('La Carvera C1 n’a que 6 places (T1 à T6) : {l} hors du changeur. Donnez à ces outils un numéro de 1 à 6 dans « Outils du programme » (Carvera Air : changement à la main, tout numéro convient)', { l: big.map(n => 'T' + n).join(', ') }); }
   if (!P.vp) return ''; const B = vpGet(P.vp).blocks; if (B.TOOLCHANGE) return ''; const ids = new Set(tps.filter(t => t.moves && t.moves.length).map(t => t.toolId)); if (ids.size < 2) return '';
   return ' · ⚠ ' + (vpGcodeLike(B) ? tr('Ce post-processeur ne gère pas le changement d’outil : COPO arrête la broche (M5) et met en pause (M0) à chaque nouvel outil') : tr('Ce post-processeur ne gère pas le changement d’outil : enregistrez un fichier par outil')); }
 function gcNumWarn(tps) { const by = new Map(); for (const tp of tps) { const t = S.tools.find(x => x.id === tp.toolId); if (!t) continue; const n = +t.num || 1; if (!by.has(n)) by.set(n, new Map()); by.get(n).set(t.id, t.name); }
-  const bad = [...by].filter(([, m]) => m.size > 1); return bad.length ? ' · ⚠ ' + bad.map(([n, m]) => trf('T{n} est utilisé par plusieurs outils ({l}) : la machine prendrait le mauvais. Changez le numéro dans la bibliothèque d’outils', { n, l: [...m.values()].join(', ') })).join(' · ') : ''; }
+  const bad = [...by].filter(([, m]) => m.size > 1); return bad.length ? ' · ⚠ ' + bad.map(([n, m]) => trf('T{n} est utilisé par plusieurs outils ({l}) : la machine prendrait le mauvais. Changez son numéro dans « Outils du programme »', { n, l: [...m.values()].join(', ') })).join(' · ') : ''; }
 // ---- un fichier G-code par parcours (ou par outil), d'un seul coup : dossier choisi (Chrome, Edge) ou ZIP (autres navigateurs) ----
 const fnSafe = t => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 90);
 function gcSplitOpen() {
@@ -777,6 +777,17 @@ async function gcSplitSave(inc, byTool) {
     return; }
   await saveFile(fnSafe((projBase() || 'programme-copo') + '_G-code') + '.zip', zipStore(files), 'ZIP');
 }
-function renderGcode() { if (!gcDirty) return; const tps = gcTps(); const g = makeGcode(tps, S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
+// outils du programme, dans l'ordre d'usinage, avec leur numéro T modifiable pour ce projet (issue 43)
+function gcUsedTools(tps) { const out = []; for (const tp of tps) { const t = S.tools.find(x => x.id === tp.toolId); if (t && !out.includes(t)) out.push(t); } return out; }
+function gcToolsRender(tps) { const blk = $('#gcToolsBlk'), box = $('#gcTools'); if (!blk || !box) return; const L = gcUsedTools(tps); blk.hidden = !L.length; if (!L.length) { box.innerHTML = ''; return; }
+  if (box.contains(document.activeElement)) return; /* saisie en cours : on ne reconstruit pas sous les doigts */
+  const cnt = new Map(); for (const t of L) { const n = +t.num || 1; cnt.set(n, (cnt.get(n) || 0) + 1); } const carv = S.machine.post === 'vp_carvera_mm';
+  box.innerHTML = L.map(t => { const n = +t.num || 1, w = cnt.get(n) > 1 ? tr('même numéro qu’un autre outil') : carv && n > 6 ? tr('hors du changeur de la Carvera (T1 à T6)') : '';
+    return '<div class="gct' + (w ? ' bad' : '') + '"><label>T<input type="number" min="1" max="999" step="1" data-tid="' + t.id + '" value="' + n + '" aria-label="' + escHtml(trf('Numéro d’outil de {n}', { n: t.name })) + '"></label><span class="nm">' + escHtml(t.name) + '</span>' + (w ? '<span class="w">⚠ ' + escHtml(w) + '</span>' : '') + '</div>'; }).join(''); }
+function gcNumSet(t, n) { n = Math.round(+n); if (!(n >= 1) || n > 999) return false; if (+t.num === n && t.numSet) return false; t.num = n; t.numSet = true; return true; }
+function gcNumApply() { commit(false); gcDirty = true; const ae = document.activeElement; if (ae && $('#gcTools').contains(ae)) ae.blur(); renderGcode(); }
+$('#gcTools').addEventListener('change', e => { const i = e.target.closest('input[data-tid]'); if (!i) return; const t = S.tools.find(x => x.id === i.dataset.tid); if (t && gcNumSet(t, i.value)) gcNumApply(); else i.value = +t.num || 1; });
+function gcNumAuto() { let ch = false; gcUsedTools(gcTps()).forEach((t, k) => { if (gcNumSet(t, k + 1)) ch = true; }); if (ch) { gcNumApply(); toast(tr('Outils numérotés dans l’ordre d’usinage.')); } }
+function renderGcode() { if (!gcDirty) return; const tps = gcTps(); gcToolsRender(tps); const g = makeGcode(tps, S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
 
 
