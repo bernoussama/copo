@@ -10,5 +10,5 @@ const R = path.resolve(__dirname, '..'), V = process.argv[2];
 if (!/^\d+\.\d+$/.test(V || '')) { console.error('usage : node tools/version.js 1.484'); process.exit(2); }
 const edit = (f, fn) => { const p = path.join(R, f); if (!fs.existsSync(p)) return; const a = fs.readFileSync(p, 'utf8'), b = fn(a); if (a !== b) { fs.writeFileSync(p, b); console.log('modifié :', f); } };
 for (const f of fs.readdirSync(path.join(R, 'js'))) edit('js/' + f, s => s.replace(/COPO_VERSION = '[0-9.]+'/, `COPO_VERSION = '${V}'`));
-for (const f of ['index.html', 'test.html']) edit(f, s => s.replace(/(aboutVer" data-notr>)[0-9.]+/, '$1' + V).replace(/(\.(?:js|css)\?v=)[0-9.]+(")/g, '$1' + V + '$2'));
+for (const f of ['index.html', 'test.html']) edit(f, s => s.replace(/(aboutVer" data-notr>)[0-9.]+/, '$1' + V).replace(/(\.(?:js|css)\?v=)[0-9.]+(["'])/g, '$1' + V + '$2'));
 edit('guide.html', s => s.replace(/<li>Version [0-9.]+<\/li>/g, `<li>Version ${V}</li>`));
