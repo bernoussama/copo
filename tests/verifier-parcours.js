@@ -83,7 +83,8 @@ async function main() {
   let echecs = 0;
   try {
     for (const projet of projets) {
-      const t0 = Date.now(), page = await nav.newPage(), erreursPage = [];
+      // un contexte par projet : mémoire locale vierge, la bibliothèque d'outils ne passe pas d'un projet à l'autre
+      const t0 = Date.now(), contexte = await nav.createBrowserContext(), page = await contexte.newPage(), erreursPage = [];
       page.on('pageerror', e => erreursPage.push(e.message));
       await page.evaluateOnNewDocument(() => {
         localStorage.setItem('copo.welcomeOff', '1'); localStorage.setItem('copo.lang', 'fr');
@@ -92,7 +93,7 @@ async function main() {
       await page.goto(url, { waitUntil: 'load' });
       await page.waitForFunction(() => typeof openProjectText === 'function' && typeof makeSim === 'function');
       const r = await page.evaluate(parcoursDansLaPage, fs.readFileSync(path.join(dossier[projet], projet + '.copo'), 'utf8'), CELLULES);
-      await page.close();
+      await contexte.close();
       const AT = dossier[projet] === PRIVES ? PRIVES : ATTENDUS, fJ = path.join(AT, projet + '.parcours.json'), fS = path.join(AT, projet + '.sim.gz'), msgs = erreursPage.map(e => 'erreur JavaScript : ' + e);
       const duree = ((Date.now() - t0) / 1000).toFixed(0) + ' s';
       if (maj) {

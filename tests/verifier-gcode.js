@@ -129,7 +129,8 @@ async function main() {
   let echecs = 0, cas = 0;
   try {
     for (const projet of projets) {
-      const page = await nav.newPage();
+      // un contexte par projet : mémoire locale vierge, la bibliothèque d'outils ne passe pas d'un projet à l'autre
+      const contexte = await nav.createBrowserContext(), page = await contexte.newPage();
       const erreursPage = [];
       page.on('pageerror', e => erreursPage.push(e.message));
       await page.evaluateOnNewDocument(() => {
@@ -140,7 +141,7 @@ async function main() {
       await page.waitForFunction(() => typeof openProjectText === 'function' && typeof makeGcode === 'function');
       const txt = fs.readFileSync(path.join(PROJETS, projet + '.copo'), 'utf8');
       const r = await page.evaluate(gcodeDansLaPage, txt, CAS[projet], HEURE_FIXE);
-      await page.close();
+      await contexte.close();
 
       const pb = [...erreursPage.map(e => 'erreur JavaScript : ' + e), ...r.erreurs.map(e => 'parcours en erreur : ' + e)];
       if (r.wkOff) pb.push('la tâche de fond n’a pas pu démarrer : la vérification principal = tâche de fond est impossible');

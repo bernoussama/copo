@@ -34,8 +34,14 @@ async function lancer({ headless = true, args = [] } = {}) {
     close: () => p.close(),
     setDefaultTimeout: t => p.setDefaultTimeout(t),
   });
+  const nouvellePage = async () => { const p = await nav.newPage(); p.setDefaultTimeout(0); return page(p); };
   return {
-    newPage: async () => { const p = await nav.newPage(); p.setDefaultTimeout(0); return page(p); },
+    newPage: nouvellePage,
+    // avec Playwright, chaque browser.newPage() a déjà son propre contexte, fermé avec la page
+    createBrowserContext: async () => {
+      let p = null;
+      return { newPage: async () => (p = await nouvellePage()), close: async () => { if (p) await p.close(); } };
+    },
     pages: async () => [page(await nav.newPage())],
     close: () => nav.close(),
     on: (ev, cb) => nav.on(ev, cb),
