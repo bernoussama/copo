@@ -529,15 +529,20 @@ function libToProject(t, mat) {
   return pt;
 }
 function libSyncProject() { const mat = projMat(); let ch = false; for (const pt of S.tools) { const t = pt.libId && libTool(pt.libId); if (t) { Object.assign(pt, libProjVals(t, mat)); ch = true; } } if (ch) { recomputeAll(); if (typeof renderForm === 'function') renderForm(); } }
-// relie les outils d'un projet à la bibliothèque (même type et même diamètre), sinon les y ajoute
+// relie les outils d'un projet à la bibliothèque s'ils y sont identiques (forme et réglages de coupe), sinon les y ajoute tels quels :
+// on ouvre un projet comme il a été enregistré, ses outils ne prennent jamais les valeurs d'un autre outil (issue 46)
+function libSameTool(pt, m) { const v = libProjVals(m, projMat()), n = x => +x || 0, eq = (a, b, e) => Math.abs(n(a) - n(b)) <= e, rel = (a, b) => Math.abs(n(a) - n(b)) <= 0.005 * Math.max(1, Math.abs(n(a)));
+  return v.type === pt.type && eq(v.dia, pt.dia, 0.005) && (pt.type === 'flat' || pt.type === 'ball' || eq(v.angle, pt.angle, 0.05)) && eq(v.tipR, pt.tipR, 0.005) && eq(v.flat, pt.flat, 0.005) && (!n(pt.tipR) || eq(v.flen, pt.flen, 0.05)) && !!v.noCenter === !!pt.noCenter
+    && rel(v.rpm, pt.rpm) && rel(v.feed, pt.feed) && rel(v.plunge, pt.plunge) && rel(v.pass, pt.pass); }
 function libLinkProject() {
   let added = 0;
   for (const pt of S.tools) {
     if (pt.libId && libTool(pt.libId)) continue;
-    const m = LIB.tools.find(t => (t.type === pt.type || (pt.type === 'v' && (t.type === 'engrave' || t.type === 'engball'))) && Math.abs(t.dia - pt.dia) < 0.01 && (pt.type === 'flat' || pt.type === 'ball' || Math.abs((t.angle || 0) - (pt.angle || 0)) < 0.5));
-    if (m) { const nm = pt.num; pt.libId = m.id; Object.assign(pt, libProjVals(m, projMat())); if (+nm > 0) pt.num = nm; continue; } // outil relié : il prend les réglages de la bibliothèque (sinon « utilisé » mais avec d'autres valeurs), en gardant son numéro
+    const m = LIB.tools.find(t => libSameTool(pt, t));
+    if (m) { pt.libId = m.id; continue; } // identique : simplement relié, rien ne change dans le projet
     let g = LIB.groups.find(x => x.id === 'g_proj'); if (!g) { g = { id: 'g_proj', name: 'Outils des projets', parent: null, order: 99 }; LIB.groups.push(g); }
-    const step = stepBase(pt) * Math.max(0.05, 1 - (+pt.over || 40) / 100), t = { id: 'u' + uid(), group: g.id, order: LIB.tools.length, type: pt.type, units: 'mm', dia: pt.dia, angle: pt.angle || 0, flat: 0, flutes: pt.flutes || 2, num: pt.num || null, notes: '', name: pt.name, cut: { [projMat()]: { rpm: pt.rpm, feed: pt.feed, plunge: pt.plunge, pass: pt.pass, step: +step.toFixed(3) } } };
+    const tipR = pt.type === 'v' ? +pt.tipR || 0 : 0, fl = pt.type === 'v' && !tipR ? +pt.flat || 0 : 0, type = tipR > 0 ? 'taper' : fl > 0 ? 'engrave' : pt.type; // V à bout rond, V à méplat : la bibliothèque garde leur vraie forme
+    const step = stepBase(pt) * Math.max(0.05, 1 - (+pt.over || 40) / 100), t = { id: 'u' + uid(), group: g.id, order: LIB.tools.length, type, units: 'mm', dia: pt.dia, angle: pt.angle || 0, flat: fl, ...(tipR > 0 ? { tipR, flen: +pt.flen || 0 } : {}), ...(pt.noCenter ? { noCenter: true } : {}), flutes: pt.flutes || 2, num: pt.num || null, notes: '', name: pt.name, cut: { [projMat()]: { rpm: pt.rpm, feed: pt.feed, plunge: pt.plunge, pass: pt.pass, step: +step.toFixed(3), ...(pt.peck ? { peck: pt.peck } : {}) } } };
     LIB.tools.push(t); pt.libId = t.id; added++;
   }
   if (added) libSave();

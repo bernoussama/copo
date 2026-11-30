@@ -3,9 +3,9 @@
   "nom": "Rectangle arrondi, extérieur, rampe et ponts",
   "type": "profile",
   "erreur": "",
-  "resume": "6 passes · 4 ponts",
-  "mouvements": 3349,
-  "longueur": 2411,
+  "resume": "4 passes · 4 ponts",
+  "mouvements": 2239,
+  "longueur": 1610,
   "encombrement": [
    17,
    17,
@@ -14,15 +14,15 @@
    103,
    0
   ],
-  "empreinte": "c24436ce"
+  "empreinte": "86f9cff6"
  },
  {
   "nom": "Cercle, poche en balayage",
   "type": "pocket",
   "erreur": "",
-  "resume": "2 passes · aller-retour 0° + contour · pas latéral 2,40 mm",
-  "mouvements": 698,
-  "longueur": 1698,
+  "resume": "2 passes · aller-retour 0° + contour · pas latéral 3,60 mm",
+  "mouvements": 659,
+  "longueur": 1289,
   "encombrement": [
    168,
    38,
@@ -31,15 +31,15 @@
    82,
    0
   ],
-  "empreinte": "09653cbe"
+  "empreinte": "5e4953de"
  },
  {
   "nom": "Arc ouvert, sur la ligne",
   "type": "profile",
   "erreur": "",
-  "resume": "2 passes",
-  "mouvements": 566,
-  "longueur": 158,
+  "resume": "1 passe",
+  "mouvements": 285,
+  "longueur": 80,
   "encombrement": [
    11.73,
    145.96,
@@ -48,15 +48,15 @@
    170,
    0
   ],
-  "empreinte": "be8c713e"
+  "empreinte": "dc47960e"
  },
  {
   "nom": "Ellipse, intérieur",
   "type": "profile",
   "erreur": "",
-  "resume": "4 passes",
-  "mouvements": 3144,
-  "longueur": 739,
+  "resume": "2 passes",
+  "mouvements": 1574,
+  "longueur": 371,
   "encombrement": [
    151.59,
    121.59,
@@ -65,15 +65,15 @@
    158.41,
    0
   ],
-  "empreinte": "43ee2fd8"
+  "empreinte": "9ca0d8b4"
  },
  {
   "nom": "Coins creusés, poche",
   "type": "pocket",
   "erreur": "",
-  "resume": "4 passes · spirale int. → ext. · pas latéral 1,27 mm",
-  "mouvements": 4148,
-  "longueur": 6030,
+  "resume": "2 passes · spirale int. → ext. · pas latéral 1,90 mm",
+  "mouvements": 1456,
+  "longueur": 2094,
   "encombrement": [
    91.59,
    116.59,
@@ -82,6 +82,6 @@
    158.41,
    0
   ],
-  "empreinte": "eab229f5"
+  "empreinte": "01c66545"
  }
 ]

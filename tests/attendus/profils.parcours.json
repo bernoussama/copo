@@ -3,9 +3,9 @@
   "nom": "Extérieur, ponts",
   "type": "profile",
   "erreur": "",
-  "resume": "6 passes · 4 ponts",
-  "mouvements": 290,
-  "longueur": 2181,
+  "resume": "4 passes · 4 ponts",
+  "mouvements": 200,
+  "longueur": 1464,
   "encombrement": [
    17,
    17,
@@ -14,15 +14,15 @@
    93,
    0
   ],
-  "empreinte": "2f830e44"
+  "empreinte": "812018d0"
  },
  {
   "nom": "Intérieur, entrée en arc",
   "type": "profile",
   "erreur": "",
-  "resume": "3 passes",
-  "mouvements": 2919,
-  "longueur": 677,
+  "resume": "2 passes",
+  "mouvements": 1947,
+  "longueur": 450,
   "encombrement": [
    168,
    23,
@@ -31,15 +31,15 @@
    87,
    0
   ],
-  "empreinte": "0dbefcee"
+  "empreinte": "4e8599c7"
  },
  {
   "nom": "Sur la ligne, rampe continue",
   "type": "profile",
   "erreur": "",
-  "resume": "4 passes",
-  "mouvements": 31,
-  "longueur": 1421,
+  "resume": "2 passes",
+  "mouvements": 17,
+  "longueur": 701,
   "encombrement": [
    20,
    120,
@@ -48,15 +48,15 @@
    180,
    0
   ],
-  "empreinte": "7896e3df"
+  "empreinte": "e317881f"
  },
  {
   "nom": "Extérieur, surépaisseur et finition",
   "type": "profile",
   "erreur": "",
-  "resume": "4 passes",
-  "mouvements": 5529,
-  "longueur": 848,
+  "resume": "3 passes",
+  "mouvements": 4152,
+  "longueur": 637,
   "encombrement": [
    166.5,
    116.5,
@@ -65,15 +65,15 @@
    183.5,
    0
   ],
-  "empreinte": "c6863321"
+  "empreinte": "754fb61b"
  },
  {
   "nom": "Ligne ouverte, à gauche",
   "type": "profile",
   "erreur": "",
-  "resume": "3 passes",
-  "mouvements": 69,
-  "longueur": 452,
+  "resume": "2 passes",
+  "mouvements": 46,
+  "longueur": 302,
   "encombrement": [
    248.41,
    20.95,
@@ -82,6 +82,6 @@
    140.95,
    0
   ],
-  "empreinte": "d448318b"
+  "empreinte": "8b2133a9"
  }
 ]

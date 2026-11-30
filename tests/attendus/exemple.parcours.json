@@ -3,9 +3,9 @@
   "nom": "Profil sur la ligne 1",
   "type": "profile",
   "erreur": "",
-  "resume": "4 passes",
-  "mouvements": 1208,
-  "longueur": 453,
+  "resume": "3 passes",
+  "mouvements": 908,
+  "longueur": 342,
   "encombrement": [
    123,
    111.1,
@@ -14,7 +14,7 @@
    136.1,
    0
   ],
-  "empreinte": "deec5408"
+  "empreinte": "349044f3"
  },
  {
   "nom": "Perçage",
@@ -37,26 +37,26 @@
   "nom": "V-carving 2",
   "type": "vcarve",
   "erreur": "",
-  "resume": "axe médian · 3 paliers · prof. max 3,67 mm",
-  "mouvements": 1610,
-  "longueur": 990,
+  "resume": "axe médian · 2 paliers · prof. max 3,67 mm",
+  "mouvements": 1039,
+  "longueur": 681,
   "encombrement": [
-   95.67,
+   96.67,
    72.65,
    -3.67,
-   204.33,
+   203.33,
    103.07,
    0
   ],
-  "empreinte": "c84b9b8e"
+  "empreinte": "23a91c21"
  },
  {
   "nom": "Profil sur la ligne 2",
   "type": "profile",
   "erreur": "",
-  "resume": "9 passes · 4 ponts",
-  "mouvements": 10507,
-  "longueur": 5736,
+  "resume": "6 passes · 4 ponts",
+  "mouvements": 7015,
+  "longueur": 3832,
   "encombrement": [
    31.8,
    46.8,
@@ -65,15 +65,15 @@
    148.2,
    0
   ],
-  "empreinte": "934ac0d5"
+  "empreinte": "39a524cc"
  },
  {
   "nom": "Poche 1",
   "type": "pocket",
   "erreur": "",
-  "resume": "2 passes · spirale int. → ext. · pas latéral 2,40 mm",
-  "mouvements": 100,
-  "longueur": 746,
+  "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
+  "mouvements": 72,
+  "longueur": 574,
   "encombrement": [
    56.54,
    85.46,
@@ -82,15 +82,15 @@
    116.51,
    0
   ],
-  "empreinte": "8e2f91f8"
+  "empreinte": "7183c6fc"
  },
  {
   "nom": "F2 · Poche 2",
   "type": "pocket",
   "erreur": "",
-  "resume": "1 passe · aller-retour 0° + contour · pas latéral 2,40 mm",
-  "mouvements": 46,
-  "longueur": 504,
+  "resume": "1 passe · aller-retour 0° + contour · pas latéral 3,60 mm",
+  "mouvements": 38,
+  "longueur": 420,
   "encombrement": [
    214.53,
    85.71,
@@ -99,6 +99,6 @@
    115.16,
    0
   ],
-  "empreinte": "69b13809"
+  "empreinte": "497b7da7"
  }
 ]

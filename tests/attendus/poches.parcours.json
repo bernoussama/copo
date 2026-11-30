@@ -3,9 +3,9 @@
   "nom": "Anneaux, rampe",
   "type": "pocket",
   "erreur": "",
-  "resume": "3 passes · spirale int. → ext. · pas latéral 2,40 mm",
-  "mouvements": 195,
-  "longueur": 5596,
+  "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
+  "mouvements": 90,
+  "longueur": 2624,
   "encombrement": [
    23,
    23,
@@ -14,15 +14,15 @@
    77,
    0
   ],
-  "empreinte": "63a71c30"
+  "empreinte": "feeacf35"
  },
  {
   "nom": "Balayage 30°",
   "type": "pocket",
   "erreur": "",
-  "resume": "2 passes · aller-retour 30° + contour · pas latéral 2,40 mm",
-  "mouvements": 158,
-  "longueur": 4111,
+  "resume": "2 passes · aller-retour 30° + contour · pas latéral 3,60 mm",
+  "mouvements": 114,
+  "longueur": 3060,
   "encombrement": [
    123,
    23,
@@ -31,32 +31,32 @@
    77,
    0
   ],
-  "empreinte": "cf88bbea"
+  "empreinte": "61a6d21c"
  },
  {
   "nom": "Zigzag",
   "type": "pocket",
   "erreur": "",
-  "resume": "2 passes · aller-retour 0° · pas latéral 2,40 mm",
-  "mouvements": 99,
-  "longueur": 2591,
+  "resume": "1 passe · aller-retour 0° · pas latéral 3,60 mm",
+  "mouvements": 34,
+  "longueur": 864,
   "encombrement": [
    223,
-   24.17,
+   24.8,
    -3,
    277,
-   75.83,
+   75.2,
    0
   ],
-  "empreinte": "0030c484"
+  "empreinte": "4f561fef"
  },
  {
   "nom": "Anneaux vers l’intérieur, îlot, hélice",
   "type": "pocket",
   "erreur": "",
-  "resume": "3 passes · spirale ext. → int. · pas latéral 2,40 mm",
-  "mouvements": 8280,
-  "longueur": 9594,
+  "resume": "2 passes · spirale ext. → int. · pas latéral 3,60 mm",
+  "mouvements": 4371,
+  "longueur": 4641,
   "encombrement": [
    23,
    113,
@@ -65,15 +65,15 @@
    177,
    0
   ],
-  "empreinte": "bbfc7778"
+  "empreinte": "b8d47730"
  },
  {
   "nom": "Surépaisseur et finition, opposition",
   "type": "pocket",
   "erreur": "",
-  "resume": "6 passes · spirale int. → ext. · pas latéral 1,27 mm",
-  "mouvements": 839,
-  "longueur": 35112,
+  "resume": "3 passes · spirale int. → ext. · pas latéral 1,90 mm",
+  "mouvements": 287,
+  "longueur": 12120,
   "encombrement": [
    171.59,
    111.59,
@@ -82,6 +82,6 @@
    178.41,
    0
   ],
-  "empreinte": "e37e8cc7"
+  "empreinte": "4fd2569a"
  }
 ]

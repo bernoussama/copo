@@ -39,7 +39,7 @@
   "erreur": "",
   "resume": "2 trous · 2 en hélice",
   "mouvements": 1646,
-  "longueur": 996,
+  "longueur": 938,
   "encombrement": [
    133,
    43,
@@ -48,6 +48,6 @@
    57,
    0
   ],
-  "empreinte": "46e3a814"
+  "empreinte": "e96df8dc"
  }
 ]
