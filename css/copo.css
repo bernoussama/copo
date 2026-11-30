@@ -203,7 +203,7 @@ input[type=checkbox]{accent-color:var(--accent)}
 .ill .tb{stroke:currentColor;stroke-width:2.5}.ill .vk{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}.ill .hide{display:none}.ill .zz{stroke:var(--accent);stroke-width:2}.ill .tx{fill:var(--ink);font:600 7px var(--f-mono)}
 .bico{width:16px;height:16px;flex:none}.bico .bf{fill:var(--accent);opacity:.75}.bico .bo{fill:none;stroke:currentColor;stroke-width:1.6}.bico .bs{stroke-width:2}.bico .bd{stroke:var(--accent);stroke-dasharray:3 2}
 .seg.ico button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;line-height:1.15}
-.seg.ico svg{width:22px;height:22px;flex:none}.seg svg.tpi{width:24px;height:24px;flex:none}.seg.ico svg.tpi{width:28px;height:28px}/* icônes des parcours : tuile de bois gravée */.seg svg .sm{fill:none;stroke:currentColor;stroke-width:1.5}.seg svg .sp{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:2.6 2}
+.seg.ico svg{width:22px;height:22px;flex:none}.seg svg.tpi{width:24px;height:24px;flex:none}.seg.ico svg.tpi{width:24px;height:24px}/* icônes des parcours : à plat, couleur du type de parcours */.seg svg .sm{fill:none;stroke:currentColor;stroke-width:1.5}.seg svg .sp{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:2.6 2}
 .seg button[aria-pressed="true"] svg .sp{stroke:currentColor}.seg svg .sp2{stroke-width:2.4}.seg svg .dt{fill:currentColor}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--raised)}
 .seg button{flex:1;border:0;background:transparent;padding:6px 4px;font-weight:500;font-size:13px}
