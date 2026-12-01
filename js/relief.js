@@ -665,10 +665,11 @@ function relSweepBuild(G, seg) {
   // sections le long du lissage (s), recopiées de part et d'autre pour des rails fermés
   const n0 = SE.length; let PR = SE.map((q, i) => ({ s: secS[i], q, w: dd(relRailAt(ra, q.tA), relRailAt(rb, q.tB)) }));
   if (CL && n0 > 1) PR = [...PR.slice(-2).map(o => ({ ...o, s: o.s - 1 })), ...PR, ...PR.slice(0, 2).map(o => ({ ...o, s: o.s + 1 }))];
-  const hm = PR.length ? Math.max(...PR.map(o => o.q.h)) || 1 : 1, one = n0 === 1 && G.secOne;
+  const fb = SE.some(q => q.pts), hm = PR.length ? Math.max(...PR.map(o => o.q.h)) || 1 : 1, one = n0 === 1 && G.secOne;
   const val0 = (k, u) => one ? relSAt(PR[k].q.sec, u) : relSAt(PR[k].q.sec, u) * PR[k].q.h / hm;
   const herm = (vals, ss, k, w, smooth) => { const n = vals.length, a = k - 1, b = k, va = vals[a], vb = vals[b]; if (!smooth) return va + (vb - va) * w; const h = Math.max(1e-9, ss[b] - ss[a]);
-    const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = vals[i - 1], vi = vals[i], vn = vals[i + 1]; if ((vi - vp) * (vn - vi) <= 0) return 0; return (vn - vp) / Math.max(1e-9, ss[i + 1] - ss[i - 1]); };
+    const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = vals[i - 1], vi = vals[i], vn = vals[i + 1]; if ((vi - vp) * (vn - vi) <= 0) return 0; if (!fb) return (vn - vp) / Math.max(1e-9, ss[i + 1] - ss[i - 1]);
+      const h1 = Math.max(1e-9, ss[i] - ss[i - 1]), h2 = Math.max(1e-9, ss[i + 1] - ss[i]), d1 = (vi - vp) / h1, d2 = (vn - vi) / h2, w1 = 2 * h2 + h1, w2 = h2 + 2 * h1; return (w1 + w2) / (w1 / d1 + w2 / d2); }; /* moyenne harmonique : la pente tend vers 0 sans saut quand une section rattrape sa voisine (pas de pli le long du lissage) */
     const ma = slope(a) * h, mb = slope(b) * h, w2 = w * w, w3 = w2 * w; return (2 * w3 - 3 * w2 + 1) * va + (w3 - 2 * w2 + w) * ma + (-2 * w3 + 3 * w2) * vb + (w3 - w2) * mb; };
   const PS = PR.map(o => o.s), seek = s => { const n = PR.length; if (s <= PS[0]) return { k: 0, w: 0, at: true }; if (s >= PS[n - 1]) return { k: n - 1, w: 0, at: true }; let k = 1; while (PS[k] < s) k++; return { k, w: (s - PS[k - 1]) / Math.max(1e-12, PS[k] - PS[k - 1]) }; };
   // suivre les nœuds : sections de même nombre de points, interpolées point par point (une bosse se déplace) ; colonnes précalculées
@@ -707,14 +708,18 @@ function relSweepMulti(G, polys) {
 /* section à partir d'un vecteur ouvert : points [u, y mm] du rail 1 vers le rail 2, hauteurs échantillonnées, position sur chaque rail si elle les touche */
 function relSecMake(G, pts0, id, tA, tB) {
   const RR = relSweepRails(G); let pr = pts0; const e0 = pr[0], e1 = pr[pr.length - 1];
-  if (tA == null) { const a0 = relRailNear(RR.A, e0), b1 = relRailNear(RR.B, e1), a1 = relRailNear(RR.A, e1), b0 = relRailNear(RR.B, e0); if (a1.d + b0.d < a0.d + b1.d) pr = pr.slice().reverse(); }
+  let far = null; if (tA == null) { const a0 = relRailNear(RR.A, e0), b1 = relRailNear(RR.B, e1), a1 = relRailNear(RR.A, e1), b0 = relRailNear(RR.B, e0);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of G.polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const tol0 = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03);
+    if (Math.min(a0.d + b1.d, a1.d + b0.d) <= 2 * tol0) { if (a1.d + b0.d < a0.d + b1.d) pr = pr.slice().reverse(); }
+    else { /* dessinée à l'écart : le premier bout va sur le rail 1 si la section a le même sens que rail 1 → rail 2 ; elle se pose à la hauteur de son milieu */ const mid = [(e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2], na = relRailNear(RR.A, mid), nb = relRailNear(RR.B, mid), pa = relRailAt(RR.A, na.t), pb = relRailAt(RR.B, nb.t);
+      if ((e1[0] - e0[0]) * (pb[0] - pa[0]) + (e1[1] - e0[1]) * (pb[1] - pa[1]) < 0) pr = pr.slice().reverse(); far = { tA: na.t, tB: nb.t }; } }
   const P0 = pr[0], P1 = pr[pr.length - 1], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) || 1, ux = (P1[0] - P0[0]) / L, uy = (P1[1] - P0[1]) / L;
   const loc = pr.map(q => [((q[0] - P0[0]) * ux + (q[1] - P0[1]) * uy) / L, (q[0] - P0[0]) * -uy + (q[1] - P0[1]) * ux]); let sg = 0; for (const q of loc) sg += q[1]; if (sg < 0) for (const q of loc) q[1] = -q[1];
   const r = relSecSample(loc), o = { id: id || null, sec: r.sec, h: r.h, pts: loc, n: pts0.length - 1, smooth: true, ok: true, placed: tA != null };
   if (tA != null) { o.tA = tA; o.tB = tB; return o; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of G.polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
   const tol = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03), na = relRailNear(RR.A, pr[0]), nb = relRailNear(RR.B, pr[pr.length - 1]);
-  o.tA = na.t; o.tB = nb.t; o.ok = true; o.near = na.d <= tol && nb.d <= tol; /* une section à côté des rails se pose aux points les plus proches */ return o;
+  o.tA = far ? far.tA : na.t; o.tB = far ? far.tB : nb.t; o.ok = true; o.near = na.d <= tol && nb.d <= tol; /* une section à côté des rails se pose aux points les plus proches */ return o;
 }
 // section d'un profil dessiné en travers : hauteur au-dessus de la corde, normalisée, du rail A (u = 0) au rail B (u = 1)
 function relSecOf(pr) {
