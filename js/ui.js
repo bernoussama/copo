@@ -1207,6 +1207,10 @@ function act(a, btn) {
     case 'boxMake': boxMake(); return;
     case 'grOpen': grOpen(); return;
     case 'grClose': fwClose('grad'); return;
+    case 'sfOpen': sfOpen(); return;
+    case 'sfClose': fwClose('surfWin'); return;
+    case 'sfMake': sfMake(); return;
+    case 'sfStock': $('#sfW').value = S.stock.w; $('#sfH').value = S.stock.h; S.ui.sfAnc = 'mc'; sfInfo(); return;
     case 'pcbOpen': pcbOpen(); return;
     case 'pcbClose': fwClose('pcbWin'); return;
     case 'pcbPick': $('#fPcb').click(); return;

@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.525">
-<link rel="stylesheet" href="css/copo.css?v=1.525">
+<link rel="stylesheet" href="css/machine.css?v=1.526">
+<link rel="stylesheet" href="css/copo.css?v=1.526">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
@@ -60,7 +60,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
         <button data-act="tabParcours">Nouveau parcours sur la sélection</button><button data-act="libOpen">Bibliothèque d’outils…</button><button data-act="tabGcode">Voir le G-code</button><button data-act="v3d">Aperçu 3D de l’usinage</button><hr><button data-act="sheet">Fiche de gamme…</button>
       </div></div>
       <div class="menu"><button class="mtop" id="mExt" aria-expanded="false">Extensions</button><div class="mdrop" hidden>
-        <button data-act="fbOpen">Touche de guitare…</button><button data-act="ilOpen">Incrustation en V (inlay)…</button><button data-act="ipOpen">Incrustation en poche (inlay)…</button><button data-act="boxOpen">Boîte à entures…</button><button data-act="grOpen">Graduations rotatives…</button><button data-act="pcbOpen">Circuit imprimé (Gerber)…</button>
+        <button data-act="fbOpen">Touche de guitare…</button><button data-act="ilOpen">Incrustation en V (inlay)…</button><button data-act="ipOpen">Incrustation en poche (inlay)…</button><button data-act="boxOpen">Boîte à entures…</button><button data-act="grOpen">Graduations rotatives…</button><button data-act="sfOpen">Surfaçage…</button><button data-act="pcbOpen">Circuit imprimé (Gerber)…</button>
       </div></div>
       <div class="menu"><button class="mtop" aria-expanded="false">Aide</button><div class="mdrop" hidden>
         <a class="mlink" id="guideLink" href="guide.html#fr" target="_blank" rel="noopener">Mode d'emploi</a>
@@ -766,7 +766,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.525</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.526</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1064,6 +1064,30 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
     <div class="row"><button data-act="grReset">Valeurs par défaut</button><button data-act="grMake" class="primary" id="grMakeB">Créer les traits</button></div>
   </div>
 </div>
+<div class="fwin" id="surfWin" hidden role="dialog" aria-labelledby="sfT">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M6.5 8.5h11M17.5 8.5v3h-11v3h11"/></svg></span><b id="sfT">Surfaçage</b><button class="iconbtn fwin-x" data-act="sfClose" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body fb-card">
+    <p class="hint">Crée un rectangle et une poche qui aplanit toute la zone : le dessus du brut, ou le martyr de la machine.</p>
+    <div class="orow">
+      <div class="ogrid" id="sfAnc" role="group" aria-label="Position de la zone sur le brut"><button data-a="tl" title="Coin haut gauche" aria-label="Coin haut gauche"></button><button data-a="tc" title="Milieu haut" aria-label="Milieu haut"></button><button data-a="tr" title="Coin haut droit" aria-label="Coin haut droit"></button><button data-a="ml" title="Milieu gauche" aria-label="Milieu gauche"></button><button data-a="mc" title="Centre" aria-label="Centre"></button><button data-a="mr" title="Milieu droit" aria-label="Milieu droit"></button><button data-a="bl" title="Coin bas gauche" aria-label="Coin bas gauche"></button><button data-a="bc" title="Milieu bas" aria-label="Milieu bas"></button><button data-a="br" title="Coin bas droit" aria-label="Coin bas droit"></button></div>
+      <div class="sfields">
+        <label>X<input data-u="len" type="number" id="sfW" step="1" min="1"></label>
+        <label>Y<input data-u="len" type="number" id="sfH" step="1" min="1"></label>
+      </div>
+    </div>
+    <div class="row"><button data-act="sfStock">Taille du brut</button><label class="chk"><input type="checkbox" id="sfOver"> Déborder d’un demi-diamètre de fraise (bords nets)</label></div>
+    <label>Fraise<select id="sfTool"></select></label>
+    <div class="g2">
+      <label>Profondeur totale<input data-u="len" type="number" id="sfD" step="0.1" min="0.01"></label>
+      <label>Profondeur par passe<input data-u="len" type="number" id="sfP" step="0.1" min="0.01"></label>
+      <label>Pas latéral (% du diamètre)<input type="number" id="sfStep" step="1" min="5" max="95"></label>
+      <label>Trajet<select id="sfStrat"><option value="rings">Spirale</option><option value="zigzag">Aller-retour en X</option><option value="zigzag90">Aller-retour en Y</option></select></label>
+      <label>Sens de coupe<select id="sfDir"><option value="climb">Avalant</option><option value="conv">Opposition</option></select></label>
+    </div>
+    <p class="hint mono" id="sfInfo"></p>
+    <div class="row"><button data-act="sfMake" class="primary">Créer le surfaçage</button></div>
+  </div>
+</div>
 <div class="fwin fwin-wide" id="pcbWin" hidden role="dialog" aria-labelledby="pcbT">
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8" cy="9" r="1.4"/><circle cx="16" cy="15" r="1.4"/><path d="M9.4 9H13l1.8 4.6M8 10.4V15h6.6"/></svg></span><b id="pcbT">Circuit imprimé (Gerber, Excellon)</b><button class="iconbtn fwin-x" data-act="pcbClose" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="fwin-body fb-card">
@@ -1182,29 +1206,29 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.525', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.526', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
 <script>window.COPO_TEST = true;</script>
-<script src="lang/en.js?v=1.525"></script>
-<script src="js/core.js?v=1.525"></script>
-<script src="js/geometry.js?v=1.525"></script>
-<script src="js/toolpaths.js?v=1.525"></script>
-<script src="js/gcode.js?v=1.525"></script>
-<script src="js/shapes.js?v=1.525"></script>
-<script src="js/app.js?v=1.525"></script>
-<script src="js/drawing.js?v=1.525"></script>
-<script src="js/pcb.js?v=1.525"></script>
-<script src="js/ui.js?v=1.525"></script>
-<script src="js/gadgets.js?v=1.525"></script>
-<script src="js/panels.js?v=1.525"></script>
-<script src="js/simulation.js?v=1.525"></script>
-<script src="js/relief.js?v=1.525"></script>
-<script src="js/startup.js?v=1.525"></script>
-<script src="js/machine.js?v=1.525"></script>
+<script src="lang/en.js?v=1.526"></script>
+<script src="js/core.js?v=1.526"></script>
+<script src="js/geometry.js?v=1.526"></script>
+<script src="js/toolpaths.js?v=1.526"></script>
+<script src="js/gcode.js?v=1.526"></script>
+<script src="js/shapes.js?v=1.526"></script>
+<script src="js/app.js?v=1.526"></script>
+<script src="js/drawing.js?v=1.526"></script>
+<script src="js/pcb.js?v=1.526"></script>
+<script src="js/ui.js?v=1.526"></script>
+<script src="js/gadgets.js?v=1.526"></script>
+<script src="js/panels.js?v=1.526"></script>
+<script src="js/simulation.js?v=1.526"></script>
+<script src="js/relief.js?v=1.526"></script>
+<script src="js/startup.js?v=1.526"></script>
+<script src="js/machine.js?v=1.526"></script>
 
 </body>
 </html>

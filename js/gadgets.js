@@ -144,6 +144,29 @@ function grMake() {
 }
 $$('#grRef button').forEach(b => b.onclick = () => { S.ui.grRef = b.dataset.a; grDraw(); });
 Object.values(GR_IDS).forEach(id => { const el = $(id); if (el) { el.addEventListener('input', () => grDraw()); el.addEventListener('change', () => grDraw()); } });
+// ---------- surfaçage : un rectangle et une poche, rien de plus (issue 48) ----------
+const SF_DEF = () => ({ anc: 'mc', w: S.stock.w, h: S.stock.h, over: true, D: 1, P: 1, step: 40, strat: 'zigzag', dir: 'climb', tool: '' });
+function sfLoad() { let o = SF_DEF(); try { o = { ...o, ...JSON.parse(LS.get('copo.surf') || '{}') }; } catch { } return o; }
+function sfRead() { return { anc: S.ui.sfAnc || 'mc', w: +$('#sfW').value, h: +$('#sfH').value, over: $('#sfOver').checked, D: +$('#sfD').value, P: +$('#sfP').value, step: +$('#sfStep').value, strat: $('#sfStrat').value, dir: $('#sfDir').value, tool: $('#sfTool').value }; }
+function sfTools(sel) { const L = S.tools.filter(t => t.type === 'flat').sort((a, b) => b.dia - a.dia), box = $('#sfTool'); box.innerHTML = ''; for (const t of L) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; box.appendChild(o); } if (!L.length) { const o = document.createElement('option'); o.value = ''; o.textContent = tr('Aucune fraise droite dans le projet : ajoutez-en une (onglet Projet › Outils)'); box.appendChild(o); } box.value = L.some(t => t.id === sel) ? sel : (L[0] ? L[0].id : ''); }
+function sfOpen() { closeMenus(); const o = sfLoad(); S.ui.sfAnc = o.anc; sfTools(o.tool); $('#sfW').value = o.w; $('#sfH').value = o.h; $('#sfOver').checked = o.over; $('#sfD').value = o.D; $('#sfP').value = o.P; $('#sfStep').value = o.step; $('#sfStrat').value = o.strat; $('#sfDir').value = o.dir; fwOpen('surfWin'); sfInfo(); }
+function sfRect(o, t) { const st = S.stock, m = o.over && t ? t.dia / 2 : 0, W = o.w + 2 * m, H = o.h + 2 * m, a = o.anc || 'mc', hx = a[1] === 'l' ? 0 : a[1] === 'r' ? 1 : 0.5, vy = a[0] === 'b' ? 0 : a[0] === 't' ? 1 : 0.5;
+  /* la zone (sans le débord) se place sur le brut au point choisi : coin, milieu d'un côté ou centre */ const x0 = hx * (st.w - o.w) - m, y0 = vy * (st.h - o.h) - m; return { x0, y0, x1: x0 + W, y1: y0 + H, W, H }; }
+function sfInfo() { const o = sfRead(), t = S.tools.find(x => x.id === o.tool), F = v => LANG === 'fr' ? fr(v, 1) : (+v).toFixed(1); $$('#sfAnc button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === o.anc));
+  if (!t || !(o.w > 0 && o.h > 0)) { $('#sfInfo').textContent = ''; return; } const r = sfRect(o, t), step = t.dia * Math.max(5, Math.min(95, o.step || 40)) / 100, n = Math.max(1, Math.ceil((o.D || 0) / Math.max(0.01, o.P || o.D || 1)));
+  $('#sfInfo').textContent = trf('Rectangle {w} × {h} mm · pas latéral {s} mm · {n} passe(s) · {f} mm/min, {r} tr/min (réglages de la fraise)', { w: F(r.W), h: F(r.H), s: F(step), n, f: Math.round(t.feed), r: Math.round(t.rpm) }); }
+function sfMake() { const o = sfRead(), t = S.tools.find(x => x.id === o.tool);
+  if (!t) return toast(tr('Choisissez une fraise droite.')); if (!(o.w > 0 && o.h > 0)) return toast(tr('Indiquez la taille de la zone.')); if (!(o.D > 0)) return toast(tr('Indiquez la profondeur.'));
+  try { LS.set('copo.surf', JSON.stringify(o)); } catch { }
+  const r = sfRect(o, t); let L = S.layers.find(l => l.name === tr('Surfaçage')); if (!L) { L = { id: uid(), name: tr('Surfaçage'), visible: true, locked: false, color: '#2f8f83' }; S.layers.push(L); }
+  const sh = mkShape([NODE(r.x0, r.y0), NODE(r.x1, r.y0), NODE(r.x1, r.y1), NODE(r.x0, r.y1)], true, { layer: L.id }); if (!sh) return;
+  const zz = o.strat !== 'rings', face = S.ui.faceView === '2' ? 2 : 1, tp = { id: uid(), name: tr('Surfaçage'), nameAuto: false, type: 'pocket', toolId: t.id, shapeIds: [sh.id], visible: true, face,
+    p: { ...newForm(), type: 'pocket', toolId: t.id, depth: +o.D, pass: o.P > 0 && o.P < o.D ? +o.P : '', stepPct: Math.max(5, Math.min(95, +o.step || 40)), dir: o.dir, strategy: zz ? 'zigzag' : 'ringsIn', rasterAng: o.strat === 'zigzag90' ? 90 : 0, allow: 0, surc: 0, finish: 'none', tabs: false } };
+  S.tps.unshift(tp); /* en tête : le surfaçage se fait avant le reste */ S.activeTp = tp.id; S.sel.clear(); S.sel.add(sh.id);
+  fwClose('surfWin'); commit(); gcDirty = true; renderLayers(); renderSel(); renderTpList(); draw(); recomputeAll();
+  toast(trf('Surfaçage créé : rectangle {w} × {h} mm sur le calque « {l} » et poche « {p} » en tête des parcours.', { w: LANG === 'fr' ? fr(r.W, 1) : r.W.toFixed(1), h: LANG === 'fr' ? fr(r.H, 1) : r.H.toFixed(1), l: L.name, p: tp.name })); }
+$$('#sfAnc button').forEach(b => b.onclick = () => { S.ui.sfAnc = b.dataset.a; sfInfo(); });
+['#sfW', '#sfH', '#sfOver', '#sfTool', '#sfD', '#sfP', '#sfStep', '#sfStrat', '#sfDir'].forEach(id => { const el = $(id); if (el) { el.addEventListener('input', sfInfo); el.addEventListener('change', sfInfo); } });
 // ---------- touche de guitare ----------
 const FB_DEF = () => ({ L: 648, N: 22, Wn: 43, ref: '12', Wr: 52, over: 6, m: 2, dots: '3, 5, 7, 9, 15, 17, 19, 21', dots2: '12, 24', dia: 6, scale: true, zf: false, zd: 5 });
 const FB_IDS = { L: '#fbL', N: '#fbN', Wn: '#fbWn', ref: '#fbRef', Wr: '#fbWr', over: '#fbOver', m: '#fbM', dots: '#fbDots', dots2: '#fbDots2', dia: '#fbDia', scale: '#fbScale', zf: '#fbZf', zd: '#fbZd' };
@@ -364,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.525', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.526', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
