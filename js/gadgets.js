@@ -364,7 +364,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.517', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.518', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -417,8 +417,8 @@ async function bugSend() {
 }
 // enregistrement du projet : après le premier « Enregistrer », le même fichier est réécrit sans redemander le dossier (Chrome, Edge, Brave, Vivaldi)
 var projHandle = null;
-function projKeep(h) { projHandle = h; if (h && h.name) setCurFile(h.name); try { idbPutImg('proj_handle', h || null).catch(() => { }); } catch { } } // mémorisé : Ctrl+S réécrit le même fichier même après avoir rechargé COPO
-(async () => { try { const db = await idb(); const r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get('proj_handle'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); if (r && r.src && r.src.kind === 'file' && !projHandle) projHandle = r.src; } catch { } })();
+function projKeep(h) { projHandle = h; if (h && h.name) setCurFile(h.name); try { idbPutImg(WKY('proj_handle'), h || null).catch(() => { }); } catch { } } // mémorisé : Ctrl+S réécrit le même fichier même après avoir rechargé COPO
+(async () => { try { const db = await idb(); const r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get(WIN_LEGACY ? 'proj_handle' : WKY('proj_handle')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); if (r && r.src && r.src.kind === 'file' && !projHandle) projHandle = r.src; } catch { } })();
 const COPO_TYPES = [{ description: 'Projet COPO', accept: { 'application/x-copo': ['.copo'] } }];
 /* parcours calculés enregistrés dans le fichier (comme Vectric) : à l'ouverture, un parcours dont le dessin, l'outil, le brut et la machine n'ont pas changé est repris tel quel, sans recalcul */
 /* parcours dans le fichier, en binaire compact : par colonne (x, y, z…), écarts successifs en entiers (0,1 µm), codés en octets variables puis en base64 (3 à 4 fois plus petit que du texte) */
@@ -441,7 +441,7 @@ const mvUnpack = P => { if (!P) return P;
   return M; };
 function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves || tp.err || !tp._sig || tp.stale || tp._sig !== tpSig(tp)) continue; const r = {}; for (const k of TPC_K) if (tp[k] !== undefined) r[k] = k === 'moves' || k === 'dmoves' ? mvPack(tp[k]) : tp[k]; out[tp.id] = { sig: tp._sig, r }; } return Object.keys(out).length ? out : null; }
 // parcours calculés gardés aussi par le navigateur avec le projet en cours (repris au prochain démarrage sans recalcul) ; écrits seulement s'ils ont changé
-function tpIdbSave() { if (tpBoot || TP_BUSY) return; const key = S.tps.map(t => t.id + ':' + (t.moves ? t.moves.length : 0) + ':' + (t._sig ? t._sig.length : 0) + ':' + (t.stale ? 1 : 0)).join('|'); if (key === tpIdbKey) return; tpIdbKey = key; clearTimeout(tpIdbSave.t); tpIdbSave.t = setTimeout(async () => { try { const d = tpPackAll() || {}; const db = await idb(); const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: 'tp_data', src: d, key }); } catch { } }, 1500); }
+function tpIdbSave() { if (tpBoot || TP_BUSY) return; const key = S.tps.map(t => t.id + ':' + (t.moves ? t.moves.length : 0) + ':' + (t._sig ? t._sig.length : 0) + ':' + (t.stale ? 1 : 0)).join('|'); if (key === tpIdbKey) return; tpIdbKey = key; clearTimeout(tpIdbSave.t); tpIdbSave.t = setTimeout(async () => { try { const d = tpPackAll() || {}; const db = await idb(); const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('tp_data'), src: d, key }); } catch { } }, 1500); }
 function tpUnpackAll(D) { if (!D) return; for (const [id, e] of Object.entries(D)) { if (!e || !e.r || !e.sig) continue; const r = {}; for (const k of TPC_K) r[k] = k === 'moves' || k === 'dmoves' ? mvUnpack(e.r[k]) : e.r[k]; TPC.set(id, { list: [{ sig: e.sig, r }], ms: 0 }); } }
 function projJSON() { const o = JSON.parse(snapState()); { const td = tpPackAll(); if (td) o.tpData = td; } const d = {}; for (const im of S.images) if (imgData[im.id]) d[im.id] = imgData[im.id]; if (Object.keys(d).length) o.imgData = d; { const rd = {}; for (const it of S.relief.items) if (relGrid[it.id] && !(it.kind === 'gen' && it.gen && it.gen.polys && it.gen.gv === REL_GEN_V)) rd[it.id] = relPack(relGrid[it.id]); /* dôme, raccord, extrusion, lissage : grille refaite à l'ouverture depuis les vecteurs (fichier plus léger) */ if (Object.keys(rd).length) o.relData = rd; const rm = {}; for (const it of S.relief.items) if (it.kind === 'stl' && relMesh[it.id]) rm[it.id] = f32ToB64(relMesh[it.id]); if (Object.keys(rm).length) o.relMesh = rm; } return JSON.stringify(o); } // le maillage STL voyage avec le projet
 async function projSave(as) {

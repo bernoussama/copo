@@ -27,7 +27,14 @@ function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'ou
 const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', relief: 'Relief' };
 const SIDE_LBL = { out: 'extérieur', in: 'intérieur', on: 'sur la ligne' };
 const LS_P = window.COPO_TEST ? 'copotest:' : ''; // version test (test.html) : machines, projet et réglages gardés à part de la version normale
-const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS_P + k, v); } catch { } } };
+const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS_P + k, v); } catch { } }, del(k) { try { localStorage.removeItem(LS_P + k); } catch { } }, keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(LS_P)).map(k => k.slice(LS_P.length)); } catch { return []; } } };
+/* chaque fenêtre (onglet) de COPO a sa propre sauvegarde automatique, son fichier en cours et son état « non enregistré » : deux fenêtres ne s'écrasent plus (issue 45).
+   L'identifiant vit dans sessionStorage : il survit au rechargement de la page et à la restauration d'un onglet fermé, une nouvelle fenêtre en reçoit un neuf */
+var WIN_LEGACY = false;
+let WID = (() => { let w = ''; try { w = sessionStorage.getItem('copo.wid') || ''; if (!w) { w = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sessionStorage.setItem('copo.wid', w); } } catch { w = 'w'; } return w; })();
+const WKY = k => k + '@' + WID;
+(() => { /* mise à jour depuis une version à sauvegarde commune : la première fenêtre reprend l'ancienne sauvegarde à son nom */
+  if (LS.get('copeau.project') == null || LS.get(WKY('copeau.project')) != null) return; for (const k of ['copeau.project', 'copo.curFile', 'copo.dirty']) { const v = LS.get(k); if (v != null) LS.set(WK(k), v); LS.del(k); } WIN_LEGACY = true; })();
 const RB = 18; // largeur des règles en px
 
 const DEFAULT_TOOLS = () => [
@@ -719,7 +726,7 @@ function restore(s) {
 }
 function undo() { if (hi > 0) { hi--; restore(histText(hist[hi])); } }
 function redo() { if (hi < hist.length - 1) { hi++; restore(histText(hist[hi])); } }
-let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { LS.set('copeau.project', snapState()); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
+let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { LS.set(WKY('copeau.project'), snapState()); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
 
 // ---------- calcul des parcours ----------
 function flipPt(q, st) { st = st || S.stock; return st.flip === 'y' ? [st.w - q[0], q[1]] : [q[0], st.h - q[1]]; }

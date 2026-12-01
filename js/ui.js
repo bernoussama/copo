@@ -1201,6 +1201,7 @@ function act(a, btn) {
     case 'tourStart': cfgClose(); coWelClose(); coTour(); return;
     case 'kbResetAll': case 'kbExport': case 'kbImport': kbAct(a); return;
     case 'welcome': closeMenus(); coWelcome(); return;
+    case 'cloneWin': cloneWin(); return;
     case 'tipsReset': coTipsReset(); return;
     case 'nestOpen': { setTab('dessin'); dSec('nest'); return; }
     case 'dsecGo': { setTab('dessin'); if (S.ui.tool !== 'select') setTool('select'); S.ui.dsec = btn.dataset.sec; dRefresh(); return; }

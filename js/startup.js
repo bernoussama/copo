@@ -98,7 +98,7 @@ function bindImgPanel() {
 }
 async function idbPutImg(id, src) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id, src }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function idbGetImgs() { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }
-async function loadImgData() { try { for (const r of await idbGetImgs()) { if (r.id.startsWith('rel_')) relGrid[r.id.slice(4)] = relUnpack(r.src); else if (r.id.startsWith('relm_')) relMesh[r.id.slice(5)] = r.src; else if (r.id === 'tp_data') { try { tpUnpackAll(r.src); tpIdbKey = r.key || ''; } catch { } } else if (r.id !== 'send_dir' && r.id !== 'proj_handle') imgData[r.id] = r.src; } } catch (e) { } relRegenOld(); relDirty = true;
+async function loadImgData() { try { for (const r of await idbGetImgs()) { if (r.id.startsWith('rel_')) relGrid[r.id.slice(4)] = relUnpack(r.src); else if (r.id.startsWith('relm_')) relMesh[r.id.slice(5)] = r.src; else if (r.id === WKY('tp_data') || (WIN_LEGACY && r.id === 'tp_data')) { try { tpUnpackAll(r.src); tpIdbKey = r.key || ''; } catch { } } else if (r.id !== 'send_dir' && !/^(proj_handle|tp_data|clone_)/.test(r.id)) imgData[r.id] = r.src; } } catch (e) { } relRegenOld(); relDirty = true;
   /* démarrage : les parcours n'ont pas été calculés pendant la reprise du projet ; ils le sont maintenant (reliefs chargés), repris de la mémoire du navigateur s'ils n'ont pas changé, sinon en tâche de fond (jamais de page figée), ou seulement marqués ⟳ en mode manuel */
   if (tpBoot) { tpBoot = false; recomputeAll.boot = 1; try { recomputeAll(); } finally { recomputeAll.boot = 0; } } relPanel(); renderImgPanel(); draw(); } // au démarrage, les reliefs arrivent après le calcul des parcours : on recalcule ceux qui en dépendent
 function imgAct(a) {
@@ -159,14 +159,14 @@ var BLANK_START = false;
   try { const m = JSON.parse(LS.get('copeau.machine') || 'null'); if (m) S.machine = { ...S.machine, ...m }; } catch { }
   S.ui.arrCx = S.stock.w / 2; S.ui.arrCy = S.stock.h / 2;
   syncMachine(); bindK(); setTool('select'); resize();
-  let loaded = false; const saved = LS.get('copeau.project'); tpBoot = true;
+  let loaded = false; const saved = LS.get(WKY('copeau.project')); tpBoot = true;
   if (saved) { try { const o = JSON.parse(saved); if (o.shapes && o.shapes.length) { restore(saved); hist = [histEntry(null)]; delete hist[0].full; hi = 0; S.form = newForm(); renderForm(); loaded = true; } } catch (e) { console.warn(e); } }
-  if (!loaded) { tpBoot = false; loadSample(); }
+  if (!loaded) { tpBoot = false; if (!LS.get('copo.used') && !WIN_LEGACY) loadSample(); else BLANK_START = true; } /* première visite : l'exemple ; ensuite une nouvelle fenêtre s'ouvre sur un document vierge */
   else { let alive = false; try { alive = sessionStorage.getItem('copo.alive') === '1'; } catch { }
     if (!alive) { // nouvelle session (pas un simple rechargement de la page) : document vierge ; la session précédente reste dans les fichiers récents
-      try { const o = JSON.parse(saved), f = LS.get('copo.curFile') || ''; recentPut({ key: '~session', name: f || tr('Sans titre'), file: f, when: Date.now(), text: saved, thumb: projThumb(o) }); } catch { }
+      try { const o = JSON.parse(saved), f = LS.get(WKY('copo.curFile')) || ''; recentPut({ key: '~session:' + WID, name: f || tr('Sans titre'), file: f, when: Date.now(), text: saved, thumb: projThumb(o) }); } catch { }
       BLANK_START = true; COPO_READY.then(() => { tpBoot = false; newArm = Date.now(); act('new'); hist = [histEntry(null)]; delete hist[0].full; hi = 0; }); } }
-  try { sessionStorage.setItem('copo.alive', '1'); } catch { }
+  try { sessionStorage.setItem('copo.alive', '1'); } catch { } LS.set('copo.used', '1');
   bindImgPanel(); bindRelPanel(); relPanel(); loadImgData(); viewsApply(); dgInit(); icoInit(); dRefresh();
   renderTools(); renderSel(); renderLayers(); renderGuides(); renderImgPanel(); trStart(); requestAnimationFrame(fit);
 })();
@@ -324,9 +324,10 @@ function coTabSoon(t, ms) { clearTimeout(CO.tabT); if (!CO.ready) return; if (CO
 function coTipsReset() { LS.set('copo.tipsOff', ''); LS.set('copo.tipsSeen', '[]'); toast('Astuces réactivées : elles s’afficheront à l’ouverture de chaque onglet.'); coTabSoon(curTab, 500); }
 // ---------- fichiers récents (copie du projet, aperçu, accès au fichier quand le navigateur le permet) ----------
 const RECENT_MAX = 8;
-async function recentAll() { try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('recent').objectStore('recent').getAll(); q.onsuccess = () => res((q.result || []).sort((a, b) => (b.key === '~session') - (a.key === '~session') || b.when - a.when)); q.onerror = () => rej(q.error); }); } catch { return []; } }
+async function recentAll() { try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('recent').objectStore('recent').getAll(); q.onsuccess = () => res((q.result || []).sort((a, b) => isSess(b.key) - isSess(a.key) || b.when - a.when)); q.onerror = () => rej(q.error); }); } catch { return []; } }
 async function recentPut(e) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('recent', 'readwrite'), st = tx.objectStore('recent'); st.put(e); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-  const L = (await recentAll()).filter(x => x.key !== '~session'); if (L.length > RECENT_MAX - 1) { const tx = db.transaction('recent', 'readwrite'); for (const x of L.slice(RECENT_MAX - 1)) tx.objectStore('recent').delete(x.key); } } catch { } }
+  const A = await recentAll(), L = A.filter(x => !isSess(x.key)), Ss = A.filter(x => isSess(x.key)), del = [...(L.length > RECENT_MAX - 1 ? L.slice(RECENT_MAX - 1) : []), ...Ss.slice(3)]; /* au plus 3 sessions non enregistrées */ if (del.length) { const tx = db.transaction('recent', 'readwrite'); for (const x of del) tx.objectStore('recent').delete(x.key); } } catch { } }
+function isSess(k) { return typeof k === 'string' && k.startsWith('~session'); }
 async function recentDel(key) { try { const db = await idb(); const tx = db.transaction('recent', 'readwrite'); tx.objectStore('recent').delete(key); } catch { } }
 // aperçu : brut et vecteurs (couleur du calque), dessiné à partir du projet lui-même
 function projThumb(o, W = 220, H = 140) {
@@ -347,7 +348,7 @@ function recentText() { const o = JSON.parse(projJSON()); delete o.tpData; retur
 function recentAdd(name, handle) { if (!name) return; setTimeout(() => { try { const o = recentText(); if (!o.shapes || !o.shapes.length) return; recentPut({ key: 'f:' + name, name, when: Date.now(), text: JSON.stringify(o), thumb: projThumb(o), handle: handle || null }); } catch { } }, 50); }
 async function recentOpen(e) {
   if (e.handle && e.handle.getFile) { try { let ok = !e.handle.queryPermission || (await e.handle.queryPermission({ mode: 'read' })) === 'granted' || (await e.handle.requestPermission({ mode: 'read' })) === 'granted'; if (ok) { const t = await (await e.handle.getFile()).text(); openProjectText(t); projKeep(/\.copo$/i.test(e.handle.name) ? e.handle : null); setCurFile(e.handle.name); recentAdd(e.handle.name, e.handle); return; } } catch { } } // le fichier a pu être déplacé : copie mémorisée
-  openProjectText(e.text); projKeep(null); setCurFile(e.key === '~session' ? (e.file || '') : e.name); if (e.key !== '~session') recentAdd(e.name, null); else projDirty(true);
+  openProjectText(e.text); projKeep(null); setCurFile(isSess(e.key) ? (e.file || '') : e.name); if (!isSess(e.key)) recentAdd(e.name, null); else { projDirty(true); recentDel(e.key); } /* session reprise : elle vit maintenant dans cette fenêtre */
 }
 // exemples
 const EXAMPLES = [
@@ -378,7 +379,7 @@ function coWelcome() {
   const when = t => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(LANG === 'fr' ? 'fr-FR' : undefined, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(LANG === 'fr' ? 'fr-FR' : undefined, { day: 'numeric', month: 'short' }); };
   let REC = [];
   recentAll().then(L => { REC = L; if (!L.length) return; const box = w.querySelector('#cwRec'); w.querySelector('#cwRecSec').hidden = false;
-    for (const e of L) { const b = card(e.key === '~session' ? T('Dernière session') : e.name.replace(/\.copo$/i, ''), (e.key === '~session' ? (e.file ? e.file.replace(/\.copo$/i, '') + ' · ' : '') : '') + when(e.when), e.thumb, { rec: e.key }); if (e.key === '~session') b.classList.add('cw-sess');
+    for (const e of L) { const b = card(isSess(e.key) ? T('Session non enregistrée') : e.name.replace(/\.copo$/i, ''), (isSess(e.key) ? (e.file ? e.file.replace(/\.copo$/i, '') + ' · ' : '') : '') + when(e.when), e.thumb, { rec: e.key }); if (isSess(e.key)) b.classList.add('cw-sess');
       const x = document.createElement('span'); x.className = 'cw-x'; x.setAttribute('role', 'button'); x.setAttribute('aria-label', T('Retirer de la liste')); x.title = T('Retirer de la liste'); x.textContent = '×'; x.dataset.recx = e.key; b.appendChild(x); box.appendChild(b); } });
   const go = fn => { const tour = coWelClose(); Promise.resolve(fn && fn()).finally(() => { if (tour) setTimeout(coTour, 400); else coTabSoon(curTab, 600); }); };
   w.addEventListener('click', e => {
@@ -506,11 +507,11 @@ function gcPostName() { const el = $('#gcPostName'); if (!el) return; const o = 
 
 // bouton Enregistrer : point bleu tant que des modifications ne sont pas enregistrées
 /* nom du fichier en cours, affiché à côté de COPO et dans l'onglet du navigateur ; un point si des modifications ne sont pas enregistrées */
-let curFile = ''; try { curFile = LS.get('copo.curFile') || ''; } catch { }
-function setCurFile(n) { curFile = String(n || ''); try { LS.set('copo.curFile', curFile); } catch { } showCurFile(); }
+let curFile = ''; try { curFile = LS.get(WKY('copo.curFile')) || ''; } catch { }
+function setCurFile(n) { curFile = String(n || ''); try { LS.set(WKY('copo.curFile'), curFile); } catch { } showCurFile(); }
 function showCurFile() { const e = document.getElementById('curFile'), n = (curFile || tr('Sans titre')).replace(/\.copo$/i, ''); if (e) { e.textContent = n; e.title = tr('Fichier en cours') + ' : ' + n; e.classList.toggle('dirty', !!projDirtyV); } document.title = (projDirtyV ? '• ' : '') + n + ' — COPO'; }
 setTimeout(showCurFile, 0);
-let projDirtyV = false; function projDirty(v) { if (projDirtyV === v) return; projDirtyV = v; try { LS.set('copo.dirty', v ? '1' : ''); } catch { } showCurFile(); const b = document.getElementById('tbSave'); if (b) { b.classList.toggle('dirty', v); b.dataset.tip = v ? tr('Enregistrer le projet (Ctrl+S) : modifications non enregistrées') : tr('Enregistrer le projet (Ctrl+S)'); } }
+let projDirtyV = false; function projDirty(v) { if (projDirtyV === v) return; projDirtyV = v; try { LS.set(WKY('copo.dirty'), v ? '1' : ''); } catch { } showCurFile(); const b = document.getElementById('tbSave'); if (b) { b.classList.toggle('dirty', v); b.dataset.tip = v ? tr('Enregistrer le projet (Ctrl+S) : modifications non enregistrées') : tr('Enregistrer le projet (Ctrl+S)'); } }
 
 // ---------- bibliothèque de machines : plusieurs profils (nom, post-processeur, vitesses, Z, course, broche, notes) ----------
 const MACH = { list: [], id: null };
@@ -801,12 +802,35 @@ COPO_READY.then(() => { try { kbBuild(); } catch (e) { console.warn(e); } });
 
 // ---------- fermeture avec un projet non enregistré ; COPO ouvert dans plusieurs onglets ----------
 const projHasWork = () => !!(S.shapes.length || S.tps.length || S.images.length || (S.relief && S.relief.items.length));
-COPO_READY.then(() => { try { if (LS.get('copo.dirty') === '1' && !BLANK_START && projHasWork()) projDirty(true); } catch { } }); // rechargement de la page : l'état « non enregistré » est gardé
+COPO_READY.then(() => { try { if (LS.get(WKY('copo.dirty')) === '1' && !BLANK_START && projHasWork()) projDirty(true); } catch { } }); // rechargement de la page : l'état « non enregistré » est gardé
 window.addEventListener('beforeunload', e => { if (projDirtyV && projHasWork() && !window.COPO_NO_UNLOAD) { e.preventDefault(); e.returnValue = ''; } }); // le navigateur demande s'il faut quitter (son message, ses boutons)
 // autre onglet de COPO : la sauvegarde automatique et les fichiers récents sont partagés entre les onglets d'un même navigateur
-(() => { if (typeof BroadcastChannel !== 'function') return; let bc; try { bc = new BroadcastChannel('copo' + (window.COPO_TEST ? '-test' : '')); } catch { return; } const me = Math.random().toString(36).slice(2); let told = false;
-  bc.onmessage = e => { const m = e.data || {}; if (m.from === me) return; if (m.t === 'hello') bc.postMessage({ t: 'here', from: me }); if ((m.t === 'here' || m.t === 'hello') && !told) { told = true; setTimeout(() => toast(tr('COPO est déjà ouvert dans un autre onglet : la sauvegarde automatique est commune aux onglets. Enregistrez votre projet (Ctrl+S) avant de changer d’onglet.')), 1500); } };
-  bc.postMessage({ t: 'hello', from: me }); })();
+/* fenêtres de COPO ouvertes en même temps (issue 45) : chacune répond « présente » avec son identifiant.
+   Au démarrage, les sauvegardes automatiques des fenêtres fermées passent dans les fichiers récents (« Session non enregistrée »), et un onglet dupliqué par le navigateur (même identifiant) reçoit le sien */
+async function winIdbDel(ids) { try { const db = await idb(); const tx = db.transaction('images', 'readwrite'); for (const id of ids) tx.objectStore('images').delete(id); } catch { } }
+async function winSweep(live) {
+  const ids = new Set(); for (const k of LS.keys()) { const m = /^copeau\.project@(.+)$/.exec(k); if (m && m[1] !== WID && !live.has(m[1])) ids.add(m[1]); }
+  for (const w of ids) { const txt = LS.get('copeau.project@' + w), f = LS.get('copo.curFile@' + w) || '', dirty = LS.get('copo.dirty@' + w) === '1';
+    try { const o = JSON.parse(txt); if (o.shapes && o.shapes.length && (dirty || !f)) await recentPut({ key: '~session:' + w, name: f || tr('Sans titre'), file: f, when: Date.now(), text: txt, thumb: projThumb(o) }); } catch { } /* enregistré et pas modifié depuis : déjà dans les fichiers récents */
+    for (const k of ['copeau.project@', 'copo.curFile@', 'copo.dirty@']) LS.del(k + w); winIdbDel(['tp_data@' + w, 'proj_handle@' + w]); }
+  if (WIN_LEGACY) winIdbDel(['tp_data', 'proj_handle']); }
+function winNewId() { WID = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); try { sessionStorage.setItem('copo.wid', WID); } catch { } }
+(() => { const live = new Set(); let bc = null; try { if (typeof BroadcastChannel === 'function') bc = new BroadcastChannel('copo-win' + (window.COPO_TEST ? '-test' : '')); } catch { }
+  const me = Math.random().toString(36).slice(2); let dup = false;
+  if (bc) { bc.onmessage = e => { const m = e.data || {}; if (m.from === me) return; if (m.t === 'who') bc.postMessage({ t: 'here', from: me, wid: WID }); else if (m.t === 'here') { live.add(m.wid); if (m.wid === WID) dup = true; } }; bc.postMessage({ t: 'who', from: me }); }
+  COPO_READY.then(() => setTimeout(async () => {
+    if (dup) { /* onglet dupliqué : c'est une copie, elle prend sa propre sauvegarde et n'écrit pas dans le fichier de l'autre fenêtre */ winNewId(); projHandle = null; idbPutImg(WKY('proj_handle'), null).catch(() => { }); setCurFile(curFile ? curFile.replace(/(\.copo)?$/i, ' ' + tr('(copie)') + '$1') : ''); projDirty(true); autosave(); }
+    await winSweep(live); }, bc ? 700 : 0)); })();
+/* Fichier › Ouvrir une copie dans une nouvelle fenêtre : le projet passe par la mémoire du navigateur, la nouvelle fenêtre le reprend puis l'efface */
+async function cloneWin() { closeMenus(); const id = 'clone_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try { await idbPutImg(id, { text: projJSON(), file: curFile, when: Date.now() }); } catch { toast(tr('Copie impossible : la mémoire du navigateur est pleine.')); return; }
+  const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('clone', id); if (window.COPO_TEST) u.searchParams.set('test', '1');
+  window.open(u.href, '_blank', 'noopener'); }
+COPO_READY.then(async () => { const id = new URLSearchParams(location.search).get('clone'); if (!id || !/^clone_\w+$/.test(id)) return;
+  try { const u = new URL(location.href); u.searchParams.delete('clone'); history.replaceState(null, '', u.pathname + (u.search.length > 1 ? u.search : '') + u.hash); } catch { }
+  let r = null; try { const db = await idb(); r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get(id); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { }
+  winIdbDel([id]); if (!r || !r.src || !r.src.text) { toast(tr('La copie du projet n’a pas été retrouvée.')); return; }
+  setTimeout(() => { const w = document.querySelector('.cowel'); if (w) w.remove(); openProjectText(r.src.text); projKeep(null); const f = r.src.file || ''; setCurFile(f ? f.replace(/(\.copo)?$/i, ' ' + tr('(copie)') + '$1') : ''); projDirty(true); toast(tr('Copie du projet : ce que vous changez ici ne touche pas l’autre fenêtre.')); }, 650); });
 // avant de remplacer un projet modifié et non enregistré : Enregistrer / Ne pas enregistrer / Annuler (vraie fenêtre de COPO)
 function projAskSave(next) {
   return new Promise(res => {
