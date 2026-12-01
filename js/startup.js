@@ -826,7 +826,10 @@ async function cloneWin() { closeMenus(); const id = 'clone_' + Date.now().toStr
   try { await idbPutImg(id, { text: projJSON(), file: curFile, when: Date.now() }); } catch { toast(tr('Copie impossible : la mémoire du navigateur est pleine.')); return; }
   const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('clone', id); if (window.COPO_TEST) u.searchParams.set('test', '1');
   /* sans « noopener » : dans COPO installé, le navigateur ouvre alors la copie dans une fenêtre de l'application (pas dans un onglet du navigateur) ; la copie coupe ensuite le lien avec cette fenêtre */
-  const w = window.open(u.href, '_blank'); if (!w) toast(tr('Le navigateur a bloqué l’ouverture de la nouvelle fenêtre.')); }
+  /* COPO installé : une fenêtre « popup » ouverte par une application s'ouvre en fenêtre d'application (Chrome, Edge, Brave…), même là où le navigateur ne capture pas les liens ; elle prend la taille de la fenêtre actuelle, un peu décalée */
+  const app = ['standalone', 'window-controls-overlay', 'minimal-ui', 'fullscreen'].some(m => matchMedia('(display-mode: ' + m + ')').matches);
+  const feat = app ? 'popup,width=' + Math.round(outerWidth) + ',height=' + Math.round(outerHeight) + ',left=' + Math.round(screenX + 40) + ',top=' + Math.round(screenY + 40) : '';
+  const w = window.open(u.href, '_blank', feat); if (!w) toast(tr('Le navigateur a bloqué l’ouverture de la nouvelle fenêtre.')); }
 COPO_READY.then(async () => { const id = new URLSearchParams(location.search).get('clone'); if (!id || !/^clone_\w+$/.test(id)) return; try { window.opener = null; } catch { }
   try { const u = new URL(location.href); u.searchParams.delete('clone'); history.replaceState(null, '', u.pathname + (u.search.length > 1 ? u.search : '') + u.hash); } catch { }
   let r = null; try { const db = await idb(); r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get(id); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { }
