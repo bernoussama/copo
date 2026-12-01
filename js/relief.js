@@ -166,7 +166,7 @@ function relSample(f, nx, ny, u, v) { // u, v dans [0,1] ; bilinéaire, NaN si v
 // composition sur le brut : H (mm, au-dessus de la base 0), grille de pas « cell »
 // élément lié à une image du dessin : il en reprend le cadre
 function relLinked(it) { return it.kind === 'image' && it.src && it.linked !== false && imgById(it.src) ? imgById(it.src) : null; }
-function relSyncLinks() { for (const it of S.relief.items) { const im = relLinked(it); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; } } }
+function relSyncLinks() { if (typeof relSweepSync === 'function') relSweepSync(); for (const it of S.relief.items) { const im = relLinked(it); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; } } }
 function relBox(it) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of imgFrame(it).corners) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }
 // hauteurs absolues (0 = dessus du brut) : chaque élément est placé dans le brut par « haut du brut → haut du relief » (top) et son épaisseur zH
 // face des reliefs (double face) : RELQ null = affichage (face choisie dans « Face affichée ») ; { face: 0 } = tous ; { face: 1|2, flip } = calcul d'un parcours de cette face (flip : repère de la face 2, retourné)
@@ -246,6 +246,7 @@ function drawRelief(C) {
   for (const [Ly, dx, dy] of lay || [[relCache, 0, 0]]) { const Rc = Ly.R; ctx.drawImage(Ly.cv, sx(Rc.ox + dx), sy(Rc.oy + Rc.dh + dy), Rc.dw * S.view.s, Rc.dh * S.view.s); }
   ctx.restore();
   const it = curTab === 'relief' && S.ui.tool !== 'select' && relCur(); if (it) { const f = imgFrame(it), cs = f.corners.map(q => [sx(q[0]), sy(q[1])]); ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.beginPath(); cs.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.stroke(); ctx.restore(); }
+  relSwDraw(C);
 }
 function relSummary() { const el = $('#relSum'); if (!el) return; const n = S.relief.items.length; if (!n) { el.textContent = tr('Aucun relief : importez un STL ou créez-en un à partir du dessin.'); return; } const R = reliefCompose(Math.max(1, Math.max(S.stock.w, S.stock.h) / 200)), dep = -R.min; const out = S.relief.items.some(i => { if (!i.visible) return false; const r = (i.rot || 0) * Math.PI / 180, ex = Math.abs(Math.cos(r)) * i.w / 2 + Math.abs(Math.sin(r)) * i.h / 2, ey = Math.abs(Math.sin(r)) * i.w / 2 + Math.abs(Math.cos(r)) * i.h / 2; return i.x - ex < -0.01 || i.y - ey < -0.01 || i.x + ex > S.stock.w + 0.01 || i.y + ey > S.stock.h + 0.01; }); el.textContent = trf('{n} élément(s) · profondeur du relief {d} mm (brut {t} mm).', { n, d: fr(dep, 2), t: fr(S.stock.t, 1) }) + (dep > S.stock.t + 1e-6 ? ' ⚠ ' + tr('Le relief dépasse l’épaisseur du brut : il sera coupé au fond. Augmentez l’épaisseur du brut (onglet Projet) ou réduisez l’épaisseur du relief.') : '') + (out ? ' ⚠ ' + tr('Un relief déborde du brut : la partie en dehors ne sera pas usinée.') : ''); el.classList.toggle('bad', dep > S.stock.t + 1e-6 || out); }
 function relBump() { S.relief.ver = (S.relief.ver || 0) + 1; if (typeof renderTpList === 'function') renderTpList(); }
@@ -383,7 +384,7 @@ function relPanel(soft) {
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
-    { const G = it.gen; $('#rlGen').hidden = !G; if (G) { $('#rlGP').value = G.prof || 'round'; $('#rlGPRow').hidden = G.type === 'sweep'; $('#rlGSRow').hidden = !(G.type === 'sweep' && G.all); if (G.all) $('#rlGS').value = String(G.secIdx); set('#rlGW', +(+G.W || 0).toFixed(2)); $('#rlGWRow').hidden = G.type === 'sweep' || G.type === 'loft'; $('#rlGWL').textContent = tr(G.type === 'dome' ? 'Largeur du bord (mm, 0 = jusqu’au centre)' : 'Largeur (mm)'); $('#rlGERow').hidden = G.type !== 'sweep' || !!(G.polys[0] && G.polys[0].closed); set('#rlGE', G.end ?? 100); $('#rlGPrRow').hidden = G.type !== 'sweep'; $('#rlGPr').checked = !!G.prop; $('#rlGFRow').hidden = !(G.all || G.profs || (G.type === 'extrude' && G.sec && G.prof === 'custom')); { const t = G.type === 'extrude' ? 'Retourner le profil dessiné (de l’autre côté de la largeur)' : 'Retourner le profil (échanger les deux rails)'; if ($('#rlGFL').textContent !== t) $('#rlGFL').textContent = t; } { const ex = G.type === 'extrude', op = G.polys.every(p => !p.closed); $('#rlGSideRow').hidden = $('#rlGSharpRow').hidden = !ex; $('#rlGSide').value = G.side || 'center'; $('#rlGSharp').checked = !!G.sharp; $('#rlGPC').hidden = $('#rlGPC').disabled = !(ex && G.sec); if ($('#rlGSideIn').textContent !== (op ? 'À gauche du tracé' : 'Intérieur')) { $('#rlGSideIn').textContent = op ? 'À gauche du tracé' : 'Intérieur'; $('#rlGSideOut').textContent = op ? 'À droite du tracé' : 'Extérieur'; } } $('#rlGTRow').hidden = !(G.profs && G.profs.length > 1); $('#rlGT').checked = G.smoothT !== false; $('#rlGF').checked = !!G.secFlip; const pi = $('#rlGInfo'); if (pi) { pi.hidden = G.type !== 'sweep'; pi.textContent = G.type !== 'sweep' ? '' : G.profs ? trf('{n} profils, placés à {p} de la longueur des rails : la section passe de l’un à l’autre.', { n: G.profs.length, p: G.profs.map(q => Math.round(q.t * 100) + ' %').join(', ') }) : G.all ? tr('Un profil : la même section tout le long.') : tr('Sans profil : section ronde.'); } } } const g = relGrid[it.id];
+    { const G = it.gen; $('#rlGen').hidden = !G; if (G) { $('#rlGP').value = G.prof || 'round'; $('#rlGPRow').hidden = G.type === 'sweep'; $('#rlGSRow').hidden = !(G.type === 'sweep' && G.all); if (G.all) $('#rlGS').value = String(G.secIdx); set('#rlGW', +(+G.W || 0).toFixed(2)); $('#rlGWRow').hidden = G.type === 'sweep' || G.type === 'loft'; $('#rlGWL').textContent = tr(G.type === 'dome' ? 'Largeur du bord (mm, 0 = jusqu’au centre)' : 'Largeur (mm)'); $('#rlGERow').hidden = G.type !== 'sweep' || !!(G.polys[0] && G.polys[0].closed); set('#rlGE', G.end ?? 100); $('#rlGPrRow').hidden = G.type !== 'sweep'; $('#rlGPr').checked = !!G.prop; $('#rlGFRow').hidden = !(G.all || G.profs || (G.type === 'extrude' && G.sec && G.prof === 'custom')); { const t = G.type === 'extrude' ? 'Retourner le profil dessiné (de l’autre côté de la largeur)' : 'Retourner le profil (échanger les deux rails)'; if ($('#rlGFL').textContent !== t) $('#rlGFL').textContent = t; } { const ex = G.type === 'extrude', op = G.polys.every(p => !p.closed); $('#rlGSideRow').hidden = $('#rlGSharpRow').hidden = !ex; $('#rlGSide').value = G.side || 'center'; $('#rlGSharp').checked = !!G.sharp; $('#rlGPC').hidden = $('#rlGPC').disabled = !(ex && G.sec); if ($('#rlGSideIn').textContent !== (op ? 'À gauche du tracé' : 'Intérieur')) { $('#rlGSideIn').textContent = op ? 'À gauche du tracé' : 'Intérieur'; $('#rlGSideOut').textContent = op ? 'À droite du tracé' : 'Extérieur'; } } $('#rlGTRow').hidden = !(G.profs && G.profs.length > 1); $('#rlGT').checked = G.smoothT !== false; $('#rlGF').checked = !!G.secFlip; { const sw = G.type === 'sweep'; relSweepNorm(G); $('#rlSw').hidden = !sw; if (sw) { $('#rlGSRow').hidden = $('#rlGTRow').hidden = $('#rlGFRow').hidden = true; $('#rlGERow').hidden = $('#rlGERow').hidden || !!(G.zmod && G.zmod.z); const t2 = tr('Garder les proportions des sections (plus haut là où les rails s’écartent)'); const pl = $('#rlGPrRow'); if (pl && pl.lastChild && pl.lastChild.textContent.trim() !== t2) pl.lastChild.textContent = ' ' + t2; relSwPanel(it); } } const pi = $('#rlGInfo'); if (pi) { pi.hidden = true || G.type !== 'sweep'; pi.textContent = G.type !== 'sweep' ? '' : G.profs ? trf('{n} profils, placés à {p} de la longueur des rails : la section passe de l’un à l’autre.', { n: G.profs.length, p: G.profs.map(q => Math.round(q.t * 100) + ' %').join(', ') }) : G.all ? tr('Un profil : la même section tout le long.') : tr('Sans profil : section ronde.'); } } } const g = relGrid[it.id];
     $('#rlInfo').textContent = (it.kind === 'stl' ? trf('Modèle STL {w} × {h} × {z} mm, {n} triangles.', { w: fr(it.nat[0], 1), h: fr(it.nat[1], 1), z: fr(it.nat[2], 1), n: (it.tris || 0).toLocaleString() }) + ' ' : '') + (g ? trf('Grille source {a} × {b} points ({p} mm par point).', { a: g.nx, b: g.ny, p: fr(it.w / (g.nx - 1), 2) }) : tr('Données absentes : réimportez le fichier.'));
   }
   $('#relShow').checked = S.relief.show !== false;
@@ -426,7 +427,9 @@ function bindRelPanel() {
   $('#rlGT').onchange = () => regen(G => { G.smoothT = $('#rlGT').checked; });
   $('#rlGW').onchange = () => regen(G => { const v = num('#rlGW'); if (v >= 0) G.W = v; });
   $('#rlGE').onchange = () => regen(G => { const v = num('#rlGE'); if (v >= 0) G.end = v; });
-  $('#rlGPr').onchange = () => regen(G => { G.prop = $('#rlGPr').checked; });
+  $('#rlGPr').onchange = () => regen(G => { G.prop = $('#rlGPr').checked; if (G.prop) G.propMax = false; });
+  { const B = $('#rlSw'); B.addEventListener('click', e => { const b = e.target.closest('button[data-sw]'); if (b) relSwAct(b.dataset.sw, b); }); B.addEventListener('change', e => { const c = e.target.closest('input[data-sw]'); if (c) relSwAct(c.dataset.sw, c); });
+    B.addEventListener('pointerover', e => { const r = e.target.closest('.rlsw-sec'); const k = r ? +r.dataset.k : -1; if (k !== relSwHover) { relSwHover = k; draw(); } }); B.addEventListener('pointerleave', () => { if (relSwHover !== -1) { relSwHover = -1; draw(); } }); }
   $('#relShow').onchange = () => { S.relief.show = $('#relShow').checked; commit(false); draw(); };
 }
 // ---- formes créées à partir du dessin : dôme, extrusion le long d'un vecteur, lissage entre deux rails ----
@@ -480,27 +483,13 @@ function relGenGrid(G) {
     const f = new Float64Array(N).fill(Infinity), hw = Math.max(c, (+G.W || 1) / 2);
     for (const pl of P) { const a = pl.closed ? [...pl.pts, pl.pts[0]] : pl.pts; for (let k = 0; k + 1 < a.length; k++) { const A = a[k], B = a[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / (c * 0.5))); for (let s = 0; s <= n; s++) { const x = A[0] + (B[0] - A[0]) * s / n, y = A[1] + (B[1] - A[1]) * s / n, i = Math.round((x - x0) / c), j = Math.round((y1 - y) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) f[j * nx + i] = 0; } } }
     relEDT(f, nx, ny); for (let i = 0; i < N; i++) { const d = f[i] * c; if (d <= hw) h[i] = relProf(G.prof, 1 - d / hw); }
-  } else { // lissage entre deux rails : bandes de quadrilatères A_i, A_i+1, B_i+1, B_i, paramètre u en travers
-    const rs = pts => { const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return { pts, L, T: L[L.length - 1] }; };
-    const at = (r, t) => { const s = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
-    const sec = G.sec && G.sec.length > 1 ? G.sec : null, sAt = (S_, u) => { const x = Math.max(0, Math.min(1, u)) * (S_.length - 1), k = Math.min(S_.length - 2, Math.floor(x)); return S_[k] + (S_[k + 1] - S_[k]) * (x - k); }, secAt = u => sAt(sec, u);
-    const CLs = !!(P[0].closed && P[1].closed), PR0 = G.profs && G.profs.length ? G.profs : null, PR = PR0 && CLs && PR0.length > 1 ? [...PR0.slice(-2).map(q => ({ ...q, t: q.t - 1 })), ...PR0, ...PR0.slice(0, 2).map(q => ({ ...q, t: q.t + 1 }))] : PR0, /* rails fermés : la transition fait le tour (deux profils recopiés de chaque côté, même pente des deux côtés du départ) */ hm = PR ? Math.max(...PR.map(q => q.h)) || 1 : 1;
-    const soft = G.smoothT !== false, multiAt = (u, t) => { const n = PR.length, val = k => sAt(PR[k].sec, u) * PR[k].h / hm; if (t <= PR[0].t) return val(0); if (t >= PR[n - 1].t) return val(n - 1); let k = 1; while (PR[k].t < t) k++;
-      const a = k - 1, b = k, ta = PR[a].t, tb = PR[b].t, h = Math.max(1e-9, tb - ta), w = (t - ta) / h, va = val(a), vb = val(b); if (!soft) return va + (vb - va) * w;
-      // transition douce : courbe d'Hermite passant par chaque profil, pentes nulles aux extrémités et aux sommets (pas de dépassement)
-      const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = val(i - 1), vi = val(i), vn = val(i + 1); if ((vi - vp) * (vn - vi) <= 0) return 0; return (vn - vp) / Math.max(1e-9, PR[i + 1].t - PR[i - 1].t); };
-      const ma = slope(a) * h, mb = slope(b) * h, w2 = w * w, w3 = w2 * w; return Math.max(0, (2 * w3 - 3 * w2 + 1) * va + (w3 - 2 * w2 + w) * ma + (-2 * w3 + 3 * w2) * vb + (w3 - w2) * mb); }; // plusieurs profils : la section passe de l'un à l'autre le long des rails // plusieurs profils : la section passe de l'un à l'autre le long des rails
-    let A = P[0].pts, B = P[1].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-    if (CLs) { const ar = Q => { let s2 = 0; for (let k = 0; k < Q.length; k++) { const p = Q[k], q = Q[(k + 1) % Q.length]; s2 += p[0] * q[1] - q[0] * p[1]; } return s2; }; // rails fermés : B part du point le plus proche du départ de A, dans le même sens ; les deux se referment
-      let k0 = 0, m = Infinity; B.forEach((q, k) => { const d = dd(q, A[0]); if (d < m) { m = d; k0 = k; } }); let Bq = B.slice(k0).concat(B.slice(0, k0)); if (Math.sign(ar(A)) !== Math.sign(ar(Bq))) Bq = [Bq[0], ...Bq.slice(1).reverse()]; A = [...A, A[0]]; B = [...Bq, Bq[0]]; }
-    else if (dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0])) B = B.slice().reverse();
-    const ra = rs(A), rb = rs(B), M = Math.max(2, Math.ceil(Math.max(ra.T, rb.T) / (c * 2))), SA = [], SB = []; for (let k = 0; k <= M; k++) { SA.push(at(ra, k / M)); SB.push(at(rb, k / M)); }
-    const wid = SA.map((q, k) => dd(q, SB[k])), w0 = Math.max(...wid) || 1, end = CLs ? 1 : (G.end ?? 100) / 100;
+  } else { // lissage entre deux rails : bandes de quadrilatères A_i, A_i+1, B_i+1, B_i, paramètre u en travers (moteur commun : relSweepBuild)
+    const SW = relSweepBuild(G, L => Math.max(2, Math.ceil(L / (c * 2))));
     const tri = (P1, P2, P3) => { const [ax, ay] = P1, [bx, by] = P2, [qx, qy] = P3, den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy); if (Math.abs(den) < 1e-12) return;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx, qx) - x0) / c)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, qx) - x0) / c)), j0 = Math.max(0, Math.floor((y1 - Math.max(ay, by, qy)) / c)), j1 = Math.min(ny - 1, Math.ceil((y1 - Math.min(ay, by, qy)) / c));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X(i), y = Y(j), l1 = ((by - qy) * (x - qx) + (qx - bx) * (y - qy)) / den, l2 = ((qy - ay) * (x - qx) + (ax - qx) * (y - qy)) / den, l3 = 1 - l1 - l2; if (l1 < -1e-7 || l2 < -1e-7 || l3 < -1e-7) continue;
-        const u = l1 * P1[2] + l2 * P2[2] + l3 * P3[2], s2 = l1 * P1[3] + l2 * P2[3] + l3 * P3[3], wl = l1 * P1[4] + l2 * P2[4] + l3 * P3[4], amp = (1 + (end - 1) * s2) * (G.prop ? wl / w0 : 1), v = amp * (PR ? multiAt(u, s2) : sec ? secAt(u) : relProf('round', 1 - Math.abs(2 * u - 1))), q = j * nx + i; if (!(h[q] >= v)) h[q] = v; } };
-    for (let k = 0; k < M; k++) { const a0 = [...SA[k], 0, k / M, wid[k]], a1 = [...SA[k + 1], 0, (k + 1) / M, wid[k + 1]], b0 = [...SB[k], 1, k / M, wid[k]], b1 = [...SB[k + 1], 1, (k + 1) / M, wid[k + 1]]; tri(a0, a1, b1); tri(a0, b1, b0); }
+        const v = SW.val(l1 * P1[2] + l2 * P2[2] + l3 * P3[2], l1 * P1[3] + l2 * P2[3] + l3 * P3[3], l1 * P1[4] + l2 * P2[4] + l3 * P3[4]), q = j * nx + i; if (!(h[q] >= v)) h[q] = v; } };
+    for (const t of SW.T) tri(t[0], t[1], t[2]);
   }
   let mx = 0; for (let i = 0; i < N; i++) if (h[i] > mx) mx = h[i]; if (!(mx > 0)) mx = 1;
   if (exNew) { let i0 = nx, i1 = -1, j0 = ny, j1 = -1; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (h[j * nx + i] === h[j * nx + i]) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; } // cadre réduit à la forme
@@ -543,20 +532,181 @@ function relExtrudeNew(G, h, R) {
   for (let q = 0; q < nx * ny; q++) { const d = ND[q]; if (d === Infinity) continue; const s = d * NS[q]; // s > 0 : côté intérieur (gauche pour un vecteur ouvert)
     const u = side === 'center' ? (s + W / 2) / W : side === 'in' ? s / W : -s / W, v = val(u); if (v === v) h[q] = Math.max(0, v); }
 }
-// lissage à plusieurs profils : les deux rails sont les vecteurs que touchent les profils ; chaque profil s'applique là où il croise les rails
+// ---------- panneau « Rails et sections » (lissage entre deux rails, comme ArtCAM) ----------
+var relSwPick = null, relSwHover = -1; // choix d'un point sur les rails dans la vue 2D : { id, k (section à placer) | ins: { pts, id }, step, tA }
+function relGenMap(it) { const G = it.gen, b = G.box, bw = (b[2] - b[0]) || 1, bh = (b[3] - b[1]) || 1, r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+  return { f: (x, y) => { const lu = ((x - b[0]) / bw - 0.5) * it.w, lv = ((y - b[1]) / bh - 0.5) * it.h; return [it.x + lu * cs - lv * sn, it.y + lu * sn + lv * cs]; },
+    inv: (X, Y) => { const dx = X - it.x, dy = Y - it.y, lu = dx * cs + dy * sn, lv = -dx * sn + dy * cs; return [b[0] + (lu / it.w + 0.5) * bw, b[1] + (lv / it.h + 0.5) * bh]; } }; }
+function relSwSecState(q) { return q.free ? tr('Partout') : q.ok !== false ? tr('Valide') : tr('Ne touche pas les rails'); }
+function relSwPanel(it) {
+  const G = it.gen, box = $('#rlSw'); if (!box) return; const RR = relSweepRails(G), CL = RR.CL, ok = i => G.polys[i] && G.polys[i].pts && G.polys[i].pts.length > 1;
+  const secs = G.secs || [], valid = secs.filter(q => q.ok !== false), sameN = valid.length > 1 && valid.every(q => q.pts && q.pts.length === valid[0].pts.length);
+  const ico = { rev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>', del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>', lin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l16 12"/></svg>', soft: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c7 0 9 12 16 12"/></svg>', pick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l12 8-5 1 3 6-2 1-3-6-4 3z"/></svg>' };
+  const pk = relSwPick && relSwPick.id === it.id;
+  let h = '<div class="rlsw-h">' + escHtml(tr('Rails')) + '</div>';
+  for (const i of [0, 1]) h += '<div class="rlsw-row"><span class="rlsw-n rlsw-r' + i + '">' + (i + 1) + '</span><button type="button" data-sw="rail" data-i="' + i + '">' + escHtml(tr(i ? 'Rail 2 : prendre la sélection' : 'Rail 1 : prendre la sélection')) + '</button><span class="' + (ok(i) ? 'rlsw-ok">✓' : 'rlsw-ko">✗') + '</span>' + (CL ? '' : '<button type="button" class="iconbtn" data-sw="rev" data-i="' + i + '" title="' + escHtml(tr('Inverser le sens du rail')) + '" aria-label="' + escHtml(tr('Inverser le sens du rail')) + '">' + ico.rev + '</button>') + '</div>';
+  h += '<div class="rlsw-h">' + escHtml(tr('Sections')) + '<span class="rlsw-sp">' + escHtml(tr('Segments')) + '</span></div>';
+  if (!secs.length) h += '<p class="hint">' + escHtml(tr('Aucune section : section ronde tout le long.')) + '</p>';
+  secs.forEach((q, k) => { const last = k === secs.length - 1, picking = pk && relSwPick.k === k;
+    h += '<div class="rlsw-row rlsw-sec' + (q.ok === false ? ' bad' : '') + (picking ? ' on' : '') + '" data-k="' + k + '"><span class="rlsw-n">' + (k + 1) + '</span><span class="rlsw-st">' + escHtml(relSwSecState(q)) + '</span><span class="rlsw-pos">' + (q.free ? '' : Math.round(q.tA * 100) + ' %') + '</span>'
+      + '<button type="button" class="iconbtn" data-sw="place" data-k="' + k + '" title="' + escHtml(tr('Placer : cliquez un point sur le rail 1, puis sur le rail 2')) + '" aria-label="' + escHtml(tr('Placer')) + '">' + ico.pick + '</button>'
+      + (last ? '<span class="rlsw-gap"></span>' : '<button type="button" class="iconbtn" data-sw="smooth" data-k="' + k + '" aria-pressed="' + (q.smooth !== false) + '" title="' + escHtml(tr(q.smooth !== false ? 'Transition lisse vers la section suivante (cliquer : linéaire)' : 'Transition linéaire vers la section suivante (cliquer : lisse)')) + '">' + (q.smooth !== false ? ico.soft : ico.lin) + '</button>')
+      + '<button type="button" class="iconbtn" data-sw="del" data-k="' + k + '" title="' + escHtml(tr('Supprimer la section')) + '" aria-label="' + escHtml(tr('Supprimer la section')) + '">' + ico.del + '</button><span class="rlsw-sp">' + (q.n || '') + '</span></div>'; });
+  if (pk) h += '<p class="hint rlsw-pick">' + escHtml(relSwPick.step ? tr('Cliquez maintenant le point de la section sur le rail 2 (Échap : annuler).') : tr('Cliquez dans la vue 2D le point de la section sur le rail 1 (Échap : annuler).')) + '</p>';
+  h += '<div class="row"><button type="button" data-sw="add" title="' + escHtml(tr('Vecteurs ouverts sélectionnés, en travers ou à côté des rails : chacun se pose aux points les plus proches des rails')) + '">' + escHtml(tr('Ajouter la sélection')) + '</button><button type="button" data-sw="ins" title="' + escHtml(tr('Un vecteur ouvert dessiné n’importe où : cliquez ensuite où le poser sur le rail 1 et le rail 2')) + '">' + escHtml(tr('Insérer sur les rails')) + '</button></div>';
+  h += '<label class="chk' + (sameN ? '' : ' off') + '" title="' + escHtml(sameN ? tr('Le point k d’une section va vers le point k de la suivante : une bosse se déplace au lieu de s’effacer et de réapparaître.') : tr('Toutes les sections doivent avoir le même nombre de segments.')) + '"><input type="checkbox" data-sw="spans"' + (G.spans && sameN ? ' checked' : '') + (sameN ? '' : ' disabled') + '> ' + escHtml(tr('Suivre les nœuds des sections')) + '</label>';
+  h += '<div class="rlsw-h">' + escHtml(tr('Courbe de hauteur')) + '</div><div class="row"><button type="button" data-sw="zmod">' + escHtml(tr('Prendre la sélection')) + '</button>' + (G.zmod && G.zmod.z ? '<button type="button" data-sw="zoff">' + escHtml(tr('Retirer')) + '</button><span class="rlsw-ok">✓</span>' : '') + '</div><p class="hint">' + escHtml(tr('Facultatif : un vecteur ouvert dont la hauteur, de gauche à droite, règle la hauteur du lissage le long des rails (point le plus haut = 100 %).')) + '</p>';
+  h += '<label class="chk"><input type="checkbox" data-sw="link"' + (G.link ? ' checked' : '') + '> ' + escHtml(tr('Lié au dessin (recalcul quand un vecteur change)')) + '</label>';
+  if (box.innerHTML !== h) box.innerHTML = h;
+}
+function relSwSig(G) { const ids = [...(G.rails || []).map(r => r && r.id), ...(G.secs || []).map(q => q.id), G.zmod && G.zmod.id].filter(Boolean); let s = ''; for (const id of ids) { const x = shapeById(id); if (!x) return null; let a = 0; for (const q of x.pts) a += q[0] * 1.3117 + q[1] * 0.7713; s += id + ':' + x.pts.length + ':' + a.toFixed(4) + ';'; } return s; }
+function relSwAfter(it, keepPlace) { const G = it.gen; try { relRegen(it); } catch (e) { toast(e.message); } if (G.link || !keepPlace) { const b = G.box; it.x = (b[0] + b[2]) / 2; it.y = (b[1] + b[3]) / 2; it.w = b[2] - b[0]; it.h = b[3] - b[1]; it.rot = 0; }
+  if (G.secs && G.secs.length) it.zH = Math.max(0.5, Math.max(...G.secs.map(q => q.h || 0))); G.sig = relSwSig(G); relBump(); relDirty = true; commit(false); relPanel(true); draw(); }
+function relSecRefresh(G) { for (const q of G.secs || []) { if (q.free) continue; const x = q.id && shapeById(q.id), pts = x ? x.pts.map(p => [p[0], p[1]]) : q.src; if (!pts) continue; const o = relSecMake(G, pts, q.id, q.placed ? q.tA : undefined, q.placed ? q.tB : undefined); Object.assign(q, { sec: o.sec, h: o.h, pts: o.pts, n: o.n, tA: o.tA, tB: o.tB, ok: o.ok, src: pts }); } G.secs.sort((a, b) => a.tA - b.tA); }
+function relSwAct(act, el) {
+  const it = relCur(); if (!it || !it.gen || it.gen.type !== 'sweep') return; const G = it.gen; relSweepNorm(G); const sel = selShapes().filter(x => x.pts && x.pts.length > 1), k = el && el.dataset.k != null ? +el.dataset.k : -1;
+  if (act === 'rail') { const i = +el.dataset.i; if (sel.length !== 1) return toast(tr('Sélectionnez un seul vecteur pour ce rail.')); const x = sel[0], o = G.polys[1 - i]; if (o && !!o.closed !== !!x.closed) return toast(tr('Les deux rails doivent être tous deux ouverts ou tous deux fermés.'));
+    G.polys[i] = { pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed }; G.rails = G.rails || [{ id: null, rev: false }, { id: null, rev: null }]; G.rails[i] = { id: x.id, rev: i ? null : false }; relSecRefresh(G); relSwAfter(it); return; }
+  if (act === 'rev') { const i = +el.dataset.i; G.rails = G.rails || [{ id: null, rev: false }, { id: null, rev: null }]; if (G.rails[1].rev == null) { const R0 = relSweepRails(G), A0 = G.polys[1].pts[0], b = R0.B.pts[0]; G.rails[1].rev = Math.hypot(b[0] - A0[0], b[1] - A0[1]) > 1e-9; }
+    G.rails[i].rev = !G.rails[i].rev; for (const q of G.secs) if (q.placed) { if (i === 0) q.tA = 1 - q.tA; else q.tB = 1 - q.tB; } relSecRefresh(G); relSwAfter(it, true); return; }
+  if (act === 'del') { G.secs.splice(k, 1); if (G.secs.length !== 1) G.secOne = false; relSwAfter(it, true); return; }
+  if (act === 'smooth') { G.secs[k].smooth = G.secs[k].smooth === false; relSwAfter(it, true); return; }
+  if (act === 'place') { relSwPick = { id: it.id, k, step: 0 }; relPanel(true); draw(); return; }
+  if (act === 'add') { const rid = new Set((G.rails || []).map(r => r && r.id)), L = sel.filter(x => !x.closed && !rid.has(x.id) && !G.secs.some(q => q.id === x.id)); if (!L.length) return toast(tr('Sélectionnez un ou plusieurs vecteurs ouverts dessinés en travers des rails.'));
+    for (const x of L) { const pts = x.pts.map(q => [q[0], q[1]]), q = relSecMake(G, pts, x.id); q.src = pts; G.secs.push(q); } G.secs = G.secs.filter(q => !q.free); G.secOne = false; G.secs.sort((a, b) => a.tA - b.tA);
+    relSwAfter(it, true); return; }
+  if (act === 'ins') { const L = sel.filter(x => !x.closed); if (L.length !== 1) return toast(tr('Sélectionnez un seul vecteur ouvert : la forme de la section.')); relSwPick = { id: it.id, ins: { pts: L[0].pts.map(q => [q[0], q[1]]), id: L[0].id }, step: 0 }; relPanel(true); draw(); return; }
+  if (act === 'spans') { G.spans = !!el.checked; relSwAfter(it, true); return; }
+  if (act === 'link') { G.link = !!el.checked; if (G.link) { G.sig = null; relSweepSync(true); } else { commit(false); relPanel(true); } return; }
+  if (act === 'zmod') { const L = sel.filter(x => !x.closed); if (L.length !== 1) return toast(tr('Sélectionnez un seul vecteur ouvert : la courbe de hauteur.')); const P = L[0].pts; let a = Infinity, b = -Infinity, c = Infinity; for (const q of P) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); } if (!(b - a > 1e-6)) return toast(tr('La courbe de hauteur doit s’étendre de gauche à droite.'));
+    G.zmod = { id: L[0].id, z: relSecSample(P.map(q => [(q[0] - a) / (b - a), q[1] - c])).sec }; relSwAfter(it, true); return; }
+  if (act === 'zoff') { G.zmod = null; relSwAfter(it, true); return; }
+}
+/* clic dans la vue 2D pendant « Placer » / « Insérer sur les rails » : point le plus proche sur le rail demandé */
+function relSwClick(p) { const P = relSwPick, it = S.relief.items.find(i => i.id === P.id); if (!it) { relSwPick = null; return; } const G = it.gen, m = relGenMap(it), q = m.inv(p[0], p[1]), RR = relSweepRails(G), r = P.step ? RR.B : RR.A, n = relRailNear(r, q), tolW = 14 / S.view.s * ((G.box[2] - G.box[0]) / it.w);
+  if (n.d > tolW) { toast(tr(P.step ? 'Cliquez sur le rail 2.' : 'Cliquez sur le rail 1.')); return; }
+  if (!P.step) { P.tA = n.t; P.step = 1; relPanel(true); draw(); return; }
+  const tA = P.tA, tB = n.t; relSwPick = null;
+  if (P.ins) { const q2 = relSecMake(G, P.ins.pts, P.ins.id, tA, tB); q2.src = P.ins.pts; G.secs.push(q2); G.secOne = false; } else { const q2 = G.secs[P.k]; if (q2) { q2.tA = tA; q2.tB = tB; q2.placed = true; q2.ok = true; q2.free = false; G.secOne = false; } }
+  G.secs.sort((a, b) => a.tA - b.tA); relSwAfter(it, true); }
+/* repères dans la vue 2D : rails numérotés avec leur sens, sections (trait d'un rail à l'autre) */
+function relSwDraw(C) { const it = curTab === 'relief' && relCur(); if (!it || !it.gen || it.gen.type !== 'sweep' || !it.gen.box) return; const G = it.gen, m = relGenMap(it), RR = relSweepRails(G), P = relSwPick && relSwPick.id === it.id ? relSwPick : null;
+  ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; const col = ['#2f7df6', '#e0702a'];
+  [RR.A, RR.B].forEach((r, i) => { const pts = r.pts.map(q => m.f(q[0], q[1])); ctx.strokeStyle = col[i]; ctx.lineWidth = P && P.step === i ? 4 : 2.2; ctx.setLineDash([]); ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.stroke();
+    const a = relRailAt(r, 0.06), b = relRailAt(r, 0.1), A = m.f(a[0], a[1]), B = m.f(b[0], b[1]), ang = Math.atan2(sy(B[1]) - sy(A[1]), sx(B[0]) - sx(A[0])); ctx.fillStyle = col[i]; ctx.beginPath(); ctx.moveTo(sx(B[0]) + 9 * Math.cos(ang), sy(B[1]) + 9 * Math.sin(ang)); ctx.lineTo(sx(B[0]) + 7 * Math.cos(ang + 2.4), sy(B[1]) + 7 * Math.sin(ang + 2.4)); ctx.lineTo(sx(B[0]) + 7 * Math.cos(ang - 2.4), sy(B[1]) + 7 * Math.sin(ang - 2.4)); ctx.fill();
+    const s0 = m.f(r.pts[0][0], r.pts[0][1]); ctx.beginPath(); ctx.arc(sx(s0[0]), sy(s0[1]), 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), sx(s0[0]), sy(s0[1]) + 0.5); });
+  (G.secs || []).forEach((q, k) => { if (q.free) return; const a = m.f(...relRailAt(RR.A, q.tA)), b = m.f(...relRailAt(RR.B, q.tB)), bad = q.ok === false;
+    if (!q.placed && q.src && q.src.length > 1) { /* section dessinée à côté : pointillés vers ses points sur les rails */ const e0 = m.f(...q.src[0]), e1 = m.f(...q.src[q.src.length - 1]), d = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]), sw = d(e0, a) + d(e1, b) > d(e1, a) + d(e0, b); ctx.strokeStyle = 'rgba(26,158,106,.7)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const [u, v] of [[sw ? e1 : e0, a], [sw ? e0 : e1, b]]) if (d(u, v) > 0.01) { ctx.moveTo(sx(u[0]), sy(u[1])); ctx.lineTo(sx(v[0]), sy(v[1])); } ctx.stroke(); ctx.setLineDash([]); }
+    ctx.strokeStyle = bad ? '#d63b30' : '#1a9e6a'; ctx.lineWidth = relSwHover === k ? 3.5 : 2; ctx.setLineDash(bad ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(sx(a[0]), sy(a[1])); ctx.lineTo(sx(b[0]), sy(b[1])); ctx.stroke(); ctx.setLineDash([]);
+    const mx = (sx(a[0]) + sx(b[0])) / 2, my = (sy(a[1]) + sy(b[1])) / 2; ctx.fillStyle = bad ? '#d63b30' : '#1a9e6a'; ctx.beginPath(); ctx.arc(mx, my, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(k + 1), mx, my + 0.5); });
+  if (P && P.step === 1) { const a = m.f(...relRailAt(RR.A, P.tA)); ctx.fillStyle = col[0]; ctx.beginPath(); ctx.arc(sx(a[0]), sy(a[1]), 6, 0, 7); ctx.fill(); }
+  ctx.restore(); }
+/* relief lié au dessin : quand un rail, une section ou la courbe de hauteur change, le lissage est recalculé ; un vecteur supprimé délie le relief */
+function relSweepSync(force) { for (const it of S.relief.items) { const G = it.gen; if (!G || G.type !== 'sweep' || !G.link) continue; const sg = relSwSig(G); if (!force && sg === G.sig) continue;
+    if (sg === null) { G.link = false; G.sig = null; toast(trf('Vecteur supprimé : « {n} » n’est plus lié au dessin.', { n: it.name })); continue; }
+    try { relSweepNorm(G); (G.rails || []).forEach((r, i) => { const x = r && r.id && shapeById(r.id); if (x) G.polys[i] = { pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed }; }); relSecRefresh(G);
+      if (G.zmod && G.zmod.id) { const x = shapeById(G.zmod.id); if (x) { const P = x.pts; let a = Infinity, b = -Infinity, c = Infinity; for (const q of P) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); } if (b - a > 1e-6) G.zmod.z = relSecSample(P.map(q => [(q[0] - a) / (b - a), q[1] - c])).sec; } }
+      relRegen(it); const b = G.box; it.x = (b[0] + b[2]) / 2; it.y = (b[1] + b[3]) / 2; it.w = b[2] - b[0]; it.h = b[3] - b[1]; it.rot = 0; if (G.secs && G.secs.length) it.zH = Math.max(0.5, Math.max(...G.secs.map(q => q.h || 0))); G.sig = sg; relBump(); relDirty = true; relSm.delete(it.id); } catch (e) { } } }
+// ======================= lissage entre deux rails (comme ArtCAM « Two Rail Sweep ») =======================
+// G.polys = [rail 1, rail 2] (copies des vecteurs) ; G.rails = [{ id, rev }, { id, rev }] ; G.secs = [{ id, tA, tB, smooth, sec, h, pts, n, placed }]
+// tA, tB : position de la section sur chaque rail (0..1, rails orientés). Les sections apparient les rails : entre deux sections, chaque rail avance
+// en proportion de sa propre longueur. Sans section placée ailleurs qu'à la même proportion : appariement proportionnel (comme avant).
+function relSweepRails(G) {
+  const P = G.polys, dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); let A = P[0].pts, B = P[1].pts; const CL = !!(P[0].closed && P[1].closed), R = G.rails || [];
+  if (CL) { const ar = Q => { let s2 = 0; for (let k = 0; k < Q.length; k++) { const p = Q[k], q = Q[(k + 1) % Q.length]; s2 += p[0] * q[1] - q[0] * p[1]; } return s2; };
+    let k0 = 0, m = Infinity; B.forEach((q, k) => { const d = dd(q, A[0]); if (d < m) { m = d; k0 = k; } }); let Bq = B.slice(k0).concat(B.slice(0, k0)); if (Math.sign(ar(A)) !== Math.sign(ar(Bq))) Bq = [Bq[0], ...Bq.slice(1).reverse()]; A = [...A, A[0]]; B = [...Bq, Bq[0]]; }
+  else { if (R[0] && R[0].rev) A = A.slice().reverse(); const auto = dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0]); if (R[1] && R[1].rev != null ? R[1].rev : auto) B = B.slice().reverse(); }
+  const rs = pts => { const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return { pts, L, T: L[L.length - 1] || 1e-9 }; };
+  return { A: rs(A), B: rs(B), CL };
+}
+function relRailAt(r, t0) { let t = t0 - Math.floor(t0); if (t === 0 && t0 > 0) t = 1; /* 1, 2… : bout du rail (tour complet d'un rail fermé) */ const s = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
+/* point le plus proche sur un rail : { t (0..1), d } */
+function relRailNear(r, p) { let m = Infinity, best = 0; for (let k = 0; k + 1 < r.pts.length; k++) { const a = r.pts[k], b = r.pts[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (d < m) { m = d; best = r.L[k] + Math.sqrt(L2) * t; } } return { t: best / r.T, d: m }; }
+/* anciens lissages (profils G.profs, section unique G.sec, transition globale G.smoothT) → G.secs ; même résultat */
+function relSweepNorm(G) {
+  if (G.type !== 'sweep' || G.secs) return G;
+  const sm = G.smoothT !== false;
+  if (G.profs && G.profs.length) G.secs = G.profs.map(q => ({ tA: q.t, tB: q.t, sec: q.sec, h: q.h, smooth: sm, pts: null, n: 0, ok: true }));
+  else if (G.sec && G.sec.length > 1) { G.secs = [{ tA: 0, tB: 0, sec: G.sec, h: G.secH || 1, smooth: sm, pts: null, n: 0, ok: true, free: true }]; G.secOne = true; }
+  else G.secs = [];
+  if (G.prop) G.propMax = true; /* ancienne règle : hauteur × largeur / largeur maximale */
+  return G;
+}
+/* hauteur d'une section en travers (u de 0 à 1) : échantillons normalisés × hauteur */
+const relSAt = (S_, u) => { const x = Math.max(0, Math.min(1, u)) * (S_.length - 1), k = Math.min(S_.length - 2, Math.floor(x)); return S_[k] + (S_[k + 1] - S_[k]) * (x - k); };
+/* section ponctuelle (points [u, y]) → 129 hauteurs (enveloppe haute), en mm, le point le plus bas à 0 */
+function relSecAbs(pts) { const N = 128, raw = new Array(N + 1).fill(null); for (let k = 0; k <= N; k++) { const u = k / N; let best = null; for (let i = 0; i + 1 < pts.length; i++) { const p0 = pts[i], p1 = pts[i + 1]; if ((p0[0] - u) * (p1[0] - u) <= 0 && p1[0] !== p0[0]) { const y = p0[1] + (p1[1] - p0[1]) * (u - p0[0]) / (p1[0] - p0[0]); if (best === null || y > best) best = y; } } raw[k] = best; } let mn = 0; for (const v of raw) if (v !== null && v < mn) mn = v; return raw.map(v => v === null ? 0 : v - mn); }
+/* construit le lissage : triangles [x, y, u, s, largeur] et val(u, s, largeur). seg(L) : nombre de pas pour une longueur L de rail */
+function relSweepBuild(G, seg) {
+  relSweepNorm(G); const RR = relSweepRails(G), ra = RR.A, rb = RR.B, CL = RR.CL, dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const SE = (G.secs || []).filter(q => q.ok !== false && q.sec && q.sec.length > 1).slice().sort((a, b) => a.tA - b.tA);
+  // nœuds d'appariement (a sur le rail 1, b sur le rail 2)
+  let K = []; const prop = SE.every(q => Math.abs(q.tA - q.tB) < 1e-9);
+  const SA = [], SB = [], SS = []; let secS = [];
+  if (prop) { // proportionnel : pas réguliers (identique aux versions précédentes)
+    const M = seg(Math.max(ra.T, rb.T)); for (let k = 0; k <= M; k++) { SA.push(relRailAt(ra, k / M)); SB.push(relRailAt(rb, k / M)); SS.push(k / M); } secS = SE.map(q => q.tA);
+  } else {
+    if (CL) { K = SE.map(q => ({ a: q.tA, b: q.tB })); if (K.length === 1) K.push({ a: K[0].a + 1, b: K[0].b + 1 }); else K.push({ a: K[0].a + 1, b: K[0].b + 1 }); for (let k = 1; k < K.length; k++) { while (K[k].b < K[k - 1].b - 1e-9) K[k].b += 1; if (k === K.length - 1) K[k].b = K[0].b + 1; } }
+    else { K = [{ a: 0, b: 0 }, ...SE.map(q => ({ a: q.tA, b: q.tB })), { a: 1, b: 1 }]; for (let k = 1; k < K.length; k++) { if (K[k].a < K[k - 1].a) K[k].a = K[k - 1].a; if (K[k].b < K[k - 1].b) K[k].b = K[k - 1].b; } }
+    const KL = []; let tot = 0; for (let k = 0; k + 1 < K.length; k++) { const l = ((K[k + 1].a - K[k].a) * ra.T + (K[k + 1].b - K[k].b) * rb.T) / 2; KL.push(l); tot += l; } tot = tot || 1;
+    let acc = 0; const ks = [0]; for (let k = 0; k + 1 < K.length; k++) { const n = Math.max(1, seg(Math.max((K[k + 1].a - K[k].a) * ra.T, (K[k + 1].b - K[k].b) * rb.T))); for (let i = k ? 1 : 0; i <= n; i++) { const w = i / n, a = K[k].a + (K[k + 1].a - K[k].a) * w, b = K[k].b + (K[k + 1].b - K[k].b) * w; SA.push(relRailAt(ra, a)); SB.push(relRailAt(rb, b)); SS.push((acc + KL[k] * w) / tot); } acc += KL[k]; ks.push(acc / tot); }
+    secS = CL ? SE.map((q, i) => ks[i]) : SE.map((q, i) => ks[i + 1]);
+  }
+  const M = SA.length - 1, wid = SA.map((q, k) => dd(q, SB[k])), w0 = Math.max(...wid) || 1, T = [];
+  for (let k = 0; k < M; k++) { const a0 = [...SA[k], 0, SS[k], wid[k]], a1 = [...SA[k + 1], 0, SS[k + 1], wid[k + 1]], b0 = [...SB[k], 1, SS[k], wid[k]], b1 = [...SB[k + 1], 1, SS[k + 1], wid[k + 1]]; T.push([a0, a1, b1], [a0, b1, b0]); }
+  // sections le long du lissage (s), recopiées de part et d'autre pour des rails fermés
+  const n0 = SE.length; let PR = SE.map((q, i) => ({ s: secS[i], q, w: dd(relRailAt(ra, q.tA), relRailAt(rb, q.tB)) }));
+  if (CL && n0 > 1) PR = [...PR.slice(-2).map(o => ({ ...o, s: o.s - 1 })), ...PR, ...PR.slice(0, 2).map(o => ({ ...o, s: o.s + 1 }))];
+  const hm = PR.length ? Math.max(...PR.map(o => o.q.h)) || 1 : 1, one = n0 === 1 && G.secOne;
+  const val0 = (k, u) => one ? relSAt(PR[k].q.sec, u) : relSAt(PR[k].q.sec, u) * PR[k].q.h / hm;
+  const herm = (vals, ss, k, w, smooth) => { const n = vals.length, a = k - 1, b = k, va = vals[a], vb = vals[b]; if (!smooth) return va + (vb - va) * w; const h = Math.max(1e-9, ss[b] - ss[a]);
+    const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = vals[i - 1], vi = vals[i], vn = vals[i + 1]; if ((vi - vp) * (vn - vi) <= 0) return 0; return (vn - vp) / Math.max(1e-9, ss[i + 1] - ss[i - 1]); };
+    const ma = slope(a) * h, mb = slope(b) * h, w2 = w * w, w3 = w2 * w; return (2 * w3 - 3 * w2 + 1) * va + (w3 - 2 * w2 + w) * ma + (-2 * w3 + 3 * w2) * vb + (w3 - w2) * mb; };
+  const PS = PR.map(o => o.s), seek = s => { const n = PR.length; if (s <= PS[0]) return { k: 0, w: 0, at: true }; if (s >= PS[n - 1]) return { k: n - 1, w: 0, at: true }; let k = 1; while (PS[k] < s) k++; return { k, w: (s - PS[k - 1]) / Math.max(1e-12, PS[k] - PS[k - 1]) }; };
+  // suivre les nœuds : sections de même nombre de points, interpolées point par point (une bosse se déplace) ; colonnes précalculées
+  const spans = !!G.spans && n0 > 1 && SE.every(q => q.pts && q.pts.length === SE[0].pts.length);
+  let COL = null; if (spans) { COL = SS.map(s => { const f = seek(s); if (f.at) return relSecAbs(PR[f.k].q.pts); const k = f.k, P0 = PR[k - 1].q.pts, sm = PR[k - 1].q.smooth !== false;
+      const pts = P0.map((p, i) => [0, 1].map(c2 => herm(PR.map(o => o.q.pts[i][c2]), PS, k, f.w, sm))); return relSecAbs(pts); }); }
+  const zm = G.zmod && G.zmod.z && G.zmod.z.length > 1 ? G.zmod.z : null, end = CL ? 1 : (G.end ?? 100) / 100;
+  const val = (u, s, wl) => {
+    let v;
+    if (COL) { let k = 0, lo = 0, hi = SS.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (SS[m] <= s) lo = m; else hi = m; } k = lo; const w = Math.max(0, Math.min(1, (s - SS[k]) / Math.max(1e-12, SS[k + 1] - SS[k]))); v = (relSAt(COL[k], u) * (1 - w) + relSAt(COL[Math.min(SS.length - 1, k + 1)], u) * w) / hm; }
+    else if (!PR.length) v = relProf('round', 1 - Math.abs(2 * u - 1));
+    else { const f = seek(s); if (f.at) v = val0(f.k, u); else { const vals = PR.map((o, i) => val0(i, u)); v = herm(vals, PS, f.k, f.w, PR[f.k - 1].q.smooth !== false); } }
+    let amp = zm ? relSAt(zm, s) : 1 + (end - 1) * s;
+    if (G.prop) { if (G.propMax || !PR.length) amp *= wl / w0; else { const f = seek(s), ws = f.at ? PR[f.k].w : PR[f.k - 1].w + (PR[f.k].w - PR[f.k - 1].w) * f.w; amp *= ws > 1e-9 ? wl / ws : 1; } }
+    return Math.max(0, amp * v); };
+  return { T, val, RR, secS, hm };
+}
+// lissage : rails et sections à partir des vecteurs choisis. Rails = la paire de vecteurs que touchent le plus de profils (par leurs bouts) ;
+// chaque section est accrochée aux points des rails les plus proches de ses bouts (tA sur le rail 1, tB sur le rail 2), qu'elle les touche ou soit dessinée à côté. Un seul profil loin des rails : partout.
 function relSweepMulti(G, polys) {
-  const dSeg = (p, pl) => { let m = Infinity, tb = 0, acc = 0, best = 0; for (let k = 0; k + 1 < pl.length; k++) { const a = pl[k], b = pl[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (d < m) { m = d; best = acc + Math.sqrt(L2) * t; } acc += Math.sqrt(L2); } return { d: m, s: best / (acc || 1) }; };
+  const dSeg = (p, pl) => { let m = Infinity; for (let k = 0; k + 1 < pl.length; k++) { const a = pl[k], b = pl[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); m = Math.min(m, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)); } return { d: m }; };
   const len = pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L; };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
   const tol = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03); let best = null;
   const nCl = polys.filter(p => p.closed).length; if (nCl && nCl !== 2) { toast(tr('Lissage : deux rails fermés (par exemple deux cercles l’un dans l’autre) ou deux rails ouverts, et des profils ouverts dessinés en travers.')); return false; }
-  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { if (nCl && !(polys[i].closed && polys[j].closed)) continue; let n = 0; polys.forEach((pl, k) => { if (k === i || k === j) return; const e0 = pl.pts[0], e1 = pl.pts[pl.pts.length - 1], A = polys[i].pts, B = polys[j].pts; if ((dSeg(e0, A).d <= tol && dSeg(e1, B).d <= tol) || (dSeg(e1, A).d <= tol && dSeg(e0, B).d <= tol)) n++; }); const sc = n * 1e6 + len(polys[i].pts) + len(polys[j].pts); if (!best || sc > best.sc) best = { i, j, n, sc }; }
-  if (!best || best.n < polys.length - 2) { toast(tr('Chaque profil doit toucher les deux rails par ses extrémités : dessinez-le en travers, d’un rail à l’autre.')); return false; }
-  const CL = !!nCl, A0 = polys[best.i].pts, A = CL ? [...A0, A0[0]] : A0; let B = CL ? [...polys[best.j].pts, polys[best.j].pts[0]] : polys[best.j].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), revB = dd(A[0], B[0]) + dd(A[A.length - 1], B[B.length - 1]) > dd(A[0], B[B.length - 1]) + dd(A[A.length - 1], B[0]);
-  G.polys = [{ pts: A0, closed: CL }, { pts: polys[best.j].pts, closed: CL }]; G.all = null; G.profs = [];
-  polys.forEach((pl, k) => { if (k === best.i || k === best.j) return; let pr = pl.pts; if (dSeg(pr[0], A).d + dSeg(pr[pr.length - 1], B).d > dSeg(pr[pr.length - 1], A).d + dSeg(pr[0], B).d) pr = pr.slice().reverse();
-    const tA = dSeg(pr[0], A).s, tB0 = dSeg(pr[pr.length - 1], B).s, tB = revB ? 1 - tB0 : tB0, r = relSecOf(pr); G.profs.push({ t: CL ? tA : (tA + tB) / 2, sec: r.sec, h: r.h }); });
-  G.profs.sort((a, b) => a.t - b.t); if (G.secFlip) G.profs.forEach(q => q.sec = q.sec.slice().reverse()); G.secH = Math.max(...G.profs.map(q => q.h)); return true;
+  const cl = pl => pl.closed ? [...pl.pts, pl.pts[0]] : pl.pts;
+  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { if (nCl && !(polys[i].closed && polys[j].closed)) continue; if (polys[i].closed !== polys[j].closed) continue; let n = 0; polys.forEach((pl, k) => { if (k === i || k === j || pl.closed) return; const e0 = pl.pts[0], e1 = pl.pts[pl.pts.length - 1], A = cl(polys[i]), B = cl(polys[j]); if ((dSeg(e0, A).d <= tol && dSeg(e1, B).d <= tol) || (dSeg(e1, A).d <= tol && dSeg(e0, B).d <= tol)) n++; }); const sc = n * 1e6 + len(polys[i].pts) + len(polys[j].pts); if (!best || sc > best.sc) best = { i, j, n, sc }; }
+  if (!best) { toast(tr('Sélectionnez deux rails et, si vous voulez, un ou plusieurs profils dessinés en travers des rails (vecteurs ouverts).')); return false; }
+  const others = polys.filter((x, k) => k !== best.i && k !== best.j);
+  const CL = !!nCl; G.polys = [{ pts: polys[best.i].pts, closed: CL }, { pts: polys[best.j].pts, closed: CL }]; G.all = null; G.profs = null; G.sec = null;
+  G.rails = [{ id: polys[best.i].id || null, rev: false }, { id: polys[best.j].id || null, rev: null }];
+  { const R0 = relSweepRails(G), a = R0.B.pts[0], A0 = polys[best.j].pts[0]; if (!CL) G.rails[1].rev = Math.hypot(a[0] - A0[0], a[1] - A0[1]) > 1e-9; } /* sens choisi automatiquement, gardé tel quel ensuite */
+  G.secs = []; G.secOne = false; for (const pl of others) { const q = relSecMake(G, pl.pts, pl.id); if (!q.near && others.length === 1) { q.ok = true; q.tA = q.tB = 0; G.secOne = true; q.free = true; } G.secs.push(q); }
+  G.secs.sort((a, b) => a.tA - b.tA); G.secH = Math.max(1e-6, ...G.secs.map(q => q.h)); return true;
+}
+/* section à partir d'un vecteur ouvert : points [u, y mm] du rail 1 vers le rail 2, hauteurs échantillonnées, position sur chaque rail si elle les touche */
+function relSecMake(G, pts0, id, tA, tB) {
+  const RR = relSweepRails(G); let pr = pts0; const e0 = pr[0], e1 = pr[pr.length - 1];
+  if (tA == null) { const a0 = relRailNear(RR.A, e0), b1 = relRailNear(RR.B, e1), a1 = relRailNear(RR.A, e1), b0 = relRailNear(RR.B, e0); if (a1.d + b0.d < a0.d + b1.d) pr = pr.slice().reverse(); }
+  const P0 = pr[0], P1 = pr[pr.length - 1], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) || 1, ux = (P1[0] - P0[0]) / L, uy = (P1[1] - P0[1]) / L;
+  const loc = pr.map(q => [((q[0] - P0[0]) * ux + (q[1] - P0[1]) * uy) / L, (q[0] - P0[0]) * -uy + (q[1] - P0[1]) * ux]); let sg = 0; for (const q of loc) sg += q[1]; if (sg < 0) for (const q of loc) q[1] = -q[1];
+  const r = relSecSample(loc), o = { id: id || null, sec: r.sec, h: r.h, pts: loc, n: pts0.length - 1, smooth: true, ok: true, placed: tA != null };
+  if (tA != null) { o.tA = tA; o.tB = tB; return o; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of G.polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const tol = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03), na = relRailNear(RR.A, pr[0]), nb = relRailNear(RR.B, pr[pr.length - 1]);
+  o.tA = na.t; o.tB = nb.t; o.ok = true; o.near = na.d <= tol && nb.d <= tol; /* une section à côté des rails se pose aux points les plus proches */ return o;
 }
 // section d'un profil dessiné en travers : hauteur au-dessus de la corde, normalisée, du rail A (u = 0) au rail B (u = 1)
 function relSecOf(pr) {
@@ -598,15 +748,17 @@ function relFromDrawing(type) {
     polys = src.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed })); if (!polys.length) { toast(tr('Sélectionnez un ou plusieurs vecteurs.')); return; } }
   else { const cl = sh.filter(x => x.closed && x.pts.length > 2), op = sh.filter(x => !x.closed), use = cl.length >= 2 ? cl.slice(0, 2).concat(op) : op; // rails fermés : deux contours (l'un dans l'autre) et des profils ouverts
     if (cl.length === 1 || cl.length > 2 || use.length < 2) { toast(tr(cl.length ? 'Lissage : deux rails fermés (par exemple deux cercles l’un dans l’autre) ou deux rails ouverts, et des profils ouverts dessinés en travers.' : 'Sélectionnez deux rails et, si vous voulez, un ou plusieurs profils dessinés en travers des rails (vecteurs ouverts).')); return; }
-    polys = use.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed })); }
+    polys = use.map(x => ({ pts: x.pts.map(q => [q[0], q[1]]), closed: !!x.closed, id: x.id })); }
   const G = { type, polys, prof: type === 'loft' ? 'concave' : 'round', W: type === 'extrude' ? 10 : 0, end: 100, prop: false, gv: REL_GEN_V, ...(type === 'dome' || type === 'loft' ? { tight: true } : {}) };
   if (exProf) Object.assign(G, { prof: 'custom', sec: exProf.r.sec, secH: exProf.r.h, W: +exProf.w.toFixed(3), side: 'center', sharp: false });
-  if (type === 'sweep' && polys.length > 3) { if (!relSweepMulti(G, polys)) return; }
-  if (type === 'sweep' && polys.length === 3) { // profil : le vecteur qui relie les deux autres, sinon le dernier sélectionné
+  if (type === 'sweep') { G.link = true; G.secs = []; if (polys.length === 2) G.rails = polys.map((x, k) => ({ id: x.id || null, rev: k ? null : false })); G.polys = polys.map(x => ({ pts: x.pts, closed: !!x.closed })); if (polys.length === 2 && !G.polys.every(x => x.closed === G.polys[0].closed)) { toast(tr('Lissage : deux rails fermés (par exemple deux cercles l’un dans l’autre) ou deux rails ouverts, et des profils ouverts dessinés en travers.')); return; } }
+  if (type === 'sweep' && polys.length >= 3) { if (!relSweepMulti(G, polys)) return; }
+  if (false) { // profil : le vecteur qui relie les deux autres, sinon le dernier sélectionné
     G.all = polys; const dd = (p, pl) => Math.min(...pl.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))), score = k => { const o = polys.filter((x, i) => i !== k), e = polys[k].pts; return Math.min(dd(e[0], o[0].pts) + dd(e[e.length - 1], o[1].pts), dd(e[0], o[1].pts) + dd(e[e.length - 1], o[0].pts)); };
     const sc = [0, 1, 2].map(k => polys[k].closed ? Infinity : score(k)), best = sc.indexOf(Math.min(...sc)), tol = Math.max(2, Math.min(...polys.map(x => Math.hypot(x.pts[0][0] - x.pts[x.pts.length - 1][0], x.pts[0][1] - x.pts[x.pts.length - 1][1]))) * 0.25);
     relSweepRoles(G, sc[best] <= tol ? best : 2); }
   try { const R = relGenGrid(G); G.box = R.box; const st = S.stock;
+    if (type === 'sweep') G.sig = relSwSig(G);
     relAdd({ kind: 'gen', gen: G, face: sh.length && sh.every(x => faceOf(x) === 2) ? 2 : 1, name: tr(lbl) + ' ' + (S.relief.items.filter(i => i.gen && i.gen.type === type).length + 1), x: (R.box[0] + R.box[2]) / 2, y: (R.box[1] + R.box[3]) / 2, w: R.box[2] - R.box[0], h: R.box[3] - R.box[1], rot: 0, zH: G.sec || G.profs ? Math.max(0.5, G.secH) : Math.min(type === 'extrude' ? 4 : 8, st.t / 2), z0: 0, invert: false, smooth: 0, mode: 'add', visible: true }, R.g);
     toast(tr('Forme créée : réglez le profil, la largeur et l’épaisseur Z.')); } catch (e) { toast(e.message); }
 }

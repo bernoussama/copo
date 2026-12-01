@@ -69,7 +69,7 @@ function relOutlines(items, f2) {
 const REX = new Map();
 function relExactFn(it) {
   const G = it.gen, g = relGrid[it.id]; if (it.kind !== 'gen' || !G || !G.box || !g || Math.round(it.smooth || 0) > 0 || !G.polys || !G.polys.length) return null;
-  const key = it.id + '|' + JSON.stringify([G.type, G.prof, G.W, G.end, G.prop, G.sec, G.profs, G.smoothT, G.box]) + '|' + g.nx + 'x' + g.ny; const k0 = REX.get(it.id); if (k0 && k0.key === key) return k0.f;
+  const key = it.id + '|' + JSON.stringify([G.type, G.prof, G.W, G.end, G.prop, G.sec, G.profs, G.smoothT, G.box, G.secs, G.rails, G.spans, G.zmod, G.polys && G.polys.map(p => p.pts.length)]) + '|' + g.nx + 'x' + g.ny; const k0 = REX.get(it.id); if (k0 && k0.key === key) return k0.f;
   const [x0, , , y1] = G.box, W = G.box[2] - x0, Hh = y1 - G.box[1], c = Math.max(0.04, Math.max(W, Hh) / 1023);
   // index des segments (cases de B) : distance exacte au plus proche, recherche en anneaux
   /* distance exacte au contour le plus proche : grille de cases ; chaque case garde seulement les segments qui peuvent être les plus proches d'un point de la case
@@ -102,18 +102,7 @@ function relExactFn(it) {
     raw = (x, y) => { if (!inO(x, y)) return NaN; if (inI(x, y)) return 1; const a = dO(x, y), b = dI(x, y), t = a + b > 0 ? a / (a + b) : 0; return relProf(G.prof, t); }; }
   else if (G.type === 'extrude') { const dist = segIndex(P, true), /* comme la grille : fermé seulement si marqué fermé */ hw = Math.max(c, (+G.W || 1) / 2); raw = (x, y) => { const d = dist(x, y, hw + c); return d <= hw ? relProf(G.prof, 1 - d / hw) : NaN; }; }
   else if (G.type === 'sweep') { if (P.length < 2) return null;
-    const rs = pts => { const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return { pts, L, T: L[L.length - 1] }; };
-    const at = (r, t) => { const s2 = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s2) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s2 - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
-    const sec = G.sec && G.sec.length > 1 ? G.sec : null, sAt = (S_, u) => { const x = Math.max(0, Math.min(1, u)) * (S_.length - 1), k = Math.min(S_.length - 2, Math.floor(x)); return S_[k] + (S_[k + 1] - S_[k]) * (x - k); };
-    const PR = G.profs && G.profs.length ? G.profs : null, hm = PR ? Math.max(...PR.map(q => q.h)) || 1 : 1, soft = G.smoothT !== false;
-    const multiAt = (u, t) => { const n = PR.length, val = k => sAt(PR[k].sec, u) * PR[k].h / hm; if (t <= PR[0].t) return val(0); if (t >= PR[n - 1].t) return val(n - 1); let k = 1; while (PR[k].t < t) k++;
-      const a = k - 1, b = k, ta = PR[a].t, tb = PR[b].t, h = Math.max(1e-9, tb - ta), w = (t - ta) / h, va = val(a), vb = val(b); if (!soft) return va + (vb - va) * w;
-      const slope = i => { if (i <= 0 || i >= n - 1) return 0; const vp = val(i - 1), vi = val(i), vn = val(i + 1); if ((vi - vp) * (vn - vi) <= 0) return 0; return (vn - vp) / Math.max(1e-9, PR[i + 1].t - PR[i - 1].t); };
-      const ma = slope(a) * h, mb = slope(b) * h, w2 = w * w, w3 = w2 * w; return Math.max(0, (2 * w3 - 3 * w2 + 1) * va + (w3 - 2 * w2 + w) * ma + (-2 * w3 + 3 * w2) * vb + (w3 - w2) * mb); };
-    let A = P[0].pts, Bp = P[1].pts; const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd(A[0], Bp[0]) + dd(A[A.length - 1], Bp[Bp.length - 1]) > dd(A[0], Bp[Bp.length - 1]) + dd(A[A.length - 1], Bp[0])) Bp = Bp.slice().reverse();
-    const ra = rs(A), rb = rs(Bp), M0 = Math.max(2, Math.ceil(Math.max(ra.T, rb.T) / (c * 2))), M = Math.max(M0, Math.min(8000, Math.ceil(Math.max(ra.T, rb.T) / 0.5))), SA = [], SB = []; for (let k = 0; k <= M; k++) { SA.push(at(ra, k / M)); SB.push(at(rb, k / M)); }
-    const wid = SA.map((q, k) => dd(q, SB[k])), w0 = Math.max(...wid) || 1, end = (G.end ?? 100) / 100;
-    const T = []; for (let k = 0; k < M; k++) { const a0 = [...SA[k], 0, k / M, wid[k]], a1 = [...SA[k + 1], 0, (k + 1) / M, wid[k + 1]], b0 = [...SB[k], 1, k / M, wid[k]], b1 = [...SB[k + 1], 1, (k + 1) / M, wid[k + 1]]; T.push([a0, a1, b1], [a0, b1, b0]); }
+    const SW = relSweepBuild(G, L => Math.max(Math.max(2, Math.ceil(L / (c * 2))), Math.min(8000, Math.ceil(L / 0.5)))), T = SW.T; /* même construction que la grille, pas plus fins */
     const BT = 1, TM = new Map(), kt = (i, j) => i * 100003 + j, segD = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0; return Math.hypot(ax + dx * t - px, ay + dy * t - py); };
     T.forEach((t, n) => { const xs = t.map(p => p[0]), ys = t.map(p => p[1]), [[ax, ay], [bx, by], [qx, qy]] = t, den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy), rr = BT * 0.7072;
       for (let i = Math.floor(Math.min(...xs) / BT); i <= Math.floor(Math.max(...xs) / BT); i++) for (let j = Math.floor(Math.min(...ys) / BT); j <= Math.floor(Math.max(...ys) / BT); j++) { const cx2 = (i + 0.5) * BT, cy2 = (j + 0.5) * BT; /* seulement les cases que le triangle touche (bande fine en biais : sa boîte couvre beaucoup de cases vides) */
@@ -122,7 +111,7 @@ function relExactFn(it) {
     raw = (x, y) => { const L = TM.get(kt(Math.floor(x / BT), Math.floor(y / BT))); if (!L) return NaN; let best = NaN;
       for (const n of L) { const [P1, P2, P3] = T[n], [ax, ay] = P1, [bx, by] = P2, [qx, qy] = P3, den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy); if (Math.abs(den) < 1e-12) continue;
         const l1 = ((by - qy) * (x - qx) + (qx - bx) * (y - qy)) / den, l2 = ((qy - ay) * (x - qx) + (ax - qx) * (y - qy)) / den, l3 = 1 - l1 - l2; if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
-        const u = l1 * P1[2] + l2 * P2[2] + l3 * P3[2], s2 = l1 * P1[3] + l2 * P2[3] + l3 * P3[3], wl = l1 * P1[4] + l2 * P2[4] + l3 * P3[4], amp = (1 + (end - 1) * s2) * (G.prop ? wl / w0 : 1), v = amp * (PR ? multiAt(u, s2) : sec ? sAt(sec, u) : relProf('round', 1 - Math.abs(2 * u - 1)));
+        const v = SW.val(l1 * P1[2] + l2 * P2[2] + l3 * P3[2], l1 * P1[3] + l2 * P2[3] + l3 * P3[3], l1 * P1[4] + l2 * P2[4] + l3 * P3[4]);
         if (!(best >= v)) best = v; }
       return best; }; }
   if (!raw) return null;
