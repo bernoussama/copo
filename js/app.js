@@ -34,7 +34,7 @@ var WIN_LEGACY = false;
 let WID = (() => { let w = ''; try { w = sessionStorage.getItem('copo.wid') || ''; if (!w) { w = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sessionStorage.setItem('copo.wid', w); } } catch { w = 'w'; } return w; })();
 const WKY = k => k + '@' + WID;
 (() => { /* mise à jour depuis une version à sauvegarde commune : la première fenêtre reprend l'ancienne sauvegarde à son nom */
-  if (LS.get('copeau.project') == null || LS.get(WKY('copeau.project')) != null) return; for (const k of ['copeau.project', 'copo.curFile', 'copo.dirty']) { const v = LS.get(k); if (v != null) LS.set(WK(k), v); LS.del(k); } WIN_LEGACY = true; })();
+  if (LS.get('copeau.project') == null || LS.get(WKY('copeau.project')) != null) return; for (const k of ['copeau.project', 'copo.curFile', 'copo.dirty']) { const v = LS.get(k); if (v != null) LS.set(WKY(k), v); LS.del(k); } WIN_LEGACY = true; })();
 const RB = 18; // largeur des règles en px
 
 const DEFAULT_TOOLS = () => [
