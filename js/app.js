@@ -653,7 +653,7 @@ function cmRelief(in3d) {
     { label: 'Créer le contour', ico: 'traceOutline', fn: () => relOutline(it) },
     '-'];
   if (in3d) L.push({ label: 'Déplacer', fn: () => { RV.tool = 'move'; rvToolsSync(); rvReq(); } }, { label: 'Tourner', fn: () => { RV.tool = 'rotate'; rvToolsSync(); rvReq(); } }, { label: 'Redimensionner', fn: () => { RV.tool = 'scale'; rvToolsSync(); rvReq(); } }, { label: 'Poser au fond du brut', fn: () => act('rvDropB') }, { label: 'Aligner sur le dessus du brut', fn: () => act('rvDropT') }, '-');
-  L.push({ label: 'Dupliquer', ico: 'dup', fn: () => relDup() }, { label: 'Ajuster au brut', ico: 'fit', fn: () => imgAct('relFit') }, { label: 'Centrer', ico: 'ctr', fn: () => imgAct('relCenter') }, { label: 'Masquer', ico: 'eye', fn: () => { it.visible = false; relBump(); relDirty = true; commit(false); relPanel(); draw(); } }, '-', { label: 'Supprimer', ico: 'del', danger: true, fn: () => imgAct('relDel') });
+  L.push({ label: 'Copier', ico: 'copy', kbd: kbL('copy', 'Ctrl+C'), fn: () => clipCopyRel(it.id) }, { label: 'Coller', ico: 'paste', kbd: kbL('paste', 'Ctrl+V'), fn: () => act('clipPaste') }, { label: 'Dupliquer', ico: 'dup', fn: () => relDup() }, { label: 'Ajuster au brut', ico: 'fit', fn: () => imgAct('relFit') }, { label: 'Centrer', ico: 'ctr', fn: () => imgAct('relCenter') }, { label: 'Masquer', ico: 'eye', fn: () => { it.visible = false; relBump(); relDirty = true; commit(false); relPanel(); draw(); } }, '-', { label: 'Supprimer', ico: 'del', danger: true, fn: () => imgAct('relDel') });
   return [tr('Relief') + ' · ' + it.name, L];
 }
 function cm2D(e) {

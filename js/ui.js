@@ -900,7 +900,7 @@ let CLIP = null, clipN = 0;
 function clipCopy(cut) {
   const ss = selShapes();
   if (!ss.length && !cut && curTab === 'parcours' && !S.relSel) { const tp = S.tps.find(t => t.id === S.activeTp); if (tp) return clipCopyTps([tp]); } /* onglet Parcours, aucun vecteur sélectionné : le parcours actif */
-  if (!ss.length && S.relSel) { CLIP = { kind: 'relief', id: S.relSel }; clipN = 0; toast(tr('Relief copié : Ctrl+V en colle une copie.')); return; }
+  if (!ss.length && S.relSel) return clipCopyRel(S.relSel);
   if (!ss.length) return toast(tr('Sélectionnez des vecteurs à copier.'));
   CLIP = { kind: 'shapes', src: WID, t: Date.now(), items: ss.map(x => ({ nodes: x.nodes.map(cloneNode), closed: x.closed, layer: x.layer, g: x.g || null, rot: x.rot || 0 })), layers: S.layers.filter(l => ss.some(x => x.layer === l.id)).map(l => ({ id: l.id, name: l.name, color: l.color })) }; clipN = 0;
   try { LS.set('copo.clip', JSON.stringify(CLIP)); } catch { }
@@ -908,15 +908,26 @@ function clipCopy(cut) {
   toast(trf(cut ? '{n} vecteur(s) coupé(s) : Ctrl+V pour les coller.' : '{n} vecteur(s) copié(s) : Ctrl+V pour les coller.', { n: ss.length }));
 }
 function clipPaste() {
-  let C = CLIP; { let o = null; try { o = JSON.parse(LS.get('copo.clip') || 'null'); } catch { } /* le presse-papiers du navigateur est commun aux fenêtres : le plus récent l'emporte (le relief ne passe pas d'une fenêtre à l'autre) */ if (o && (o.items || o.tps) && (!C || C.kind !== 'relief' || (o.t || 0) > (C.t || 0))) C = o; }
+  let C = CLIP; { let o = null; try { o = JSON.parse(LS.get('copo.clip') || 'null'); } catch { } /* le presse-papiers du navigateur est commun aux fenêtres : le plus récent l'emporte */ if (o && (o.items || o.tps || o.kind === 'relief') && (!C || (o.t || 0) >= (C.t || 0))) C = o; }
   if (!C) return toast(tr('Rien à coller : copiez d’abord des vecteurs (Ctrl+C).'));
   if (C.kind === 'tps' || C.kind === 'layer') return clipPasteTps(C);
-  if (C.kind === 'relief') { if (!S.relief.items.some(i => i.id === C.id)) return toast(tr('Le relief copié n’existe plus.')); selectRel(C.id); relDup(); return; }
+  if (C.kind === 'relief') return clipPasteRel(C);
   const other = C.src && C.src !== WID, d = other ? 0 : 10 * ++clipN, gm = new Map(); S.sel.clear(); /* depuis une autre fenêtre : collé au même endroit */ S.selDim = null; if (S.relSel) { S.relSel = null; relPanel(); }
   for (const it of C.items) { let g = null; if (it.g) { if (!gm.has(it.g)) gm.set(it.g, uid()); g = gm.get(it.g); }
     const n = mkShape(it.nodes.map(cloneNode), it.closed, { layer: other ? clipLayerFor(C, it.layer) : S.layers.some(l => l.id === it.layer) ? it.layer : S.layerActive, g }); if (!n) continue; transformShape(n, q => [q[0] + d, q[1] - d]); if (it.rot) n.rot = it.rot; S.sel.add(n.id); }
   if (curTab !== 'dessin' && curTab !== 'parcours') setTab('dessin'); commit(); renderLayers(); renderSel(); draw(); toast(d ? trf('{n} vecteur(s) collé(s), décalé(s) de {d} mm.', { n: S.sel.size, d }) : trf('{n} vecteur(s) collé(s) au même endroit.', { n: S.sel.size }));
 }
+// ---- copier-coller de reliefs, aussi d'une fenêtre à l'autre : l'élément et sa grille de hauteurs passent par la mémoire du navigateur (trop gros pour le presse-papiers simple) ----
+async function clipCopyRel(id) { const it = S.relief.items.find(i => i.id === id); if (!it) return; const g = relGrid[id]; if (!g) return toast(tr('Relief encore en chargement.'));
+  const t = Date.now(); try { await idbPutImg('clip_rel', { t, it: JSON.parse(JSON.stringify(it)), g: relPack(g), mesh: relMesh[id] || null }); } catch { return toast(tr('Copie impossible : la mémoire du navigateur est pleine.')); }
+  clipSet({ kind: 'relief', src: WID, t, id, name: it.name }, trf('Relief « {n} » copié : Ctrl+V pour le coller (ici ou dans une autre fenêtre de COPO).', { n: it.name })); }
+async function clipPasteRel(C) {
+  let r = null; try { const db = await idb(); r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get('clip_rel'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { }
+  const D = r && r.src && r.src.t === C.t ? r.src : null; if (!D) return toast(tr('Le relief copié n’a pas été retrouvé : copiez-le de nouveau.'));
+  const other = C.src !== WID, d = other ? 0 : 10 * ++clipN, c = JSON.parse(JSON.stringify(D.it)); delete c.id; c.name = other ? D.it.name : D.it.name + ' ' + tr('(copie)'); c.x = (+c.x || 0) + d; c.y = (+c.y || 0) - d; if (c.kind === 'image') c.linked = false;
+  const g = relUnpack(D.g); if (!g) return toast(tr('Le relief copié n’a pas été retrouvé : copiez-le de nouveau.'));
+  if (curTab !== 'relief') setTab('relief'); relAdd(c, g); if (D.mesh) { relMesh[c.id] = D.mesh; idbPutImg('relm_' + c.id, D.mesh).catch(() => { }); }
+  toast(d ? trf('Relief collé, décalé de {d} mm.', { d }) : tr('Relief collé au même endroit.')); }
 // ---- copier-coller de parcours et de calques, aussi d'une fenêtre de COPO à l'autre (issue 45) ----
 // calque d'arrivée d'un vecteur venu d'une autre fenêtre : le calque du même nom, sinon il est créé (même couleur)
 function clipLayerFor(C, lid) { const src = (C.layers || []).find(l => l.id === lid); if (!src) return S.layerActive; let l = S.layers.find(x => x.name === src.name); if (!l) { l = { id: uid(), name: src.name, visible: true, locked: false, ...(src.color ? { color: src.color } : {}) }; S.layers.push(l); } return l.id; }
