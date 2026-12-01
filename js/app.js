@@ -792,10 +792,19 @@ function computeTP(tp) {
     tp.tabs = r.tabs && r.tabs.length ? (f2 ? r.tabs.map(t => { const q = flipPt([t.x, t.y]); return { x: q[0], y: q[1], a: S.stock.flip === 'y' ? Math.PI - t.a : -t.a }; }) : r.tabs) : null;
     tp.stats = moveStats(tp.moves, S.machine.rapid);
     if (!(S.stock.rotary || {}).on) { const st = S.stock, e = 1e-3; if ((tp.dmoves || tp.moves).some(m => m.g === 1 && m.z < -1e-6 && (m.x < -e || m.y < -e || m.x > st.w + e || m.y > st.h + e))) tp.warns = (tp.warns || []).concat([tr('Ce parcours sort du brut : la fraise y usinerait dans le vide (la simulation ne le montre pas). Déplacez les vecteurs ou agrandissez le brut.')]); }
+    { const w = tpReachWarns(tp, tool); if (w.length) tp.warns = (tp.warns || []).concat(w); }
     if (tp.p.ilId && tp.type === 'vcarve') { const o = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === tp.p.ilId), t2 = o && S.tools.find(x => x.id === o.toolId), sig = t => [+t.angle || 0, +t.flat || 0, +t.tipR || 0, +t.dia || 0].map(v => v.toFixed(3)).join('|');
       if (t2 && sig(t2) !== sig(tool)) tp.warns = (tp.warns || []).concat([trf('Incrustation : la femelle et le mâle doivent utiliser la même fraise conique (même angle, même bout) ; « {n} » utilise une autre fraise.', { n: o.name })]); }
   } catch (e) { tp.err = e.message || String(e); tp.stats = { min: 0, cut: 0 }; }
 }
+// queue et mandrin (issue 13) : profondeur maximale du parcours comparée à la longueur utile et à la sortie de la pince de la fraise (champs facultatifs).
+// Contrôle simple : au fond d'une poche large, l'écrou peut descendre sans rien toucher ; d'où « risque ». La simulation 3D fera le contrôle exact.
+function tpReachWarns(tp, tool) { const out = []; if (!tool || (S.stock.rotary || {}).on) return out; let zmin = 0; for (const m of tp.moves || []) if (m.g === 1 && m.z < zmin) zmin = m.z; const d = -zmin; if (!(d > 0.01)) return out;
+  const F = v => LANG === 'fr' ? fr(v, 1) : (+v).toFixed(1), fl = +tool.flen || 0, so = +tool.stick || 0, M = S.machine || {};
+  if (so > 0 && d > so - 0.5) out.push(trf('Collision : le parcours descend à {d} mm, mais la fraise ne sort que de {s} mm de la pince : l’écrou de pince entrera dans la matière. Sortez la fraise d’au moins {n} mm (si sa longueur le permet).', { d: F(d), s: F(so), n: F(d + 2) }));
+  else if (fl > 0 && d > fl + 0.05 && tool.type !== 'thread') out.push(trf('Risque : le parcours descend à {d} mm, plus que la longueur utile de la fraise ({f} mm). La queue lisse frottera contre les parois.', { d: F(d), f: F(fl) }));
+  if (so > 0 && +M.nutH > 0 && d > so + +M.nutH - 0.5) out.push(trf('Collision : à {d} mm de profondeur, la broche elle-même entre dans la matière.', { d: F(d) }));
+  return out; }
 let gcDirty = true;
 // ---------- recalcul des parcours : seulement ceux dont les données ont changé ; manuel ou automatique ; barre de progression ----------
 const shapeHash = (() => { const W = new WeakMap(); return s => { const P = s.pts || []; let h = W.get(P); if (h === undefined) { h = P.length * 0.913 + (s.closed ? 0.5 : 0); for (let i = 0; i < P.length; i++) h += P[i][0] * (1.37 + (i % 7) * 0.011) + P[i][1] * (2.11 + (i % 5) * 0.017); W.set(P, h); } return h; }; })();
