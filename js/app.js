@@ -583,15 +583,18 @@ function cmBuild(items, title) {
     b.innerHTML = '<span class="cmic">' + (it.ico ? cmIco(it.ico) : '') + '</span><span class="cml"></span>' + (it.kbd ? '<kbd></kbd>' : '') + (it.sub ? '<span class="cmar">›</span>' : '');
     b.querySelector('.cml').textContent = tr(it.label); if (it.kbd) b.querySelector('kbd').textContent = it.kbd;
     if (it.sub) { const sm = cmBuild(it.sub); sm.classList.add('cmsub'); b.appendChild(sm); b.addEventListener('mouseenter', () => { m.querySelectorAll(':scope > .cmi > .cmsub').forEach(x => x.classList.toggle('on', x === sm)); cmFit(sm, true); }); b.addEventListener('click', e => { e.stopPropagation(); sm.classList.add('on'); cmFit(sm, true); }); }
-    else { b.addEventListener('mouseenter', () => m.querySelectorAll(':scope > .cmi > .cmsub').forEach(x => x.classList.remove('on'))); b.addEventListener('click', e => { e.stopPropagation(); cmClose(); try { it.fn(); } catch (er) { toast(er.message || String(er)); } }); }
+    else { b.addEventListener('mouseenter', () => m.querySelectorAll(':scope > .cmi > .cmsub').forEach(x => x.classList.remove('on'))); b.addEventListener('click', e => { e.stopPropagation(); if (cmGuard) { e.preventDefault(); return; } cmClose(); try { it.fn(); } catch (er) { toast(er.message || String(er)); } }); }
     m.appendChild(b);
   }
   return m;
 }
 function cmFit(sm) { sm.style.left = ''; sm.style.right = ''; sm.style.top = ''; const r = sm.getBoundingClientRect(); if (r.right > innerWidth - 4) { sm.style.left = 'auto'; sm.style.right = '100%'; } if (r.bottom > innerHeight - 4) sm.style.top = Math.min(0, innerHeight - 4 - r.bottom) + 'px'; }
-let cmT = 0;
+let cmT = 0, cmTouch = false, cmGuard = false;
+/* menu ouvert par un appui long : le doigt est encore posé ; son relâchement ne doit pas « cliquer » l'option qui se trouve dessous. Le prochain appui la débloque. */
+document.addEventListener('pointerdown', e => { cmGuard = false; cmTouch = e.pointerType !== 'mouse'; }, true);
+for (const ev of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) document.addEventListener(ev, () => { cmTouch = false; }, { capture: true, passive: true });
 function cmOpen(items, x, y, title) {
-  cmClose(); cmT = Date.now(); if (!items.length) return; const m = cmBuild(items, title); document.body.appendChild(m);
+  cmClose(); cmT = Date.now(); cmGuard = cmTouch; if (!items.length) return; const m = cmBuild(items, title); document.body.appendChild(m);
   const r = m.getBoundingClientRect(); m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
   const f = m.querySelector('.cmi:not(:disabled)'); if (f) f.focus({ preventScroll: true });
 }

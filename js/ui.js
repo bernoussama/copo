@@ -737,7 +737,7 @@ function longPress(b, fn) { if (!b) return; let t = 0, x0 = 0, y0 = 0, lpT = 0, 
      Safari (iPhone, iPad) lance son propre geste d'appui long vers 500 ms et annule alors le pointeur (pointercancel) : on déclenche avant (450 ms) et l'annulation n'arrête pas l'appui tant que le doigt n'a pas bougé (le défilement, lui, le fait bouger) */
   const stop = () => { on = false; clearTimeout(t); if (b._dg) setTimeout(() => { b.draggable = true; b._dg = 0; }, 0); };
   const moved = (x, y) => { if (on && Math.hypot(x - x0, y - y0) > 10) stop(); };
-  b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (b.draggable) { b._dg = 1; b.draggable = false; } x0 = e.clientX; y0 = e.clientY; on = true; clearTimeout(t); t = setTimeout(() => { on = false; b._lp = fn(e) !== false; if (b._lp) lpT = Date.now(); }, 450); }); /* fn renvoie false : appui long ignoré */
+  b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (b.draggable) { b._dg = 1; b.draggable = false; } x0 = e.clientX; y0 = e.clientY; on = true; clearTimeout(t); t = setTimeout(() => { on = false; b._lp = fn(e) !== false; if (b._lp) { lpT = Date.now(); setTimeout(() => { b._lp = false; }, 900); } }, 450); /* la marque ne vit que le temps du relâchement : sinon l'option choisie ensuite dans le menu (Supprimer, Modifier) était avalée */ }); /* fn renvoie false : appui long ignoré */
   b.addEventListener('pointermove', e => moved(e.clientX, e.clientY));
   b.addEventListener('touchmove', e => { const p = e.touches[0]; if (p) moved(p.clientX, p.clientY); }, { passive: true });
   b.addEventListener('pointerup', stop); b.addEventListener('touchend', stop, { passive: true });
