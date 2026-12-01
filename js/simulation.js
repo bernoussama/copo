@@ -69,7 +69,7 @@ function relOutlines(items, f2) {
 const REX = new Map();
 function relExactFn(it) {
   const G = it.gen, g = relGrid[it.id]; if (it.kind !== 'gen' || !G || !G.box || !g || Math.round(it.smooth || 0) > 0 || !G.polys || !G.polys.length) return null;
-  const key = it.id + '|' + JSON.stringify([G.type, G.prof, G.W, G.end, G.prop, G.sec, G.profs, G.smoothT, G.box, G.secs, G.rails, G.spans, G.zmod, G.polys && G.polys.map(p => p.pts.length), G.rev, G.invZ, G.full, G.a0, G.a1]) + '|' + g.nx + 'x' + g.ny; const k0 = REX.get(it.id); if (k0 && k0.key === key) return k0.f;
+  const key = it.id + '|' + JSON.stringify([G.type, G.prof, G.W, G.end, G.prop, G.sec, G.profs, G.smoothT, G.box, G.secs, G.rails, G.spans, G.zmod, G.polys && G.polys.map(p => p.pts.length), G.rev, G.invZ, G.full, G.a0, G.a1, G.side, G.sharp, G.rrev, G.pS && [G.pS.sec, G.pS.h, G.pS.w], G.pE && [G.pE.sec, G.pE.h, G.pE.w]]) + '|' + g.nx + 'x' + g.ny; const k0 = REX.get(it.id); if (k0 && k0.key === key) return k0.f;
   const [x0, , , y1] = G.box, W = G.box[2] - x0, Hh = y1 - G.box[1], c = Math.max(0.04, Math.max(W, Hh) / 1023);
   // index des segments (cases de B) : distance exacte au plus proche, recherche en anneaux
   /* distance exacte au contour le plus proche : grille de cases ; chaque case garde seulement les segments qui peuvent être les plus proches d'un point de la case
@@ -100,6 +100,7 @@ function relExactFn(it) {
     raw = (x, y) => ins(x, y) ? relProf(G.prof, dist(x, y) / Math.max(1e-6, Wd)) : NaN; }
   else if (G.type === 'loft') { if (P.length < 2) return null; const inO = insideFn([P[0]]), inI = insideFn([P[1]]), dO = segIndex([P[0]]), dI = segIndex([P[1]]);
     raw = (x, y) => { if (!inO(x, y)) return NaN; if (inI(x, y)) return 1; const a = dO(x, y), b = dI(x, y), t = a + b > 0 ? a / (a + b) : 0; return relProf(G.prof, t); }; }
+  else if (G.type === 'extrude' && relExIsNew(G)) return null; /* intérieur / extérieur, coins vifs, profil dessiné : la grille de l'extrusion (la formule ci-dessous ne vaut que pour l'extrusion centrée d'origine) */
   else if (G.type === 'extrude') { const dist = segIndex(P, true), /* comme la grille : fermé seulement si marqué fermé */ hw = Math.max(c, (+G.W || 1) / 2); raw = (x, y) => { const d = dist(x, y, hw + c); return d <= hw ? relProf(G.prof, 1 - d / hw) : NaN; }; }
   else if (G.type === 'spin') { const F = relSpinFn(G); if (!F) return null; raw = F.raw; }
   else if (G.type === 'sweep') { if (P.length < 2 || !P[0] || !P[1]) return null;
