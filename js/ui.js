@@ -18,6 +18,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   if (X < RB || Y < RB) { if (X < RB && Y < RB) return; const axis = Y < RB ? 'y' : 'x'; S.guides[axis].push(axis === 'x' ? p[0] : p[1]); guideLk(axis); drag = { mode: 'guide', axis, i: S.guides[axis].length - 1 }; draw(); return; }
   if (t === 'select') {
+    { const hs = relSwHandleAt(X, Y); if (hs) { drag = { mode: 'swEnd', it: hs.it, k: hs.k, r: hs.r, moved: false }; cv.style.cursor = 'grabbing'; return; } } /* bout d'une section du lissage */
     const ih = relHandleAt(X, Y) || imgHandleAt(X, Y);
     const xh = xfHandleAt(X, Y);
     if (xh) {
@@ -141,6 +142,7 @@ cv.addEventListener('pointermove', e => {
   if (!D && t === 'text') txGhostReq(p);
   if (D) {
     if (D.mode === 'pan') { S.view.ox = D.ox + X - D.X; S.view.oy = D.oy + Y - D.Y; draw(); return; }
+    if (D.mode === 'swEnd') { relSwDragMove(D, p); return; }
     if (D.mode === 'guide') { const q = snap(p); S.guides[D.axis][D.i] = D.axis === 'x' ? q[0] : q[1]; setCoords(q, 'repère'); draw(); return; }
     if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.mode === 'imove' && !D.moved && D.X0 !== undefined && Math.hypot(X - D.X0, Y - D.Y0) < DRAG_MIN()) return; imgDragMove(D, p, e); return; }
     if (D.mode === 'tabdrag') { const pr = projectOnLoops(D.tp.loops, p); if (pr) { D.tp.p.tabPts[D.idx] = [pr.x, pr.y]; if (D.tp.tabs && D.tp.tabs[D.idx]) D.tp.tabs[D.idx] = { x: pr.x, y: pr.y, a: pr.a }; if (hyp(p, D.start) * S.view.s > 3) D.moved = true; draw(); } return; }
@@ -196,7 +198,7 @@ cv.addEventListener('pointermove', e => {
   if (t === 'chamfer' || t === 'fillet' || t === 'dogbone') { hoverCorner = findCorner(p) || (t !== 'dogbone' ? findJunction(p) : null); draw(); }
   if (t === 'trim') { const s = hitEdge(p, 8); hoverEdge = s ? edgePortion(s, p) : null; draw(); }
   if (t === 'extend') extHover(p);
-  if (t === 'select' && !spaceDown) cv.style.cursor = xfCursor(X, Y) || imgCursor(X, Y) || 'default';
+  if (t === 'select' && !spaceDown) cv.style.cursor = (relSwHandleAt(X, Y) ? 'grab' : '') || xfCursor(X, Y) || imgCursor(X, Y) || 'default';
   cenHint = []; if (snapMark) { snapMark = null; draw(); }
   setCoords(p);
 });
@@ -205,6 +207,7 @@ function endPointer(e) {
   const D = drag; drag = null; if (!D) return;
   const [X, Y] = evPt(e);
   if (D.mode === 'pan') cv.style.cursor = restCursor();
+  else if (D.mode === 'swEnd') { cv.style.cursor = 'default'; relSwDragEnd(D); }
   else if (D.mode === 'guide') { if (X < RB || Y < RB || X > W || Y > H) guideDel(D.axis, D.i); renderGuides(); commit(false); }
   else if (D.mode === 'move') { if (D.moved) { commit(); renderSel(); } else if (D.wasSel) { S.xf = !xfOn(); S.xfKey = selKey(); draw(); } }
   else if (D.mode === 'pivot') { rotSync(); draw(); }
