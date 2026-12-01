@@ -570,7 +570,7 @@ function relDup() { const it = relCur(); if (!it) return; const g = relGrid[it.i
 
 
 // ===== menu du clic droit (2D et 3D) =====
-const CMI = { dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>', del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>', mach: '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 20h14"/></svg>', fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>', ctr: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>', eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' };
+const CMI = { copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9"/></svg>', paste: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M15 5.5h2.5A1.5 1.5 0 0 1 19 7v12.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5V7a1.5 1.5 0 0 1 1.5-1.5H9"/></svg>', cut: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4M15.7 15.7 6 4"/></svg>', dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>', del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>', mach: '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 20h14"/></svg>', fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>', ctr: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>', eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' };
 Object.assign(CMI, { recalc: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>', top: '<svg viewBox="0 0 24 24"><path d="M5 4h14M7 13l5-5 5 5M12 8v12"/></svg>', bottom: '<svg viewBox="0 0 24 24"><path d="M5 20h14M7 11l5 5 5-5M12 16V4"/></svg>' });
 function cmIco(k) { return CMI[k] || (DI[k] || BICO[k] || '').replace('<svg', '<svg class="bico"'); }
 function cmClose() { document.querySelectorAll('.cmenu').forEach(m => m.remove()); }
@@ -610,6 +610,9 @@ function cmVector(in3d) {
   return [title, [
     { label: 'Usiner', ico: 'mach', sub: [{ label: 'Profil', fn: () => tpNew('profile') }, { label: 'Poche', fn: () => tpNew('pocket'), off: !nc }, { label: 'V-carve', fn: () => tpNew('vcarve'), off: !nc }, { label: 'Perçage', fn: () => tpNew('drill') }] },
     '-',
+    { label: 'Couper', ico: 'cut', kbd: kbL('cut', 'Ctrl+X'), fn: () => act('clipCut') },
+    { label: 'Copier', ico: 'copy', kbd: kbL('copy', 'Ctrl+C'), fn: () => act('clipCopy') },
+    { label: 'Coller', ico: 'paste', kbd: kbL('paste', 'Ctrl+V'), fn: () => act('clipPaste') },
     { label: 'Dupliquer', ico: 'dup', kbd: kbL('dup', 'Ctrl+D'), fn: () => act('dup') },
     oneGroup ? { label: 'Dégrouper', ico: 'ungroup', kbd: kbL('ungroup', 'Ctrl+Maj+G'), fn: () => act('ungroup') } : { label: 'Grouper', ico: 'group', kbd: kbL('group', 'Ctrl+G'), fn: () => act('group'), off: us.length < 2 },
     { label: 'Souder', ico: 'boolU', fn: () => act('boolU'), off: nc < 2 },

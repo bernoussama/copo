@@ -59,6 +59,8 @@ function tpMenu(tp, li, x, y) {
     { label: 'Modifier', fn: () => li.click() },
     { label: 'Recalculer', ico: 'recalc', fn: () => { tp.stale = true; tp._sig = null; TPC.delete(tp.id); recomputeAll.now = 1; try { recomputeAll(); } finally { recomputeAll.now = 0; } renderTpList(); draw(); } },
     { label: 'Dupliquer', ico: 'dup', fn: () => tpDuplicate(tp) },
+    { label: 'Copier', ico: 'copy', kbd: 'Ctrl+C', fn: () => clipCopyTps([tp]) },
+    { label: 'Coller', ico: 'paste', kbd: 'Ctrl+V', fn: () => clipPaste() },
     { label: 'Renommer', kbd: 'F2', fn: () => tpRenameInline(tp, li.querySelector('b')) },
     '-',
     { label: 'Mettre en premier', ico: 'top', fn: () => mv(0), off: i === 0 },

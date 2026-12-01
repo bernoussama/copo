@@ -704,6 +704,8 @@ function layerMenu(l, li, x, y) {
   cmOpen([
     { label: 'Renommer', fn: () => { const t = li.querySelector('input[type=text]'); t.focus(); t.select(); } },
     { label: 'Dupliquer (avec ses vecteurs)', ico: 'dup', fn: () => layerDup(l) },
+    { label: 'Copier le calque', ico: 'copy', fn: () => clipCopyLayer(l), off: !mine.length },
+    { label: 'Coller', ico: 'paste', fn: () => clipPaste() },
     { label: 'Sélectionner ses vecteurs', fn: () => { S.sel.clear(); mine.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); }, off: !mine.length || l.locked || !l.visible },
     { label: 'Rendre actif', fn: () => { S.layerActive = l.id; renderLayers(); autosave(); }, off: S.layerActive === l.id },
     '-',
@@ -897,21 +899,61 @@ function copyToLayer(ss, l) { const gm = new Map(), made = []; for (const s of s
 let CLIP = null, clipN = 0;
 function clipCopy(cut) {
   const ss = selShapes();
+  if (!ss.length && !cut && curTab === 'parcours' && !S.relSel) { const tp = S.tps.find(t => t.id === S.activeTp); if (tp) return clipCopyTps([tp]); } /* onglet Parcours, aucun vecteur sélectionné : le parcours actif */
   if (!ss.length && S.relSel) { CLIP = { kind: 'relief', id: S.relSel }; clipN = 0; toast(tr('Relief copié : Ctrl+V en colle une copie.')); return; }
   if (!ss.length) return toast(tr('Sélectionnez des vecteurs à copier.'));
-  CLIP = { kind: 'shapes', items: ss.map(x => ({ nodes: x.nodes.map(cloneNode), closed: x.closed, layer: x.layer, g: x.g || null, rot: x.rot || 0 })) }; clipN = 0;
+  CLIP = { kind: 'shapes', src: WID, t: Date.now(), items: ss.map(x => ({ nodes: x.nodes.map(cloneNode), closed: x.closed, layer: x.layer, g: x.g || null, rot: x.rot || 0 })), layers: S.layers.filter(l => ss.some(x => x.layer === l.id)).map(l => ({ id: l.id, name: l.name, color: l.color })) }; clipN = 0;
   try { LS.set('copo.clip', JSON.stringify(CLIP)); } catch { }
   if (cut) { const ids = new Set(ss.map(x => x.id)); S.shapes = S.shapes.filter(x => !ids.has(x.id)); S.sel.clear(); S.ne = null; commit(); renderSel(); draw(); }
   toast(trf(cut ? '{n} vecteur(s) coupé(s) : Ctrl+V pour les coller.' : '{n} vecteur(s) copié(s) : Ctrl+V pour les coller.', { n: ss.length }));
 }
 function clipPaste() {
-  let C = CLIP; if (!C || C.kind === 'shapes') { try { const o = JSON.parse(LS.get('copo.clip') || 'null'); if (o && o.kind === 'shapes' && o.items) C = o; } catch { } }
+  let C = CLIP; { let o = null; try { o = JSON.parse(LS.get('copo.clip') || 'null'); } catch { } /* le presse-papiers du navigateur est commun aux fenêtres : le plus récent l'emporte (le relief ne passe pas d'une fenêtre à l'autre) */ if (o && (o.items || o.tps) && (!C || C.kind !== 'relief' || (o.t || 0) > (C.t || 0))) C = o; }
   if (!C) return toast(tr('Rien à coller : copiez d’abord des vecteurs (Ctrl+C).'));
+  if (C.kind === 'tps' || C.kind === 'layer') return clipPasteTps(C);
   if (C.kind === 'relief') { if (!S.relief.items.some(i => i.id === C.id)) return toast(tr('Le relief copié n’existe plus.')); selectRel(C.id); relDup(); return; }
-  const d = 10 * ++clipN, gm = new Map(); S.sel.clear(); S.selDim = null; if (S.relSel) { S.relSel = null; relPanel(); }
+  const other = C.src && C.src !== WID, d = other ? 0 : 10 * ++clipN, gm = new Map(); S.sel.clear(); /* depuis une autre fenêtre : collé au même endroit */ S.selDim = null; if (S.relSel) { S.relSel = null; relPanel(); }
   for (const it of C.items) { let g = null; if (it.g) { if (!gm.has(it.g)) gm.set(it.g, uid()); g = gm.get(it.g); }
-    const n = mkShape(it.nodes.map(cloneNode), it.closed, { layer: S.layers.some(l => l.id === it.layer) ? it.layer : S.layerActive, g }); if (!n) continue; transformShape(n, q => [q[0] + d, q[1] - d]); if (it.rot) n.rot = it.rot; S.sel.add(n.id); }
-  if (curTab !== 'dessin' && curTab !== 'parcours') setTab('dessin'); commit(); renderLayers(); renderSel(); draw(); toast(trf('{n} vecteur(s) collé(s), décalé(s) de {d} mm.', { n: S.sel.size, d }));
+    const n = mkShape(it.nodes.map(cloneNode), it.closed, { layer: other ? clipLayerFor(C, it.layer) : S.layers.some(l => l.id === it.layer) ? it.layer : S.layerActive, g }); if (!n) continue; transformShape(n, q => [q[0] + d, q[1] - d]); if (it.rot) n.rot = it.rot; S.sel.add(n.id); }
+  if (curTab !== 'dessin' && curTab !== 'parcours') setTab('dessin'); commit(); renderLayers(); renderSel(); draw(); toast(d ? trf('{n} vecteur(s) collé(s), décalé(s) de {d} mm.', { n: S.sel.size, d }) : trf('{n} vecteur(s) collé(s) au même endroit.', { n: S.sel.size }));
+}
+// ---- copier-coller de parcours et de calques, aussi d'une fenêtre de COPO à l'autre (issue 45) ----
+// calque d'arrivée d'un vecteur venu d'une autre fenêtre : le calque du même nom, sinon il est créé (même couleur)
+function clipLayerFor(C, lid) { const src = (C.layers || []).find(l => l.id === lid); if (!src) return S.layerActive; let l = S.layers.find(x => x.name === src.name); if (!l) { l = { id: uid(), name: src.name, visible: true, locked: false, ...(src.color ? { color: src.color } : {}) }; S.layers.push(l); } return l.id; }
+const TP_KEEP = ['id', 'name', 'nameAuto', 'type', 'toolId', 'shapeIds', 'relIds', 'p', 'visible', 'face', 'vclrOf', 'ownShapes'];
+function clipPack(tps, extraShapes) {
+  const set = new Set(tps), more = S.tps.filter(x => x.vclrOf && tps.some(t => t.id === x.vclrOf)); more.forEach(x => set.add(x)); /* dégagement lié d'un V-carving : copié avec lui */
+  const L = S.tps.filter(t => set.has(t)), sid = new Set(extraShapes ? extraShapes.map(s => s.id) : []), tid = new Set();
+  for (const t of L) { (t.shapeIds || []).forEach(i => sid.add(i)); ((t.p && t.p.ilFrames) || []).forEach(i => sid.add(i)); [t.toolId, t.p && t.p.toolId, t.p && t.p.roughTool, t.p && t.p.restTool, t.p && t.p.clrTool, ...((t.p && t.p.clrTools) || [])].forEach(i => i && tid.add(i)); }
+  const ss = S.shapes.filter(s => sid.has(s.id));
+  return { src: WID, t: Date.now(), tps: L.map(t => { const o = {}; for (const k of TP_KEEP) if (t[k] !== undefined) o[k] = JSON.parse(JSON.stringify(t[k])); return o; }),
+    shapes: ss.map(x => ({ id: x.id, nodes: x.nodes.map(cloneNode), closed: x.closed, layer: x.layer, g: x.g || null, rot: x.rot || 0 })), tools: S.tools.filter(t => tid.has(t.id)).map(t => JSON.parse(JSON.stringify(t))),
+    layers: S.layers.filter(l => ss.some(x => x.layer === l.id)).map(l => ({ id: l.id, name: l.name, color: l.color })) }; }
+function clipSet(C, msg) { CLIP = C; clipN = 0; try { LS.set('copo.clip', JSON.stringify(C)); } catch { toast(tr('Trop gros pour le presse-papiers de COPO.')); return; } toast(msg); }
+function clipCopyTps(tps) { const C = { kind: 'tps', ...clipPack(tps) }; clipSet(C, trf('{n} parcours copié(s), avec leurs vecteurs et leurs fraises : Ctrl+V pour les coller (ici ou dans une autre fenêtre de COPO).', { n: C.tps.length })); }
+function clipCopyLayer(l) { const ss = S.shapes.filter(s => s.layer === l.id), ids = new Set(ss.map(s => s.id)), tps = S.tps.filter(t => !t.vclrOf && t.shapeIds && t.shapeIds.length && t.shapeIds.every(i => ids.has(i)));
+  const C = { kind: 'layer', layer: { name: l.name, color: l.color }, ...clipPack(tps, ss) }; clipSet(C, trf('Calque « {l} » copié ({n} vecteur(s), {p} parcours) : Ctrl+V pour le coller.', { l: l.name, n: ss.length, p: C.tps.length })); }
+// même fraise : mêmes forme et réglages (sinon elle est ajoutée au projet)
+function toolSame(a, b) { const K = ['type', 'dia', 'angle', 'tipR', 'flat', 'flen', 'noCenter', 'flutes', 'rpm', 'feed', 'plunge', 'pass', 'over', 'num']; return K.every(k => String(a[k] ?? '') === String(b[k] ?? '')); }
+function clipPasteTps(C) {
+  const other = C.src !== WID, asLayer = C.kind === 'layer', useSel = !asLayer && S.sel.size > 0, d = other ? 0 : 10 * ++clipN;
+  /* fraises */ const tm = new Map(); let nt = 0; for (const t of C.tools || []) { let x = S.tools.find(q => q.id === t.id && toolSame(q, t)) || S.tools.find(q => toolSame(q, t)); if (!x) { x = { ...t, id: uid() }; S.tools.push(x); nt++; } tm.set(t.id, x.id); }
+  /* calque */ let lay = null; if (asLayer) { const nm = C.layer.name, taken = S.layers.some(l => l.name === nm); lay = { id: uid(), name: taken ? nm + ' ' + tr('(copie)') : nm, visible: true, locked: false, ...(C.layer.color ? { color: C.layer.color } : {}) }; S.layers.splice(S.layers.findIndex(l => l.id === S.layerActive) + 1, 0, lay); }
+  /* vecteurs */ const sm = new Map(), gm = new Map(), made = [];
+  if (!useSel) for (const it of C.shapes || []) { let g = null; if (it.g) { if (!gm.has(it.g)) gm.set(it.g, uid()); g = gm.get(it.g); }
+    const n = mkShape(it.nodes.map(cloneNode), it.closed, { layer: lay ? lay.id : other ? clipLayerFor(C, it.layer) : S.layers.some(l => l.id === it.layer) ? it.layer : S.layerActive, g }); if (!n) continue; if (d) transformShape(n, q => [q[0] + d, q[1] - d]); if (it.rot) n.rot = it.rot; sm.set(it.id, n.id); made.push(n); }
+  /* parcours */ const pm = new Map(), im = new Map(), names = new Set(S.tps.map(t => t.name)), out = [], sel = [...S.sel];
+  const nm = n => { if (!names.has(n)) { names.add(n); return n; } let k = 2; const b = String(n).replace(/ \(\d+\)$/, ''); let o = b + ' (' + k + ')'; while (names.has(o)) o = b + ' (' + ++k + ')'; names.add(o); return o; };
+  for (const t of C.tps || []) pm.set(t.id, uid());
+  for (const t0 of C.tps || []) { const t = JSON.parse(JSON.stringify(t0)), p = t.p || (t.p = {}); t.id = pm.get(t0.id); t.name = nm(t0.name); t.nameAuto = false; t.stale = true;
+    const T = id => (id && tm.get(id)) || ''; t.toolId = T(t0.toolId) || t0.toolId; if (p.toolId) p.toolId = t.toolId; if (p.roughTool) p.roughTool = T(p.roughTool); if (p.restTool) p.restTool = T(p.restTool); if (p.clrTool) p.clrTool = T(p.clrTool); if (p.clrTools) p.clrTools = p.clrTools.map(T).filter(Boolean);
+    if (useSel && !t0.vclrOf) { t.shapeIds = sel.slice(); if (p.ilFrames) p.ilFrames = []; } else { t.shapeIds = (t0.shapeIds || []).map(i => sm.get(i) || (useSel ? i : null)).filter(Boolean); if (p.ilFrames) p.ilFrames = p.ilFrames.map(i => sm.get(i)).filter(Boolean); }
+    if (t0.vclrOf) t.vclrOf = pm.get(t0.vclrOf) || undefined; if (p.ilId) { if (!im.has(p.ilId)) im.set(p.ilId, uid()); p.ilId = im.get(p.ilId); }
+    t.relIds = (t0.relIds || []).filter(i => S.relief.items.some(r => r.id === i)); out.push(t); }
+  S.tps.push(...out); if (out.length) S.activeTp = out[0].id; S.sel.clear(); made.forEach(n => S.sel.add(n.id));
+  commit(); gcDirty = true; renderLayers(); renderSel(); renderTools && renderTools(); renderTpList(); draw(); recomputeAll();
+  const where = useSel ? tr('sur les vecteurs sélectionnés') : d ? trf('décalés de {d} mm', { d }) : tr('au même endroit');
+  toast((asLayer ? trf('Calque « {l} » collé : {n} vecteur(s), {p} parcours, {w}.', { l: lay.name, n: made.length, p: out.length, w: where }) : trf('{p} parcours collé(s) {w}.', { p: out.length, w: where })) + (nt ? ' ' + trf('{n} fraise(s) ajoutée(s) au projet.', { n: nt }) : ''));
 }
 function copyShapes(ss, f, gmap) { return ss.map(s => { let g = null; if (s.g) { if (!gmap.has(s.g)) gmap.set(s.g, uid()); g = gmap.get(s.g); } const n = mkShape(s.nodes.map(cloneNode), s.closed, { layer: s.layer, g }); if (n) transformShape(n, f); return n; }).filter(Boolean); }
 function doArray() {
