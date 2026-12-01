@@ -87,7 +87,7 @@ function bindImgPanel() {
   cw.addEventListener('drop', e => {
     const f = [...(e.dataTransfer.files || [])]; if (!f.length) return; e.preventDefault();
     const r = cv.getBoundingClientRect(), at = [wx(e.clientX - r.left), wy(e.clientY - r.top)];
-    const tf = f.find(x => /\.copo-tpl$/i.test(x.name)); if (tf) { (typeof projGuard === 'function' ? projGuard(tf.name) : Promise.resolve(true)).then(ok => ok && tf.text()).then(t => t && tplFromFile(t, tf.name)); return; }
+    const tf = f.find(x => /\.copo-?tpl$/i.test(x.name)); if (tf) { (typeof projGuard === 'function' ? projGuard(tf.name) : Promise.resolve(true)).then(ok => ok && tf.text()).then(t => t && tplFromFile(t, tf.name)); return; }
     const pj = f.find(x => /\.(copo|json)$/i.test(x.name)); if (pj) { (typeof projGuard === 'function' ? projGuard(pj.name) : Promise.resolve(true)).then(ok => ok && pj.text()).then(t => { if (!t) return; try { openProjectText(t); setCurFile(pj.name); recentAdd(pj.name); } catch (er) { toast(er.message || 'Fichier illisible.'); } }); return; }
     const im = f.find(x => /^image\//.test(x.type) && !/svg/.test(x.type)), sv = f.find(x => /svg/.test(x.type) || /\.svg$/i.test(x.name)), pd = f.find(x => /\.(pdf|ai)$/i.test(x.name) || x.type === 'application/pdf');
     if (pd) { importPdfFile(pd); return; }
@@ -354,7 +354,7 @@ async function recentOpen(e) {
   openProjectText(e.text); projKeep(null); setCurFile(isSess(e.key) ? (e.file || '') : e.name); if (!isSess(e.key)) recentAdd(e.name, null); else { projDirty(true); recentDel(e.key); } /* session reprise : elle vit maintenant dans cette fenêtre */
 }
 
-// ---------- modèles de projet : bibliothèque dans le navigateur (même magasin que les récents, clés « tpl: »), fichiers .copo-tpl pour échanger ----------
+// ---------- modèles de projet : bibliothèque dans le navigateur (même magasin que les récents, clés « tpl: »), fichiers .copotpl pour échanger ----------
 const isTpl = k => typeof k === 'string' && k.startsWith('tpl:');
 async function tplAll() { try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('recent').objectStore('recent').getAll(); q.onsuccess = () => res((q.result || []).filter(x => isTpl(x.key)).sort((a, b) => a.name.localeCompare(b.name))); q.onerror = () => rej(q.error); }); } catch { return []; } }
 async function tplGet(key) { try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('recent').objectStore('recent').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); } catch { return null; } }
@@ -369,10 +369,10 @@ function tplStart(text, name) { openProjectText(text); projKeep(null); setCurFil
 async function tplOpen(key) { const e = await tplGet(key); if (!e) return toast(tr('Modèle introuvable.')); if (!(await projGuard())) return; tplStart(e.text, e.name); }
 function tplDefKey() { return LS.get('copo.tplDef') || ''; }
 async function tplExport(key) { const e = await tplGet(key); if (!e) return; const nm = e.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'modele';
-  const blob = new Blob([e.text], { type: 'application/x-copo-template' }); if (window.showSaveFilePicker && !window.claude) { try { const h = await window.showSaveFilePicker({ suggestedName: nm + '.copo-tpl', types: [{ description: tr('Modèle COPO'), accept: { 'application/x-copo-template': ['.copo-tpl'] } }] }); const w = await h.createWritable(); await w.write(blob); await w.close(); toast(trf('Modèle exporté dans « {f} ».', { f: h.name })); return; } catch (er) { if (er && er.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm + '.copo-tpl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-/* fichier .copo-tpl ouvert (Ouvrir…, glisser-déposer, double-clic sur COPO installé) : nouveau document à partir de lui, et proposition de le garder dans la bibliothèque */
-async function tplFromFile(text, fname) { const nm = String(fname || '').replace(/^.*[\\/]/, '').replace(/\.copo-tpl$/i, '') || tr('Modèle');
+  const blob = new Blob([e.text], { type: 'application/x-copo-template' }); if (window.showSaveFilePicker && !window.claude) { try { const h = await window.showSaveFilePicker({ suggestedName: nm + '.copotpl', types: [{ description: tr('Modèle COPO'), accept: { 'application/x-copo-template': ['.copotpl'] } }] }); const w = await h.createWritable(); await w.write(blob); await w.close(); toast(trf('Modèle exporté dans « {f} ».', { f: h.name })); return; } catch (er) { if (er && er.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm + '.copotpl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+/* fichier .copotpl ouvert (Ouvrir…, glisser-déposer, double-clic sur COPO installé) : nouveau document à partir de lui, et proposition de le garder dans la bibliothèque */
+async function tplFromFile(text, fname) { const nm = String(fname || '').replace(/^.*[\\/]/, '').replace(/\.copo-?tpl$/i, '') || tr('Modèle');
   let o; try { o = JSON.parse(text); if (!o.shapes || !o.stock) throw 0; } catch { return toast(tr('Ce fichier n’est pas un modèle COPO.')); }
   tplStart(text, nm); const L = await tplAll(); if (L.some(x => x.text === text)) return;
   toastAct(trf('Modèle « {n} » ouvert en nouveau document.', { n: nm }), tr('Ajouter à mes modèles'), async () => { await tplPut({ key: 'tpl:' + uid(), name: nm, when: Date.now(), text, thumb: projThumb(o) }); toast(trf('Modèle « {n} » ajouté à vos modèles.', { n: nm })); }); }
@@ -380,7 +380,7 @@ function tplMenu(key, name, x, y, card) { const isDef = tplDefKey() === key;
   cmOpen([{ label: 'Nouveau document à partir de ce modèle', fn: () => card.click() },
     { label: isDef ? 'Ne plus utiliser pour « Nouveau »' : 'Utiliser pour « Nouveau document »', fn: () => { LS.set('copo.tplDef', isDef ? '' : key); document.querySelectorAll('.cowel [data-tpl]').forEach(c => c.classList.toggle('cw-def', !isDef && c.dataset.tpl === key)); toast(isDef ? tr('« Nouveau document » repart d’un document vierge.') : trf('« Nouveau document » part maintenant du modèle « {n} ».', { n: name })); } },
     { label: 'Renommer', fn: async () => { const e = await tplGet(key); if (!e) return; const nm = ((window.prompt && window.prompt(tr('Nom du modèle'), e.name)) || '').trim(); if (!nm) return; e.name = nm; await tplPut(e); const c = card.querySelector('.cw-nm'); if (c) c.textContent = nm; } },
-    { label: 'Exporter (.copo-tpl)…', ico: 'copy', fn: () => tplExport(key) },
+    { label: 'Exporter (.copotpl)…', ico: 'copy', fn: () => tplExport(key) },
     '-',
     { label: 'Supprimer', ico: 'del', danger: true, fn: async () => { if (!(window.confirm && window.confirm(trf('Supprimer le modèle « {n} » ?', { n: name })))) return; await recentDel(key); if (tplDefKey() === key) LS.set('copo.tplDef', ''); card.remove(); const sec = document.querySelector('#cwTplSec'); if (sec && !sec.querySelector('.cw-it')) sec.hidden = true; } }], x, y, name); }
 // exemples

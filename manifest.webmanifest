@@ -50,7 +50,7 @@
       "name": "Modèle COPO",
       "accept": {
         "application/x-copo-template": [
-          ".copo-tpl"
+          ".copotpl"
         ]
       },
       "icons": [
