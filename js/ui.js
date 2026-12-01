@@ -2026,7 +2026,7 @@ function xfHandlesRot(deg) { const F = oFrame(deg), H = [], pad = 7, rp = 18;
     if (cx && cy) H.push({ k: 'r', cx, cy, X: sx(w[0]) + dir[0] / dl * rp * 1.41, Y: sy(w[1]) - dir[1] / dl * rp * 1.41 }); }
   return H; }
 function xfHandleAt(X, Y) { if (!pivotShown()) return null; const P = pivotPt(); if (P && Math.hypot(sx(P[0]) - X, sy(P[1]) - Y) < 9) return { k: 'p' }; let best = null, bd = 8; for (const h of xfHandles()) { const d = Math.hypot(h.X - X, h.Y - Y); if (d < bd) { bd = d; best = h; } } return best; }
-function xfCursor(X, Y) { const h = xfHandleAt(X, Y); if (!h) return null; if (h.k === 'p') return 'move'; if (h.k === 'r') return ROT_CUR; return !h.cx ? 'ns-resize' : !h.cy ? 'ew-resize' : h.cx * h.cy > 0 ? 'nesw-resize' : 'nwse-resize'; }
+function xfCursor(X, Y) { const h = xfHandleAt(X, Y); if (!h) return null; if (h.k === 'p') return 'move'; if (h.k === 'r') return ROT_CUR; const hs = xfHandles().filter(q => q.k !== 'r' && q.k !== 'p'); if (hs.length > 2) { const cX = hs.reduce((s, q) => s + q.X, 0) / hs.length, cY = hs.reduce((s, q) => s + q.Y, 0) / hs.length; if (Math.hypot(h.X - cX, h.Y - cY) > 1) return resizeCur(h.X - cX, h.Y - cY); } return !h.cx ? 'ns-resize' : !h.cy ? 'ew-resize' : h.cx * h.cy > 0 ? 'nesw-resize' : 'nwse-resize'; }
 function drawXf(C) {
   if (!pivotShown()) return;
   const hs = xfHandles();

@@ -117,6 +117,7 @@ function imgAct(a) {
   if (a === 'relDel') { const it = relCur(); if (!it) return true; relBump(); S.relief.items = S.relief.items.filter(x => x !== it); S.relSel = null; relDirty = true; commit(false); relPanel(); draw(); return true; }
   if (a === 'relView') { VIEWS.d3 = true; VIEWS.userHid3 = false; viewsApply(); return true; }
   if (a === 'relGray') { relFromImage(); return true; }
+  if (a === 'quit') { appQuit(); return true; }
   if (a === 'relDome' || a === 'relExt' || a === 'relSweep' || a === 'relLoft') { relFromDrawing({ relDome: 'dome', relExt: 'extrude', relSweep: 'sweep', relLoft: 'loft' }[a]); return true; }
   const im = S.imgSel && imgById(S.imgSel);
   if (a === 'imgInsert') { $('#fImg').click(); return true; }
@@ -394,7 +395,7 @@ async function exampleOpen(x) {
   try { const t = await (await fetch(x.url)).text(); openProjectText(t); projKeep(null); setCurFile(tr(x.name)); toast(trf('Exemple « {n} » chargé.', { n: tr(x.name) })); } catch (er) { toast(tr('Exemple introuvable (hors ligne ?).')); }
 }
 // ---------- écran d'accueil ----------
-function coWelClose() { const w = document.querySelector('.cowel'); if (!w) return false; LS.set('copo.welcomeOff', w.querySelector('#cwShow').checked ? '' : '1'); const tour = w.querySelector('#cwTour').checked; w.remove(); return tour; }
+function coWelClose() { const w = document.querySelector('.cowel'); if (!w) return false; LS.set('copo.welcomeOff', w.querySelector('#cwShow').checked ? '' : '1'); const tour = w.querySelector('#cwTour').checked; if (!tour) LS.set('copo.tourDone', '1'); /* décochée : ne plus la proposer */ w.remove(); return tour; }
 function coWelcome() {
   if (document.querySelector('.cowel')) return;
   const T = coT, w = coMk('cowel'); w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'cwT');
@@ -892,4 +893,7 @@ async function projGuard(next) {
   const r = await projAskSave(next); if (r === 'cancel') return false; if (r === 'discard') return true;
   await projSave(false); return !projDirtyV; // enregistrement annulé ou impossible : on ne remplace pas le projet
 }
-
+/* application installée : Fichier › Quitter ferme la fenêtre (le travail en cours reste dans « Dernière session ») */
+function appStandalone() { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } }
+function appQuit() { window.close(); setTimeout(() => { if (!window.closed) toast(tr('Le navigateur n’autorise pas COPO à fermer cette fenêtre : fermez-la avec sa croix (ou Cmd+Q sur Mac). Votre travail est gardé dans « Dernière session ».')); }, 300); }
+document.querySelectorAll('.appOnly').forEach(x => { x.hidden = !appStandalone(); });
