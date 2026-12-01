@@ -31,7 +31,7 @@ const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { ret
 /* chaque fenêtre (onglet) de COPO a sa propre sauvegarde automatique, son fichier en cours et son état « non enregistré » : deux fenêtres ne s'écrasent plus (issue 45).
    L'identifiant vit dans sessionStorage : il survit au rechargement de la page et à la restauration d'un onglet fermé, une nouvelle fenêtre en reçoit un neuf */
 var WIN_LEGACY = false;
-let WID = (() => { let w = ''; try { w = sessionStorage.getItem('copo.wid') || ''; if (!w) { w = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sessionStorage.setItem('copo.wid', w); } } catch { w = 'w'; } return w; })();
+let WID = (() => { let w = ''; try { w = /[?&]clone=/.test(location.search) ? '' : sessionStorage.getItem('copo.wid') || ''; /* copie ouverte depuis une autre fenêtre : le navigateur lui a recopié le sessionStorage de l'autre, elle prend un identifiant neuf */ if (!w) { w = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sessionStorage.setItem('copo.wid', w); } } catch { w = 'w'; } return w; })();
 const WKY = k => k + '@' + WID;
 (() => { /* mise à jour depuis une version à sauvegarde commune : la première fenêtre reprend l'ancienne sauvegarde à son nom */
   if (LS.get('copeau.project') == null || LS.get(WKY('copeau.project')) != null) return; for (const k of ['copeau.project', 'copo.curFile', 'copo.dirty']) { const v = LS.get(k); if (v != null) LS.set(WKY(k), v); LS.del(k); } WIN_LEGACY = true; })();
