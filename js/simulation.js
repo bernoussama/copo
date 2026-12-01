@@ -184,20 +184,20 @@ function makeSim(stock, tps, tools, rapid, target) {
   if (!(X1 - X0 > 1 && Y1 - Y0 > 1) || (X1 - X0) * (Y1 - Y0) > 0.8 * w * h || (stock.rotary && stock.rotary.on)) { X0 = 0; Y0 = 0; X1 = w; Y1 = h; } // rotatif : tout le cylindre
   const RW = X1 - X0, RH = Y1 - Y0, cell = Math.max(0.03, Math.sqrt(RW * RH / target));
   const nx = Math.max(2, Math.round(RW / cell) + 1), ny = Math.max(2, Math.round(RH / cell) + 1), cx = RW / (nx - 1), cy = RH / (ny - 1);
-  const segs = [], cum = [], kern = new Map(), thr = []; let T = 0;
+  const segs = [], cum = [], kern = new Map(), thr = [], hold = new Map(); let T = 0;
   for (const tp of tps) {
     const tool = tools.find(x => x.id === tp.toolId); if (!tool || !tp.moves) continue;
     if (!kern.has(tool.id)) kern.set(tool.id, toolKernel(tool, cx, cy));
-    const K = kern.get(tool.id), face = tp.face === 2 ? 2 : 1; let p = null;
+    if (!hold.has(tool.id)) hold.set(tool.id, simHolder(tool)); const K = kern.get(tool.id), C = hold.get(tool.id), face = tp.face === 2 ? 2 : 1; let p = null;
     for (const m of (tp.dmoves || tp.moves)) {
       if (m.g === 4) { T += (m.p || 0) / 60; continue; }
       if (m.thS && tp.threads && tp.threads[m.thS - 1]) thr.push({ g: tp.threads[m.thS - 1], face, t0: T, t1: T });
-      if (p) { const len = Math.hypot(m.x - p[0], m.y - p[1], m.z - p[2]), dt = len / (m.g === 0 ? rapid : (m.f || 1000)); segs.push({ a: p, b: [m.x, m.y, m.z], K, tool, g: m.g, face, tp: tp.id, type: tp.type }); T += dt; cum.push(T); }
+      if (p) { const len = Math.hypot(m.x - p[0], m.y - p[1], m.z - p[2]), dt = len / (m.g === 0 ? rapid : (m.f || 1000)); segs.push({ a: p, b: [m.x, m.y, m.z], K, C, tool, g: m.g, face, tp: tp.id, type: tp.type }); T += dt; cum.push(T); }
       if (m.thE && thr.length) thr[thr.length - 1].t1 = T;
       p = [m.x, m.y, m.z];
     }
   }
-  const B = new Float32Array(nx * ny); B.fill(-t); return { w, h, t, ox: X0, oy: Y0, nx, ny, cx, cy, H: new Float32Array(nx * ny), B, floor: -t - 0.01, segs, cum, thr, total: T, idx: 0, frac: 0, has2: segs.some(q => q.face === 2) };
+  const B = new Float32Array(nx * ny); B.fill(-t); return { w, h, t, ox: X0, oy: Y0, nx, ny, cx, cy, H: new Float32Array(nx * ny), B, floor: -t - 0.01, segs, cum, thr, total: T, idx: 0, frac: 0, has2: segs.some(q => q.face === 2), coll: [], hasHold: segs.some(q => q.C) };
 }
 /* petite empreinte (quelques dizaines de points) : le calcul direct est plus rapide */
 function simStampD(S3, x, y, z, K, face) {
@@ -258,15 +258,33 @@ function simSeg(S3, s, f0, f1) {
     if (has) simStampC(S3, pi, pj, pz, s.K, s.face); pi = ci; pj = cj; pz = z; has = true; }
   if (has) simStampC(S3, pi, pj, pz, s.K, s.face);
 }
-function simReset(S3) { S3.last = null; S3.H.fill(0); S3.B.fill(-S3.t); S3.idx = 0; S3.frac = 0; for (const th of (S3.thr || [])) th.E = null; }
+/* queue et mandrin (issue 13) : parties au-dessus de la coupe, à vérifier contre la matière restante. Rien (null) si la fraise et la machine n'ont pas ces dimensions :
+   la simulation ne change pas pour qui ne les remplit pas */
+function simHolder(tool) { const M = (typeof S !== 'undefined' && S.machine) || {}, r = (+tool.dia || 0) / 2, fl = +tool.flen || 0, sh = +tool.shank || 0, so = +tool.stick || 0, nd = +M.nutD || 0, nh = +M.nutH || 0, sd = +M.spD || 0, P = [];
+  if (fl > 0 && sh / 2 > r + 0.05) P.push({ k: 'shank', r: sh / 2, z0: fl });
+  if (so > 0 && nd > 0) P.push({ k: 'nut', r: nd / 2, z0: so }); if (so > 0 && nh > 0 && sd > 0) P.push({ k: 'spindle', r: sd / 2, z0: so + nh });
+  return P.length ? P : null; }
+/* matière au-dessus de zb dans le disque de rayon r autour de (x, y) ? Renvoie la hauteur qui dépasse (mm), 0 sinon. Hors de la grille mais dans le brut : dessus du brut (0) */
+function simMatAbove(S3, x, y, r, zb, face) { const { nx, ny, cx, cy, H, B, t, w, h } = S3, ox = S3.ox || 0, oy = S3.oy || 0, gx1 = ox + (nx - 1) * cx, gy1 = oy + (ny - 1) * cy;
+  if (zb < -0.05 && ((x - r < ox - 1e-6 && ox > 0.01 && x + r > 0) || (x + r > gx1 + 1e-6 && gx1 < w - 0.01 && x - r < w) || (y - r < oy - 1e-6 && oy > 0.01 && y + r > 0) || (y + r > gy1 + 1e-6 && gy1 < h - 0.01 && y - r < h))) return -zb; /* le disque déborde sur du brut jamais usiné */
+  const st = Math.max(1, Math.floor(r / Math.min(cx, cy) / 14)), i0 = Math.max(0, Math.floor((x - r - ox) / cx)), i1 = Math.min(nx - 1, Math.ceil((x + r - ox) / cx)), j0 = Math.max(0, Math.floor((y - r - oy) / cy)), j1 = Math.min(ny - 1, Math.ceil((y + r - oy) / cy)), r2 = r * r; let mx = 0;
+  for (let j = j0; j <= j1; j += st) { const dy = oy + j * cy - y; if (dy * dy > r2) continue; for (let i = i0; i <= i1; i += st) { const dx = ox + i * cx - x; if (dx * dx + dy * dy > r2) continue; const q = j * nx + i, hv = face === 2 ? -t - B[q] : H[q], d = hv - zb; if (d > mx) mx = d; } }
+  return mx > 0.05 ? mx : 0; }
+function simCollAt(S3, P, x, y, z, face) { let best = null; for (const c of P) { const zb = z + c.z0; if (zb >= -0.05) continue; const d = simMatAbove(S3, x, y, c.r, zb, face); if (d > 0 && (!best || d > best.d)) best = { k: c.k, d }; } return best; }
+function simColl(S3, s, f0, f1, t0, t1) { const a = s.a, b = s.b, L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (f1 - f0), n = Math.max(1, Math.ceil(L / 1)), C = S3.coll;
+  for (let k = 0; k <= n; k++) { const f = f0 + (f1 - f0) * k / n, z = a[2] + (b[2] - a[2]) * f; if (z + Math.min(...s.C.map(c => c.z0)) >= -0.05) { S3.collRun = false; continue; } const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, hit = simCollAt(S3, s.C, x, y, z, s.face); if (!hit) { S3.collRun = false; continue; }
+    const l = C[C.length - 1]; if (S3.collRun && l && l.tp === s.tp && l.k === hit.k) { if (hit.d > l.d) l.d = hit.d; continue; } /* une zone = une suite de positions en collision */ S3.collRun = true;
+    C.push({ x, y, z, k: hit.k, d: hit.d, tp: s.tp, face: s.face, T: t0 + (t1 - t0) * f }); } }
+function simReset(S3) { S3.coll = []; S3.collRun = false; S3.last = null; S3.H.fill(0); S3.B.fill(-S3.t); S3.idx = 0; S3.frac = 0; for (const th of (S3.thr || [])) th.E = null; }
 function simTo(S3, T) { // avance (seulement) jusqu'au temps T ; renvoie la position de l'outil
   const { segs, cum } = S3;
   while (S3.idx < segs.length) {
     const s = segs[S3.idx], t1 = cum[S3.idx], t0 = S3.idx ? cum[S3.idx - 1] : 0;
-    if (T >= t1) { simSeg(S3, s, S3.frac, 1); S3.idx++; S3.frac = 0; continue; }
-    const f = t1 > t0 ? Math.max(0, (T - t0) / (t1 - t0)) : 1; if (f > S3.frac) { simSeg(S3, s, S3.frac, f); S3.frac = f; }
+    if (T >= t1) { simSeg(S3, s, S3.frac, 1); if (s.C) simColl(S3, s, S3.frac, 1, t0, t1); S3.idx++; S3.frac = 0; continue; }
+    const f = t1 > t0 ? Math.max(0, (T - t0) / (t1 - t0)) : 1; if (f > S3.frac) { simSeg(S3, s, S3.frac, f); if (s.C) simColl(S3, s, S3.frac, f, t0, t1); S3.frac = f; }
     thrCutTo(S3, T); const a = s.a, b = s.b; return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], tool: s.tool, face: s.face };
   }
+  if (!S3.collAll) S3.collAll = (S3.coll || []).slice(); /* liste complète, gardée quand on revient en arrière */
   thrCutTo(S3, T); const l = segs[segs.length - 1]; return l ? { p: l.b.slice(), tool: l.tool, face: l.face } : null;
 }
 /* filetage dans la simulation : il est dessiné à part (maillage), la grille ne peut pas le porter. Pour chaque filetage, petite grille locale E = plus basse surface de fraise
@@ -467,12 +485,17 @@ function v3BuildMesh() {
 }
 function v3ToolMesh(tool) {
   if (V3.toolMesh.has(tool.id)) return V3.toolMesh.get(tool.id);
-  const gl = V3.gl, r = tool.dia / 2, H = Math.max(25, tool.dia * 5), th = Math.tan((+tool.angle || 90) * Math.PI / 360);
+  const HP = simHolder(tool) ? (S.machine || {}) : null, so = +tool.stick || 0;
+  const gl = V3.gl, r = tool.dia / 2, H = HP && so > 0 ? so : Math.max(25, tool.dia * 5), th = Math.tan((+tool.angle || 90) * Math.PI / 360);
   let prof; if (tool.type === 'thread') { const d = r * 0.32, t3 = Math.tan(Math.PI / 6), rn = r - d * 1.15, L = Math.max(+tool.flen || 0, tool.dia * 2.5), rs = Math.max(r, 3); prof = [[0, 0], [r - d, 0], [r, d * t3], [r - d, 2 * d * t3], [rn, 2 * d * t3 + 0.2], [rn, L], [rs, L + Math.max(0.5, rs - rn)], [rs, Math.max(H, L + 20)]]; }
   else if (tool.type === 'v' && +tool.tipR > 0) { const pf = toolProf(tool); prof = []; for (let i = 0; i <= 12; i++) { const d = r * i / 12; prof.push([d, pf(d)]); } prof.push([r, Math.max(H, pf(r) + 10)]); }
   else if (tool.type === 'v' && +tool.flat > 0) { const fr = Math.min(r, +tool.flat / 2); prof = [[0, 0], [fr, 0], [r, (r - fr) / th], [r, Math.max(H, (r - fr) / th + 10)]]; }
   else if (tool.type === 'v' || tool.type === 'drill') prof = [[0, 0], [r, r / th], [r, H]]; else if (tool.type === 'ball') { prof = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; prof.push([r * Math.sin(a), r - r * Math.cos(a)]); } prof.push([r, H]); } else prof = [[0, 0], [r, 0], [r, H]];
-  prof.push([0, H]);
+  if (HP && so > 0) { /* queue, écrou de pince et broche dessinés à leur place, si on les connaît */ const sh = Math.max(+tool.shank || 0, 0) / 2, fl = +tool.flen || 0, nr = (+HP.nutD || 0) / 2, nh = +HP.nutH || 0, sr = (+HP.spD || 0) / 2;
+    if (sh > 0 && fl > 0 && fl < so) { const q = prof.filter(p => p[1] <= fl); q.push([prof[prof.length - 1][0], fl], [sh, fl], [sh, so]); prof = q; } else if (sh > 0) prof.push([sh, so]);
+    if (nr > 0) { const top = so + (nh > 0 ? Math.min(nh, Math.max(12, nr * 0.7)) : Math.max(12, nr * 0.7)); prof.push([nr * 0.8, so], [nr, so + 2], [nr, top]); if (nh > 0 && sr > 0) prof.push([Math.max(nr * 0.6, 4), top], [Math.max(nr * 0.6, 4), so + nh], [sr, so + nh], [sr, so + nh + Math.max(40, sr * 1.4)]); prof.push([0, prof[prof.length - 1][1]]); }
+    else prof.push([0, so]); }
+  else prof.push([0, H]);
   const seg = 28, vb = [];
   for (let s = 0; s < seg; s++) {
     const a0 = s / seg * Math.PI * 2, a1 = (s + 1) / seg * Math.PI * 2;
@@ -565,7 +588,7 @@ function v3Render() {
   }
   if ($('#v3Tool').checked && V3.cur && V3.cur.tool) {
     const m = v3ToolMesh(V3.cur.tool); gl.useProgram(V3.tprog); wrapU(gl, V3.tprog); const t = n => gl.getUniformLocation(V3.tprog, n);
-    const c2 = V3.cur.face === 2, tp_ = c2 ? [V3.cur.p[0], V3.cur.p[1], -S3.t - V3.cur.p[2]] : V3.cur.p; gl.uniformMatrix4fv(t('uMVP'), false, mvp); gl.uniformMatrix4fv(t('uModel'), false, model); gl.uniform1f(t('uTZ'), c2 ? -1 : 1); gl.uniform3fv(t('uOff'), tp_); gl.uniform3fv(t('uL'), L); gl.uniform3fv(t('uC'), [0.78, 0.8, 0.84]);
+    const c2 = V3.cur.face === 2, tp_ = c2 ? [V3.cur.p[0], V3.cur.p[1], -S3.t - V3.cur.p[2]] : V3.cur.p; gl.uniformMatrix4fv(t('uMVP'), false, mvp); gl.uniformMatrix4fv(t('uModel'), false, model); gl.uniform1f(t('uTZ'), c2 ? -1 : 1); gl.uniform3fv(t('uOff'), tp_); gl.uniform3fv(t('uL'), L); gl.uniform3fv(t('uC'), V3.collNow ? [0.92, 0.22, 0.2] : [0.78, 0.8, 0.84]);
     gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); gl.bindVertexArray(null);
   }
   v3Cube();
@@ -628,7 +651,15 @@ function v3Frame(ts) {
   }
   v3Render(); if (V3.playing) v3Req();
 }
-function v3Ui() { const S3 = V3.S3; $('#v3Pos').value = S3.total ? Math.round(V3.T / S3.total * 1000) : 1000; $('#v3Time').textContent = fmtTime(V3.T) + ' / ' + fmtTime(S3.total) + v3TpList(S3); }
+function v3Ui() { const S3 = V3.S3; $('#v3Pos').value = S3.total ? Math.round(V3.T / S3.total * 1000) : 1000; $('#v3Time').textContent = fmtTime(V3.T) + ' / ' + fmtTime(S3.total) + v3TpList(S3); v3CollUi(); }
+/* collisions de la queue, de l'écrou de pince ou de la broche : un bandeau seulement s'il y en a (rien pour qui n'a pas rempli ces dimensions) ; l'outil devient rouge à l'endroit fautif */
+function v3CollUi() { const S3 = V3.S3, el = $('#v3Coll'); if (!el || !S3) return; const cur = V3.cur, s = S3.segs[Math.min(S3.idx, S3.segs.length - 1)];
+  V3.collNow = !!(cur && s && s.C && simCollAt(S3, s.C, cur.p[0], cur.p[1], cur.p[2], cur.face || 1));
+  const C = S3.collAll || S3.coll || []; if (!C.length) { el.hidden = true; el.innerHTML = ''; return; }
+  const K = { shank: tr('la queue de la fraise'), nut: tr('l’écrou de pince'), spindle: tr('la broche') }, by = new Map(); for (const c of C) { const k = c.tp + '|' + c.k; const o = by.get(k) || { ...c, n: 0 }; o.n++; if (c.d > o.d) o.d = c.d; by.set(k, o); }
+  const F = v => LANG === 'fr' ? fr(v, 1) : (+v).toFixed(1);
+  el.innerHTML = '<b>⚠ ' + escH(tr('Collision')) + '</b> ' + [...by.values()].slice(0, 4).map((o, i) => { const tp = S.tps.find(x => x.id === o.tp); return '<button type="button" data-ct="' + o.T + '">' + escH(trf('{w} touche la pièce · {p} · {n} zone(s), jusqu’à {d} mm', { w: K[o.k], p: tp ? tp.name : '', n: o.n, d: F(o.d) })) + '</button>'; }).join('') + (by.size > 4 ? ' …' : '');
+  el.hidden = false; }
 // sous le temps de la simulation : nom et temps de chaque parcours, le parcours en cours marqué ▸ (Préférences › Affichage)
 function v3TpList(S3) { if (!S3 || !S.ui.tpLabels || !S3.segs || !S3.segs.length) return '';
   if (!S3.tpr) { const R = []; let cur = null; for (let i = 0; i < S3.segs.length; i++) { const g = S3.segs[i], t1 = S3.cum[i], t0 = i ? S3.cum[i - 1] : 0; if (!cur || cur.id !== g.tp) { cur = { id: g.tp, t0, t1 }; R.push(cur); } else cur.t1 = t1; } S3.tpr = R; }
@@ -942,3 +973,5 @@ function v3Events(c) {
 }
 
 
+// bandeau des collisions : un clic place la simulation sur la première collision de la ligne
+document.getElementById('v3Coll').addEventListener('click', e => { const b = e.target.closest('[data-ct]'); if (!b) return; v3Play(false); v3Seek(Math.max(0, +b.dataset.ct)); });
