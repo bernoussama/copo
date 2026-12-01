@@ -661,3 +661,8 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .rlsw input.rlsw-in1{border-left-color:#e0702a}
 .rlsw-pu{flex:1;font-size:.9em;opacity:.8}
 .rlsw button:disabled{opacity:.5} /* lissage : rails et sections */
+/* boutons de création des reliefs : sur deux lignes (4 par ligne) */
+.seg.rseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.seg.rseg button{border-left:1px solid var(--line);border-top:1px solid var(--line);min-width:0}
+.seg.rseg button:nth-child(4n+1){border-left:0}
+.seg.rseg button:nth-child(-n+4){border-top:0}
