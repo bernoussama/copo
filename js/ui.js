@@ -30,7 +30,7 @@ cv.addEventListener('pointerdown', e => {
     }
     if (ih) { const im = ih.im; drag = ih.kind === 'iedge' ? { mode: 'iedge', im, sgn: ih.sgn, anchor: ih.anchor, w0: im.w, h0: im.h, zH0: +im.zH || 0, rel: !!ih.rel, p0: p } : ih.kind === 'irot' ? { mode: 'irot', im, rot0: im.rot || 0, a0: Math.atan2(p[1] - im.y, p[0] - im.x), rel: !!ih.rel } : { mode: 'iscale', im, sgn: ih.sgn, anchor: ih.anchor, w0: im.w, h0: im.h, zH0: +im.zH || 0, rel: !!ih.rel }; draw(); return; }
     if (relSwPick) { relSwClick(p); return; }
-    const swKeep = curTab === 'relief' && (() => { const r = relCur(); return !!(r && r.gen && r.gen.type === 'sweep'); })(); /* lissage ouvert : choisir des vecteurs (rails, sections) sans fermer son panneau */ // lissage : point d'une section sur les rails
+    const swKeep = curTab === 'relief' && (() => { const r = relCur(); return !!(r && r.gen && (r.gen.type === 'sweep' || r.gen.type === 'spin')); })(); /* lissage ouvert : choisir des vecteurs (rails, sections) sans fermer son panneau */ // lissage : point d'une section sur les rails
     if (relClipPick) { const hc = hitShape(p); if (hc && hc.closed) { S.sel.has(hc.id) ? S.sel.delete(hc.id) : S.sel.add(hc.id); renderSel(); relPanel(true); draw(); } else if (hc) toast(tr('Ce vecteur est ouvert : seuls les vecteurs fermés peuvent limiter un relief.')); return; } // choix des vecteurs qui limitent le relief
     const h = hitShape(p) || (!e.shiftKey ? hitSelInside(p) : null);
     if (h) {

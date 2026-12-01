@@ -118,7 +118,7 @@ function imgAct(a) {
   if (a === 'relView') { VIEWS.d3 = true; VIEWS.userHid3 = false; viewsApply(); return true; }
   if (a === 'relGray') { relFromImage(); return true; }
   if (a === 'quit') { appQuit(); return true; }
-  if (a === 'relDome' || a === 'relExt' || a === 'relSweep' || a === 'relLoft') { relFromDrawing({ relDome: 'dome', relExt: 'extrude', relSweep: 'sweep', relLoft: 'loft' }[a]); return true; }
+  if (a === 'relDome' || a === 'relExt' || a === 'relSweep' || a === 'relLoft' || a === 'relSpin') { relFromDrawing({ relDome: 'dome', relExt: 'extrude', relSweep: 'sweep', relLoft: 'loft', relSpin: 'spin' }[a]); return true; }
   const im = S.imgSel && imgById(S.imgSel);
   if (a === 'imgInsert') { $('#fImg').click(); return true; }
   if (!im) { if (a.startsWith('img')) { toast('Sélectionnez d’abord une image.'); return true; } return false; }
