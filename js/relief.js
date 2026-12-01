@@ -324,18 +324,42 @@ function relOutLoops(it) {
   if (!it || !relGrid[it.id]) return [];
   const key = JSON.stringify([it.x, it.y, it.w, it.h, it.rot, it.rx, it.ry, it.zH, it.mode, it.invert, relGid(relGrid[it.id]), relGrid[it.id].nx, relGrid[it.id].ny, typeof relClipSig === 'function' ? relClipSig(it) : '', S.stock.w, S.stock.h]), c0 = relOutC.get(it.id);
   if (c0 && c0.key === key) return c0.loops;
+  { const ex = relStlOutline(it); if (ex) { relOutC.set(it.id, { key, loops: ex }); return ex; } } /* STL : contour exact, tiré des triangles (issue 47) */
   const st = S.stock; let c = Math.max(0.08, Math.min(0.25, Math.max(it.w, it.h) / 1200)); while ((st.w / c + 1) * (st.h / c + 1) > 9e6) c *= 1.25;
   const R = relWith(0, false, () => reliefCompose(c, true, [it.id])), { nx, ny, cx, cy, M } = R, g = new Float32Array(nx * ny); let n = 0; for (let q = 0; q < g.length; q++) if (M[q]) { g[q] = 1; n++; }
   const loops = n ? vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2).map(lp => lp.map(p => [(p[0] - 0.5) * cx, (p[1] - 0.5) * cy])) : [];
   relOutC.set(it.id, { key, loops }); return loops;
 }
+/* contour exact d'un relief STL vu de dessus : union des triangles projetés (Clipper), placés comme le relief (taille, rotation), limités au brut.
+   Avant, le contour venait d'une grille de 0,1 à 0,25 mm : une arête droite un peu en biais devenait un escalier, jusque dans le parcours. null : autre méthode */
+function relStlOutline(it) {
+  const T = it && it.kind === 'stl' && relMesh[it.id]; if (!T || !T.length || (it.clip && it.clip.length) || typeof ClipperLib === 'undefined') return null;
+  try {
+    const f0 = STL_OR[it.orient || 'z'] || STL_OR.z, ax = (+it.rx || 0) * Math.PI / 180, ay = (+it.ry || 0) * Math.PI / 180, cxr = Math.cos(ax), sxr = Math.sin(ax), cyr = Math.cos(ay), syr = Math.sin(ay);
+    const f = (ax || ay) ? (x, y, z) => { let [a, b, c] = f0(x, y, z); [b, c] = [b * cxr - c * sxr, b * sxr + c * cxr]; [a, c] = [a * cyr + c * syr, -a * syr + c * cyr]; return [a, b, c]; } : f0;
+    const n = T.length / 9, P = new Float64Array(n * 6); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n * 3; i++) { const q = f(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); P[i * 2] = q[0]; P[i * 2 + 1] = q[1]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+    const W = x1 - x0, H = y1 - y0; if (!(W > 0 && H > 0)) return null;
+    const r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    const map = (X, Y) => { const lu = ((X - x0) / W - 0.5) * it.w, lv = ((Y - y0) / H - 0.5) * it.h; return [it.x + lu * cs - lv * sn, it.y + lu * sn + lv * cs]; };
+    const paths = [];
+    for (let t = 0; t < n; t++) { const a = map(P[t * 6], P[t * 6 + 1]), b = map(P[t * 6 + 2], P[t * 6 + 3]), c = map(P[t * 6 + 4], P[t * 6 + 5]); const ar = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(ar) < 1e-7) continue; paths.push(toCP(ar > 0 ? [a, b, c] : [a, c, b])); }
+    if (!paths.length) return null;
+    const cl = new ClipperLib.Clipper(); cl.AddPaths(paths, ClipperLib.PolyType.ptSubject, true); const U = []; cl.Execute(ClipperLib.ClipType.ctUnion, U, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    const st = S.stock, c2 = new ClipperLib.Clipper(); c2.AddPaths(U, ClipperLib.PolyType.ptSubject, true); c2.AddPath(toCP([[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]]), ClipperLib.PolyType.ptClip, true); const I = []; c2.Execute(ClipperLib.ClipType.ctIntersection, I, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    const L = ClipperLib.Clipper.CleanPolygons(I, 0.002 * SC).map(fromCP).map(l => dedupe(l, true)).filter(l => l.length > 2 && Math.abs(area(l)) > 0.01);
+    return L.length ? L : null;
+  } catch (e) { return null; } }
 // pseudo-vecteurs fermés suivant le contour des reliefs d'un parcours (non ajoutés au dessin)
 function tpRelShapes(tp) { const out = []; for (const id of tp.relIds || []) { const it = S.relief.items.find(x => x.id === id); if (!it) continue; relOutLoops(it).forEach((pts, k) => out.push({ id: 'rel_' + id + '_' + k, pts, closed: true, nodes: pts.map(p => NODE(p[0], p[1])), layer: S.layerActive })); } return out; }
 function relOutline(it) {
   const st = S.stock; let c = Math.max(0.08, Math.min(0.25, Math.max(it.w, it.h) / 1200)); while ((st.w / c + 1) * (st.h / c + 1) > 9e6) c *= 1.25;
-  const R = relWith(0, false, () => reliefCompose(c, true, [it.id])), { nx, ny, cx, cy, M } = R, g = new Float32Array(nx * ny); let n = 0; for (let q = 0; q < g.length; q++) if (M[q]) { g[q] = 1; n++; }
+  const ex = relStlOutline(it); let loops;
+  if (ex) loops = ex.map(l => l.map(q => [q[0] / c + 0.5, q[1] / c + 0.5])); /* STL : contour exact (ramené à l'échelle de la grille pour la suite) */
+  else { const R = relWith(0, false, () => reliefCompose(c, true, [it.id])), { nx, ny, M } = R, g = new Float32Array(nx * ny); let n = 0; for (let q = 0; q < g.length; q++) if (M[q]) { g[q] = 1; n++; }
   if (!n) { toast(tr('Ce relief n’a pas d’emprise sur le brut.')); return; }
-  const loops = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2); // léger flou : supprime l’escalier de la grille sans déplacer les bords droits if (!loops.length) { toast(tr('Contour introuvable.')); return; }
+  loops = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2); }
+  const cx = c, cy = c; // léger flou : supprime l’escalier de la grille sans déplacer les bords droits if (!loops.length) { toast(tr('Contour introuvable.')); return; }
   const gid = loops.length > 1 ? uid() : null; S.sel.clear(); S.relSel = null; let k = 0;
   for (const lp of loops) { const nodes = lp.map(p => NODE((p[0] - 0.5) * cx, (p[1] - 0.5) * cy)); const sh = mkShape(nodes, true, gid ? { g: gid } : undefined); if (sh) { S.sel.add(sh.id); k++; } }
   commit(); renderSel(); relPanel(); setTab('dessin'); draw(); toast(trf('Contour du relief créé ({n} vecteur(s), sélectionnés) : créez un parcours Profil à l’extérieur pour détourer la pièce.', { n: k }));
