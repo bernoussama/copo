@@ -754,7 +754,7 @@ function gcSplitOpen() {
 function gcSplitGroups(inc, byTool) {
   const all = S.tps.filter(t => (inc || t.visible) && !t.err && t.moves && t.moves.length), L = all.filter(t => t.face !== 2).concat(all.filter(t => t.face === 2)), G = [];
   for (const t of L) { const g = G[G.length - 1]; if (byTool && g && g.tps[0].toolId === t.toolId && (g.tps[0].face === 2) === (t.face === 2)) g.tps.push(t); else G.push({ tps: [t] }); }
-  const ex = S.machine.post === 'custom' ? ((S.machine.custom && S.machine.custom.ext) || 'nc') : postOf(S.machine).ext, base = projBase() || 'programme-copo', two = all.some(t => t.face === 2), nd = Math.max(2, String(G.length).length);
+  const ex = gcExt(), base = projBase() || 'programme-copo', two = all.some(t => t.face === 2), nd = Math.max(2, String(G.length).length);
   G.forEach((g, i) => { const t0 = g.tps[0], tool = S.tools.find(x => x.id === t0.toolId), tl = tool ? 'T' + (tool.num || '') + '-' + trTypo(tr(tool.name)) : ''; /* nom de la fraise dans la langue de l'interface (les noms de la bibliothèque sont en français) */
     g.name = fnSafe([base, String(i + 1).padStart(nd, '0'), two ? 'F' + (t0.face === 2 ? 2 : 1) : '', byTool ? '' : trTypo(tr(t0.name)), tl].filter(Boolean).join('_')) + (ex ? '.' + ex : ''); });
   return G;
@@ -790,6 +790,8 @@ function gcNumSet(t, n) { n = Math.round(+n); if (!(n >= 1) || n > 999) return f
 function gcNumApply() { commit(false); gcDirty = true; const ae = document.activeElement; if (ae && $('#gcTools').contains(ae)) ae.blur(); renderGcode(); }
 $('#gcTools').addEventListener('change', e => { const i = e.target.closest('input[data-tid]'); if (!i) return; const t = S.tools.find(x => x.id === i.dataset.tid); if (t && gcNumSet(t, i.value)) gcNumApply(); else i.value = +t.num || 1; });
 function gcNumAuto() { let ch = false; gcUsedTools(gcTps()).forEach((t, k) => { if (gcNumSet(t, k + 1)) ch = true; }); if (ch) { gcNumApply(); toast(tr('Outils numérotés dans l’ordre d’usinage.')); } }
-function renderGcode() { if (!gcDirty) return; const tps = gcTps(); gcToolsRender(tps); const g = makeGcode(tps, S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
+function gcExtRender() { const d = $('#gcExtDef'), s = $('#gcExtSel'); if (!d || !s) return; const pe = gcPostExt(); d.textContent = trf('Celle du post-processeur ({e})', { e: pe ? '.' + pe : tr('aucune') }); if (document.activeElement !== s) s.value = S.machine.extOv || ''; }
+$('#gcExtSel').addEventListener('change', e => { S.machine.extOv = e.target.value; commit(false); gcExtRender(); });
+function renderGcode() { if (!gcDirty) return; const tps = gcTps(); gcToolsRender(tps); gcExtRender(); const g = makeGcode(tps, S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
 
 
