@@ -327,7 +327,7 @@ function relOutLoops(it) {
   { const ex = relStlOutline(it); if (ex) { relOutC.set(it.id, { key, loops: ex }); return ex; } } /* STL : contour exact, tiré des triangles (issue 47) */
   const st = S.stock; let c = Math.max(0.08, Math.min(0.25, Math.max(it.w, it.h) / 1200)); while ((st.w / c + 1) * (st.h / c + 1) > 9e6) c *= 1.25;
   const R = relWith(0, false, () => reliefCompose(c, true, [it.id])), { nx, ny, cx, cy, M } = R, g = new Float32Array(nx * ny); let n = 0; for (let q = 0; q < g.length; q++) if (M[q]) { g[q] = 1; n++; }
-  const loops = n ? vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2).map(lp => lp.map(p => [(p[0] - 0.5) * cx, (p[1] - 0.5) * cy])) : [];
+  const loops = n ? vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true).map(lp => lp.map(p => [(p[0] - 0.5) * cx, (p[1] - 0.5) * cy])) : [];
   relOutC.set(it.id, { key, loops }); return loops;
 }
 /* contour exact d'un relief STL vu de dessus : union des triangles projetés (Clipper), placés comme le relief (taille, rotation), limités au brut.
@@ -358,7 +358,7 @@ function relOutline(it) {
   if (ex) loops = ex.map(l => l.map(q => [q[0] / c + 0.5, q[1] / c + 0.5])); /* STL : contour exact (ramené à l'échelle de la grille pour la suite) */
   else { const R = relWith(0, false, () => reliefCompose(c, true, [it.id])), { nx, ny, M } = R, g = new Float32Array(nx * ny); let n = 0; for (let q = 0; q < g.length; q++) if (M[q]) { g[q] = 1; n++; }
   if (!n) { toast(tr('Ce relief n’a pas d’emprise sur le brut.')); return; }
-  loops = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2); }
+  loops = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true); }
   const cx = c, cy = c; // léger flou : supprime l’escalier de la grille sans déplacer les bords droits if (!loops.length) { toast(tr('Contour introuvable.')); return; }
   const gid = loops.length > 1 ? uid() : null; S.sel.clear(); S.relSel = null; let k = 0;
   for (const lp of loops) { const nodes = lp.map(p => NODE((p[0] - 0.5) * cx, (p[1] - 0.5) * cy)); const sh = mkShape(nodes, true, gid ? { g: gid } : undefined); if (sh) { S.sel.add(sh.id); k++; } }
@@ -933,7 +933,7 @@ function vzBlur(G, n) {
   G.blur.set(n, a); return a;
 }
 // marching squares sur le champ (seuil - gris), avec interpolation ; renvoie des boucles en pixels
-function vzTrace(G, t, inv, l) {
+function vzTrace(G, t, inv, l, sm) { /* sm : contour lissé (reliefs) : l'escalier de la grille redevient droit, les angles vifs restent */
   const { W, H } = G, src = vzBlur(G, Math.round(l / 2)), GW = W + 2, GH = H + 2, f = new Float32Array(GW * GH).fill(-1);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = src[y * W + x]; f[(y + 1) * GW + x + 1] = inv ? v - t : t - v; }
   const pt = new Map(), adj = new Map();
@@ -955,9 +955,19 @@ function vzTrace(G, t, inv, l) {
     if (loop.length > 2) loops.push(loop);
   }
   const area = l => { let a = 0; for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
-  const minA = Math.max(4, (1 + l) * (1 + l) * 1.5), tol = 0.35 + 0.22 * l;
-  return loops.filter(lp => Math.abs(area(lp)) >= minA).map(lp => vzRdp(lp, tol)).filter(lp => lp.length > 2);
+  const minA = Math.max(4, (1 + l) * (1 + l) * 1.5), tol = sm ? 0.5 : 0.35 + 0.22 * l;
+  return loops.filter(lp => Math.abs(area(lp)) >= minA).map(lp => vzRdp(sm ? vzSmoothLoop(lp, 6) : lp, tol)).filter(lp => lp.length > 2);
 }
+/* lissage d'un contour suivi sur une grille : moyenne glissante le long du contour (un escalier régulier devient une droite), sans traverser les angles vifs (repérés sur ±k points) */
+function vzSmoothLoop(P, k) { const n = P.length; if (n < 4 * k + 4) return P;
+  const at = i => P[((i % n) + n) % n], ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), turn = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let d = ang(at(i), at(i + k)) - ang(at(i - k), at(i)); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; turn[i] = Math.abs(d); }
+  const corner = new Uint8Array(n), lim = 0.6; /* ≈ 35° */ for (let i = 0; i < n; i++) { if (turn[i] < lim) continue; let mx = true; for (let j = -k; j <= k; j++) if (j && turn[((i + j) % n + n) % n] > turn[i] + (j > 0 ? 0 : 1e-9)) { mx = false; break; } if (mx) corner[i] = 1; }
+  let Q = P.map(p => [p[0], p[1]]); const fixed = i => corner[((i % n) + n) % n];
+  for (let pass = 0; pass < 3; pass++) { const R = Q.map(p => [p[0], p[1]]);
+    for (let i = 0; i < n; i++) { if (corner[i]) continue; let sx = 0, sy = 0, w = 0; for (const dir of [-1, 1]) for (let j = 1; j <= k; j++) { const q = i + dir * j; const p = Q[((q % n) + n) % n]; sx += p[0]; sy += p[1]; w++; if (fixed(q)) break; } R[i] = [(Q[i][0] + sx) / (w + 1), (Q[i][1] + sy) / (w + 1)]; }
+    Q = R; }
+  return Q; }
 function vzRdp(lp, tol) {
   // fermeture : on découpe la boucle au point le plus éloigné du premier
   let far = 0, fd = -1; for (let i = 1; i < lp.length; i++) { const d = Math.hypot(lp[i][0] - lp[0][0], lp[i][1] - lp[0][1]); if (d > fd) { fd = d; far = i; } }
