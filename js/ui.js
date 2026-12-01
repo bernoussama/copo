@@ -1090,7 +1090,7 @@ function act(a, btn) {
   switch (a) {
     case 'new': {
       const b = $('#btnNew'); if (Date.now() - newArm > 3000) { newArm = Date.now(); b.textContent = 'Tout effacer ?'; b.classList.add('armed'); setTimeout(() => { b.textContent = 'Nouveau'; b.classList.remove('armed'); }, 3000); return; }
-      newArm = 0; b.textContent = 'Nouveau'; b.classList.remove('armed'); closeMenus(); projKeep(null); setCurFile(''); S.shapes = []; S.tps = []; S.dims = []; S.images = []; S.imgSel = null; S.relief = { items: [], show: true, res: 0.3 }; S.relSel = null; relGrid = {}; relMesh = {}; relSm.clear(); relDirty = true; relCache = null; if (typeof RXF !== 'undefined') RXF = false; S.guides = { x: [], y: [] }; S.layers = DEFAULT_LAYERS(); S.layerActive = 'l1'; S.sel.clear(); S.editTp = null; S.activeTp = null; S.ne = null; S.form = newForm(); S.meta = {}; commit(); renderSel(); renderForm(); renderLayers(); renderGuides(); fit(); if (typeof RV !== 'undefined') { RV.fitted = false; RV.touched = false; } setTab('projet'); toast('Projet vide.'); return;
+      newArm = 0; b.textContent = 'Nouveau'; b.classList.remove('armed'); closeMenus(); projKeep(null); setCurFile(''); S.shapes = []; S.tps = []; S.dims = []; S.images = []; S.imgSel = null; S.relief = { items: [], show: true, res: 0.3 }; S.relSel = null; relGrid = {}; relMesh = {}; relSm.clear(); relDirty = true; relCache = null; if (typeof RXF !== 'undefined') RXF = false; S.guides = { x: [], y: [] }; S.layers = DEFAULT_LAYERS(); S.layerActive = 'l1'; S.sel.clear(); S.editTp = null; S.activeTp = null; S.ne = null; S.form = newForm(); S.meta = {}; commit(); renderSel(); renderForm(); renderLayers(); renderGuides(); fit(); if (typeof RV !== 'undefined') { RV.fitted = false; RV.touched = false; } setTab('projet'); { const dk = typeof tplDefKey === 'function' ? tplDefKey() : ''; if (dk) { tplGet(dk).then(e => { if (e) tplStart(e.text, e.name); else { LS.set('copo.tplDef', ''); toast('Projet vide.'); } }); return; } } toast('Projet vide.'); return; /* modèle par défaut : « Nouveau » part de lui */
     }
     case 'v3d': tpEnsure(() => busyRun(tr('Calcul de la simulation…'), v3Open), tr('la simulation')); return;
     case 'fpOpen': fpOpen(); return;
@@ -1255,6 +1255,8 @@ function act(a, btn) {
     case 'kbResetAll': case 'kbExport': case 'kbImport': kbAct(a); return;
     case 'welcome': closeMenus(); coWelcome(); return;
     case 'cloneWin': cloneWin(); return;
+    case 'tplSave': tplSaveAs(); return;
+    case 'tplNew': closeMenus(); coWelcome(); return;
     case 'tipsReset': coTipsReset(); return;
     case 'nestOpen': { setTab('dessin'); dSec('nest'); return; }
     case 'dsecGo': { setTab('dessin'); if (S.ui.tool !== 'select') setTool('select'); S.ui.dsec = btn.dataset.sec; dRefresh(); return; }

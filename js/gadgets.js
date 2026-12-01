@@ -364,7 +364,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.524', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.525', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -419,7 +419,7 @@ async function bugSend() {
 var projHandle = null;
 function projKeep(h) { projHandle = h; if (h && h.name) setCurFile(h.name); try { idbPutImg(WKY('proj_handle'), h || null).catch(() => { }); } catch { } } // mémorisé : Ctrl+S réécrit le même fichier même après avoir rechargé COPO
 (async () => { try { const db = await idb(); const r = await new Promise((res, rej) => { const q = db.transaction('images').objectStore('images').get(WIN_LEGACY ? 'proj_handle' : WKY('proj_handle')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); if (r && r.src && r.src.kind === 'file' && !projHandle) projHandle = r.src; } catch { } })();
-const COPO_TYPES = [{ description: 'Projet COPO', accept: { 'application/x-copo': ['.copo'] } }];
+const COPO_TYPES = [{ description: 'Projet COPO', accept: { 'application/x-copo': ['.copo'] } }], TPL_TYPE = { description: 'Modèle COPO', accept: { 'application/x-copo-template': ['.copo-tpl'] } };
 /* parcours calculés enregistrés dans le fichier (comme Vectric) : à l'ouverture, un parcours dont le dessin, l'outil, le brut et la machine n'ont pas changé est repris tel quel, sans recalcul */
 /* parcours dans le fichier, en binaire compact : par colonne (x, y, z…), écarts successifs en entiers (0,1 µm), codés en octets variables puis en base64 (3 à 4 fois plus petit que du texte) */
 const MV_Q = { x: 1e4, y: 1e4, z: 1e4, i: 1e4, j: 1e4, a: 1e4, b: 1e4, c: 1e4, f: 1e3, r: 1e4 };
@@ -457,7 +457,7 @@ async function projSave(as) {
 }
 async function projOpen() {
   if (typeof projGuard === 'function' && !(await projGuard())) return; // projet en cours non enregistré : l'enregistrer d'abord ?
-  if (window.showOpenFilePicker && !window.claude) { try { const [h] = await window.showOpenFilePicker({ types: COPO_TYPES.concat([{ description: 'JSON', accept: { 'application/json': ['.json'] } }]), multiple: false }); openProjectText(await (await h.getFile()).text()); projKeep(/\.copo$/i.test(h.name) ? h : null); setCurFile(h.name); recentAdd(h.name, h); } catch (e) { if (!(e && e.name === 'AbortError')) toast(e.message || tr('Fichier illisible.')); } return; }
+  if (window.showOpenFilePicker && !window.claude) { try { const [h] = await window.showOpenFilePicker({ types: [{ description: 'Projet ou modèle COPO', accept: { 'application/x-copo': ['.copo', '.copo-tpl'] } }, TPL_TYPE, { description: 'JSON', accept: { 'application/json': ['.json'] } }], multiple: false }); if (/\.copo-tpl$/i.test(h.name)) { tplFromFile(await (await h.getFile()).text(), h.name); return; } openProjectText(await (await h.getFile()).text()); projKeep(/\.copo$/i.test(h.name) ? h : null); setCurFile(h.name); recentAdd(h.name, h); } catch (e) { if (!(e && e.name === 'AbortError')) toast(e.message || tr('Fichier illisible.')); } return; }
   projKeep(null); $('#fOpen').click();
 }
 // nom de base des fichiers exportés : nom du fichier projet ouvert ou enregistré, sinon nom du projet ; '' s'il n'y en a pas
@@ -486,9 +486,9 @@ function readFile(input, cb, binary) { input.onchange = () => { const f = input.
 function f32ToB64(a) { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function b64ToF32(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); }
 function openProjectText(txt) { if (typeof RV !== 'undefined') { RV.fitted = false; RV.touched = false; } const o = JSON.parse(txt); if (!o.shapes || !o.stock) throw new Error('Ce fichier n’est pas un projet COPO.'); if (o.imgData) { for (const [k, v] of Object.entries(o.imgData)) { imgData[k] = v; IMG.delete(k); idbPutImg(k, v).catch(() => { }); } delete o.imgData; txt = JSON.stringify(o); } if (o.relData) { for (const [k, v] of Object.entries(o.relData)) { relGrid[k] = relUnpack(v); relSm.delete(k); idbPutImg('rel_' + k, v).catch(() => { }); } delete o.relData; txt = JSON.stringify(o); } if (o.relMesh) { for (const [k, v] of Object.entries(o.relMesh)) { try { const T = b64ToF32(v); relMesh[k] = T; idbPutImg('relm_' + k, T).catch(() => { }); } catch { } } delete o.relMesh; txt = JSON.stringify(o); } let tpD = null; if (o.tpData) { tpD = o.tpData; delete o.tpData; txt = JSON.stringify(o); } S.imgSel = null; hist = []; hi = -1; S.sel.clear(); S.editTp = null; S.activeTp = null; S.ne = null; tpUnpackAll(tpD); { try { const o2 = JSON.parse(txt); for (const it of (o2.relief && o2.relief.items) || []) if (it.kind === 'gen' && it.gen && it.gen.polys && !(o.relData && o.relData[it.id]) && it.gen.gv === REL_GEN_V) { const R = relGenGrid(it.gen); relStore(it.id, R.g); } } catch (e) { console.warn(e); } } restore(txt); if (relRegenOld()) { S.tps.filter(t => t.type === 'relief' || (t.p && t.p.proj)).forEach(computeTP); renderTpList(); } commit(false); if (typeof projDirty === 'function') projDirty(false); /* projet tel qu'enregistré */ S.form = newForm(); renderForm(); fit(); toast('Projet ouvert.'); }
-readFile($('#fOpen'), (txt, f) => { projKeep(null); openProjectText(txt); setCurFile(f && f.name); recentAdd(f && f.name); });
+readFile($('#fOpen'), (txt, f) => { if (f && /\.copo-tpl$/i.test(f.name)) return tplFromFile(txt, f.name); projKeep(null); openProjectText(txt); setCurFile(f && f.name); recentAdd(f && f.name); });
 // application installée : un double-clic sur un fichier .copo l'ouvre ici
-if ('launchQueue' in window) launchQueue.setConsumer(async lp => { const h = lp.files && lp.files[0]; if (!h) return; if (typeof projGuard === 'function' && !(await projGuard(h.name))) return; try { openProjectText(await (await h.getFile()).text()); projKeep(h); recentAdd(h.name, h); } catch (e) { toast(e.message || 'Fichier illisible.'); } });
+if ('launchQueue' in window) launchQueue.setConsumer(async lp => { const h = lp.files && lp.files[0]; if (!h) return; if (typeof projGuard === 'function' && !(await projGuard(h.name))) return; if (/\.copo-tpl$/i.test(h.name)) { tplFromFile(await (await h.getFile()).text(), h.name); return; } try { openProjectText(await (await h.getFile()).text()); projKeep(h); recentAdd(h.name, h); } catch (e) { toast(e.message || 'Fichier illisible.'); } });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
 let installEvt = null; addEventListener('beforeinstallprompt', e => { installEvt = e; });
 addEventListener('appinstalled', () => { installEvt = null; toast(tr('COPO est installé : les fichiers .copo s’ouvrent maintenant d’un double-clic.')); });
