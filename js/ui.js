@@ -44,7 +44,7 @@ cv.addEventListener('pointerdown', e => {
       else if (gd) { drag = { mode: 'guide', axis: gd.axis, i: gd.i }; }
       else if (hi) { const was = S.imgSel === hi.id; if (!was) { IXF = false; selectImg(hi.id); } drag = { mode: 'imove', im: hi, off: [hi.x - p[0], hi.y - p[1]], toggleXf: was, X0: X, Y0: Y }; }
       else if (hr && !$('#tpWin').hidden) { tpRelPick(hr.id); }
-      else if (hr && e.shiftKey && S.relSel && S.relSel !== hr.id) { relMulti.add(S.relSel); if (relMulti.has(hr.id)) relMulti.delete(hr.id); else relMulti.add(hr.id); selectRel(hr.id, true); toast(trf('{n} reliefs sélectionnés : alignez-les ou répartissez-les (onglet Relief ou Dessin › Aligner et répartir).', { n: relSelIds().length })); }
+      else if (hr && e.shiftKey && S.relSel && S.relSel !== hr.id) { relMulti.add(S.relSel); if (relMulti.has(hr.id)) relMulti.delete(hr.id); else relMulti.add(hr.id); selectRel(hr.id, true); toast(trf('{n} reliefs sélectionnés : alignez-les ou répartissez-les (Dessin › Aligner et répartir).', { n: relSelIds().length })); }
       else if (hr) { const was = S.relSel === hr.id; if (!was) { RXF = false; selectRel(hr.id); if (curTab !== 'relief') setTab('relief'); } drag = { mode: 'imove', im: hr, off: [hr.x - p[0], hr.y - p[1]], rel: true, toggleXf: was, X0: X, Y0: Y }; relDragPrep(hr); }
       else { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel && !swKeep) { S.relSel = null; relPanel(); } if (!e.shiftKey) S.sel.clear(); renderSel(); drag = { mode: 'band', sx0: X, sy0: Y, sx1: X, sy1: Y }; }
     }

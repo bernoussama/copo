@@ -589,6 +589,7 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .setfoot button{height:32px;padding:0 16px}
 /* relief */
 .pane[data-pane="relief"].setm>section.blk:first-of-type{display:none}
+.pane[data-pane="relief"].setm #relListH,.pane[data-pane="relief"].setm #relList{display:none} /* réglages d'un relief : sans le titre ni la ligne de l'élément, place gagnée */
 /* parcours */
 .pane[data-pane="parcours"].setm:not(.peek)>section.blk{display:none}
 .pane[data-pane="parcours"].setm.peek>section.blk:last-of-type{padding-bottom:10px;border-bottom:1px solid var(--line)}
