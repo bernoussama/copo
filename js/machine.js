@@ -130,7 +130,7 @@ class SimGrbl {
     if (Ms.includes(6)) return this.err(20);
     if (W.F !== undefined) this.f = W.F; if (W.S !== undefined) this.S = W.S;
     let g53 = false, g38 = false, g10 = false, g92 = false, g4 = false;
-    for (const g of G) { if ([0, 1, 2, 3].includes(g)) this.mode = g; else if (g === 90) this.abs = true; else if (g === 91) this.abs = false; else if (g === 53) g53 = true; else if (g === 38.2) g38 = true; else if (g === 10) g10 = true; else if (g === 92) g92 = true; else if (g === 92.1) this.g92 = [0, 0, 0]; else if (g === 4) g4 = true; }
+    for (const g of G) { if ([0, 1, 2, 3].includes(g)) this.mode = g; else if (g === 90) this.abs = true; else if (g === 91) this.abs = false; else if (g === 53) g53 = true; else if (g === 38.2) g38 = true; else if (g === 38.3) g38 = 3; else if (g === 10) g10 = true; else if (g === 92) g92 = true; else if (g === 92.1) this.g92 = [0, 0, 0]; else if (g === 4) g4 = true; }
     for (const g of G) if (g >= 54 && g <= 59) { this.wa[this.wi] = this.wco.slice(); this.wi = g - 54; this.wco = (this.wa[this.wi] || [0, 0, 0]).slice(); }
     for (const mm of Ms) { if (mm === 8) this.cool = 'F'; if (mm === 7) this.cool = 'M'; if (mm === 9) this.cool = ''; if (mm === 3 || mm === 4) this.spin = 1; if (mm === 5) this.spin = 0; if (mm === 0) this.q.push({ m0: 1 }); }
     if (g10) { if (W.L === 20) { const pi = W.P ? W.P - 1 : this.wi; const tg = pi === this.wi ? this.wco : (this.wa[pi] = this.wa[pi] || [0, 0, 0]); AX.forEach((a, i) => { const k = a.toUpperCase(); if (W[k] !== undefined) tg[i] = this.pe[i] - this.g92[i] - W[k]; }); } else if (W.L === 2) AX.forEach((a, i) => { const k = a.toUpperCase(); if (W[k] !== undefined) this.wco[i] = W[k]; }); return this.ok(); }
@@ -141,7 +141,7 @@ class SimGrbl {
     { const gr = G.find(g => g === 28 || g === 30), gs = G.find(g => g === 28.1 || g === 30.1);
       if (gs) { this['p' + Math.round(gs)] = this.pe.slice(); return this.ok(); }
       if (gr) { const sto = this['p' + gr] || [0, 0, 0], fin = has ? this.pe.slice() : sto.slice(); if (has) { this.q.push({ to: tgt.slice(), f: this.f, rapid: true }); AX.forEach((a, i) => { if (W[a.toUpperCase()] !== undefined) fin[i] = sto[i]; }); } this.q.push({ to: fin, f: this.f, rapid: true }); this.pe = fin.slice(); if (!this.hold) this.state = 'Run'; return this.ok(); } }
-    if (g38) { if (!this.f && W.F === undefined) return this.err(22); this.q.push({ to: tgt, f: this.f, probe: 1, from: this.pe.slice() }); this.pe = tgt.slice(); this.state = this.hold ? 'Hold' : 'Run'; this.probeLine = 1; return; }
+    if (g38) { if (!this.f && W.F === undefined) return this.err(22); this.q.push({ to: tgt, f: this.f, probe: g38 === 3 ? 3 : 1, from: this.pe.slice() }); this.pe = tgt.slice(); this.state = this.hold ? 'Hold' : 'Run'; this.probeLine = 1; return; }
     if (!has) return this.ok();
     if (this.mode === 2 || this.mode === 3) { const s = this.pe, cx = s[0] + (W.I || 0), cy = s[1] + (W.J || 0), r = Math.hypot(s[0] - cx, s[1] - cy); let a0 = Math.atan2(s[1] - cy, s[0] - cx), a1 = Math.atan2(tgt[1] - cy, tgt[0] - cx);
       if (this.mode === 2) { if (a1 >= a0 - 1e-9) a1 -= 2 * Math.PI; } else { if (a1 <= a0 + 1e-9) a1 += 2 * Math.PI; } const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / 1.5));
@@ -166,10 +166,11 @@ class SimGrbl {
     if (u === '$SD/LIST' && this.fluid) { this.emit('[FILE: /sd/test.nc|SIZE:2481]'); return this.emit('ok'); }
     this.err(3);
   }
+  warp(x, y) { return 0.6 * Math.sin(x / 45) * Math.cos(y / 60) + 0.003 * x - 0.002 * y; } /* défaut de planéité simulé (mm) */
   contact(m) { // point de contact sur le trajet m (null si aucun)
     const s = m.from, t = m.to, d = [t[0] - s[0], t[1] - s[1], t[2] - s[2]], r = this.r, sx = this.sx, sy = this.sy, top = this.top, bT = top + this.PL, bx0 = sx - this.OFF, by0 = sy - this.OFF, bx1 = sx + 40, by1 = sy + 40, bB = top - 12;
     const inBlk = (x, y) => x > bx0 && x < bx1 && y > by0 && y < by1;
-    if (d[2] < 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6) { const surf = inBlk(s[0], s[1]) ? bT : ((s[0] > sx && s[0] < sx + this.sw && s[1] > sy && s[1] < sy + this.sh) ? top : this.table) + this.PL; if (s[2] <= surf + 1e-6) return 'already'; return surf >= t[2] ? [s[0], s[1], surf] : null; }
+    if (d[2] < 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6) { const onSt = s[0] > sx && s[0] < sx + this.sw && s[1] > sy && s[1] < sy + this.sh, surf = this.plate !== false && inBlk(s[0], s[1]) ? bT : (onSt ? top + (this.plate === false ? this.warp(s[0] - sx, s[1] - sy) : 0) : this.table) + (this.plate === false ? 0 : this.PL); /* palpage d'une surface : pièce un peu voilée, sans plaque */ if (s[2] <= surf + 1e-6) return 'already'; return surf >= t[2] ? [s[0], s[1], surf] : null; }
     if (d[0] > 0 && Math.abs(d[1]) < 1e-6 && Math.abs(d[2]) < 1e-6) { const c = bx0 - r; if (s[1] > by0 && s[1] < by1 && s[2] < bT && s[2] > bB && s[0] < c && t[0] >= c) return [c, s[1], s[2]]; return null; }
     if (d[1] > 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[2]) < 1e-6) { const c = by0 - r; if (s[0] > bx0 && s[0] < bx1 && s[2] < bT && s[2] > bB && s[1] < c && t[1] >= c) return [s[0], c, s[2]]; return null; }
     return null;
@@ -185,7 +186,7 @@ class SimGrbl {
     const v = m.rapid ? 2500 * this.ov[1] / 100 : m.jog || m.home ? m.f : m.f * this.ov[0] / 100, sc = m.jog ? 1 : m.home ? 4 : this.sc();
     const p = this.mpos, d = [m.to[0] - p[0], m.to[1] - p[1], m.to[2] - p[2]], L = Math.hypot(...d), st = v / 60 * dt * sc; this.cur = v;
     if (L <= st || L < 1e-9) { this.mpos = m.to.slice(); this.q.shift();
-      if (m.probe) { if (m.c !== 'none') { this.prb = this.mpos.slice(); this.emit('[PRB:' + this.prb.map(x => x.toFixed(3)).join(',') + ':1]'); this.emit('ok'); this.touch = performance.now() + 400; } else { this.alarm(5); this.emit('ok'); } this.pe = this.mpos.slice(); }
+      if (m.probe) { if (m.c !== 'none') { this.prb = this.mpos.slice(); this.emit('[PRB:' + this.prb.map(x => x.toFixed(3)).join(',') + ':1]'); this.emit('ok'); this.touch = performance.now() + 400; } else if (m.probe === 3) { this.prb = this.mpos.slice(); this.emit('[PRB:' + this.prb.map(x => x.toFixed(3)).join(',') + ':0]'); this.emit('ok'); } else { this.alarm(5); this.emit('ok'); } this.pe = this.mpos.slice(); }
       if (m.home && m.last) { this.state = 'Idle'; this.emit('ok'); }
       if (!this.q.length && !this.hold && ['Run', 'Jog'].includes(this.state)) this.state = 'Idle';
     } else { const k = st / L; p[0] += d[0] * k; p[1] += d[1] * k; p[2] += d[2] * k; }
@@ -639,6 +640,7 @@ function build() {
   tabVis(); ctlRender();
 }
 function tabVis() { if (tabBtn) tabBtn.hidden = !CF.on; if (!CF.on && curTab === 'usiner') setTab('parcours'); }
+window.cncState = () => ({ st: K.st, busy: K.busy, conn: conn(), moving: moving(), prog: !!K.prog, wsz: !!K.ws.z, kind: K.kind, sim: !!K.sim, log: LOG.slice(-6).map(x => x.t) }); /* état lu par les tests */
 window.cncOpenGcode = () => { if (curTab !== 'usiner' && tabBtn) tabBtn.click(); if (K.prog) { toast(tr('Usinage en cours.')); return; } if (extInp) extInp.click(); };
 window.cncCleanTrail = () => { if (K.prog) { K.trail0 = Math.max(0, K.doneK); K.trail = []; view3d(); ovRender(); return; } /* pendant l'usinage : le tracé repart d'ici */ K.doneTps = new Set(); K.pts = null; K.doneK = -1; K.trail0 = 0; K.trail = []; K.finished = false; view3d(); ovRender(); };
 window.cncOnTab = t => {
@@ -826,6 +828,91 @@ function tcZCtl() { // zéro Z pendant le changement d'outil, directement dans l
   else h += '<p class="cnc-s cnc-m" style="margin:6px 0 4px">Descendez la fraise avec <b class="cz">Z</b>− (pas de 0,1 mm à la fin) jusqu’à toucher la pièce ou la cale, indiquez son épaisseur (0 sans cale), puis :</p><div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement la pièce)"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>';
   return h + (lock && P.tc.ready ? '<p class="cnc-s cnc-m" style="margin:4px 0 0">Cochez d’abord l’étape 1.</p>' : '') + '</div>';
 }
+/* ---------------- palper une surface : grille de points X × Y (Z relevés, enregistrés dans le projet) ----------------
+   grille : { id, name, x0, y0, dx, dy, nx, ny, z: [hauteur / dessus théorique du brut (mm) ou null], probe: { type, ball }, date } en coordonnées du dessin */
+const GP_DEF = { zone: 'stock', mode: 'n', nx: 10, ny: 8, step: 10, margin: 3, safe: 5, depth: 10, f1: 200, f2: 40, back: 1, quick: true, clr: 2, miss: 'skip', ptype: 'plate', ball: 2, inside: false, c1: null, c2: null };
+const GP = Object.assign({}, GP_DEF, (() => { try { return JSON.parse(LS.get('copo.gridProbe') || '{}'); } catch { return {}; } })());
+const gpSave = () => { try { const o = { ...GP }; delete o.c1; delete o.c2; LS.set('copo.gridProbe', JSON.stringify(o)); } catch { } };
+let GR = null; /* palpage en cours : { g, order, i, stop, pause, t0, ok, miss } */
+function probeStore() { if (!S.probe || !Array.isArray(S.probe.grids)) S.probe = { grids: [] }; return S.probe; }
+function gpZone() { const st = S.stock, ox = +st.offX || 0, oy = +st.offY || 0; let b;
+  if (GP.zone === 'sel') { const L = (typeof selShapes === 'function' ? selShapes() : []).filter(x => x.pts && x.pts.length); if (!L.length) return null; b = [Infinity, Infinity, -Infinity, -Infinity]; for (const x of L) for (const q of x.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } }
+  else if (GP.zone === 'pts') { if (!GP.c1 || !GP.c2) return null; b = [Math.min(GP.c1[0], GP.c2[0]), Math.min(GP.c1[1], GP.c2[1]), Math.max(GP.c1[0], GP.c2[0]), Math.max(GP.c1[1], GP.c2[1])]; return b[2] - b[0] > 0.5 && b[3] - b[1] > 0.5 ? b : null; }
+  else b = [ox, oy, ox + +st.w, oy + +st.h];
+  const m = Math.max(0, +GP.margin || 0); b = [b[0] + m, b[1] + m, b[2] - m, b[3] - m]; return b[2] - b[0] > 0.5 && b[3] - b[1] > 0.5 ? b : null; }
+function gpPlan() { const b = gpZone(); if (!b) return null; const W = b[2] - b[0], H = b[3] - b[1]; let nx, ny;
+  if (GP.mode === 'step') { const s0 = Math.max(0.5, +GP.step || 10); nx = Math.max(2, Math.round(W / s0) + 1); ny = Math.max(2, Math.round(H / s0) + 1); } else { nx = Math.max(2, Math.min(200, Math.round(+GP.nx) || 2)); ny = Math.max(2, Math.min(200, Math.round(+GP.ny) || 2)); }
+  const dx = W / (nx - 1), dy = H / (ny - 1), polys = GP.zone === 'sel' && GP.inside ? selShapes().filter(x => x.closed && x.pts && x.pts.length > 2).map(x => x.pts) : null;
+  const inP = (x, y) => !polys || !polys.length || polys.some(P => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const A = P[i], B = P[j]; if ((A[1] > y) !== (B[1] > y) && x < (B[0] - A[0]) * (y - A[1]) / (B[1] - A[1]) + A[0]) c = !c; } return c; });
+  const order = []; for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) { const i = j % 2 ? nx - 1 - k : k; if (inP(b[0] + i * dx, b[1] + j * dy)) order.push(j * nx + i); } /* zigzag */
+  const vR = +K.set[110] || 3000, vZ = +K.set[112] || 800, zt = GP.quick ? (+GP.clr || 2) + 1 : +GP.safe || 5, step = Math.hypot(dx, dy) / 2 + Math.min(dx, dy) / 2;
+  const tPt = step / vR * 60 + 2 * zt / vZ * 60 + (zt + 0.5) / Math.max(1, +GP.f1) * 60 + 2 * (+GP.back || 1) / Math.max(1, +GP.f2) * 60 + 1.2; /* secondes par point, échanges compris */
+  return { b, nx, ny, dx, dy, order, sec: order.length * tPt }; }
+const gpDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(m).padStart(2, '0') : Math.max(1, m) + ' min'; };
+async function gpOne(x, y, zStart, zLow) { /* x, y, z : repère pièce ; descente jusqu'à zLow au plus ; renvoie le Z pièce du contact, ou null */
+  await cmd('G90'); await cmd('G0 Z' + n3(zStart)); await cmd('G0 X' + n3(x) + ' Y' + n3(y)); await waitIdle();
+  K.prb = null; await cmd('G91'); await cmd('G38.3 Z-' + n3(Math.max(0.5, zStart - zLow)) + ' F' + n3(GP.f1)); await waitIdle(); await sleep(20); let p = K.prb;
+  if (!p || !p.ok) { await cmd('G90'); return null; }
+  const bk = Math.max(0.2, +GP.back || 1); await cmd('G0 Z' + n3(bk)); K.prb = null; await cmd('G38.3 Z-' + n3(bk + 1) + ' F' + n3(GP.f2)); await waitIdle(); await sleep(20); if (K.prb && K.prb.ok) p = K.prb; await cmd('G90');
+  return p.p[2] - K.wco[2]; }
+async function gridRun(resume) {
+  if (!conn() || K.busy || moving() || K.prog) { say('La machine doit être connectée et à l’arrêt.'); return; }
+  let g, order; const o = stockO();
+  if (resume && GR && GR.g) { g = GR.g; order = GR.order; }
+  else { const P = gpPlan(); if (!P) { say(GP.zone === 'pts' ? 'Prenez les deux coins de la zone.' : GP.zone === 'sel' ? 'Sélectionnez des vecteurs dans le dessin.' : 'Zone trop petite.'); return; }
+    const pg = probeStore(); g = { id: 'pg' + Date.now().toString(36), name: 'Palpage ' + (pg.grids.length + 1), x0: P.b[0], y0: P.b[1], dx: P.dx, dy: P.dy, nx: P.nx, ny: P.ny, z: new Array(P.nx * P.ny).fill(null), probe: { type: GP.ptype, ball: GP.ptype === 'ball' ? +GP.ball || 0 : 0 }, date: new Date().toISOString().slice(0, 16).replace('T', ' '), done: 0 };
+    pg.grids.push(g); order = P.order; GR = { g, order, i: 0 }; }
+  GR.stop = false; GR.pause = false; GR.t0 = Date.now(); GR.n0 = GR.i; K.busy = 'grid'; if (K.sim) K.sim.plate = false; ui(); ovRender();
+  try {
+    let last = null; const zSafe = o.oz + (+GP.safe || 5), zLow = o.oz - (+GP.depth || 10), clr = Math.max(0.5, +GP.clr || 2);
+    for (; GR.i < order.length; GR.i++) {
+      if (GR.stop || GR.pause) break; const k = order[GR.i], i = k % g.nx, j = (k - i) / g.nx, wx = g.x0 + i * g.dx - o.ox, wy = g.y0 + j * g.dy - o.oy;
+      let zs = zSafe; if (GP.quick && last != null) { const nb = [last]; if (j > 0 && g.z[k - g.nx] != null) nb.push(g.z[k - g.nx] + o.oz); zs = Math.min(zSafe, Math.max(...nb) + clr); } /* mode rapide : juste au-dessus des points voisins déjà mesurés */
+      const z = await gpOne(wx, wy, zs, zLow);
+      if (z == null) { if (GP.miss === 'stop') { say('Aucun contact au point ' + (GR.i + 1) + ' : palpage arrêté.'); GR.stop = true; break; } }
+      else { g.z[k] = +(z - o.oz).toFixed(4); last = z; }
+      g.done = GR.i + 1; if (GR.i % 5 === 0) { gridLive(); autosave(); }
+    }
+    await cmd('G90'); await cmd('G0 Z' + n3(zSafe)); await waitIdle();
+    if (GR.i >= order.length) { say('Palpage terminé : ' + g.z.filter(v => v != null).length + ' points.'); GR = null; }
+    else if (GR.pause) say('Palpage en pause au point ' + (GR.i + 1) + ' / ' + order.length + '.');
+    else if (GR.stop) { say('Palpage arrêté. Les points mesurés sont gardés.'); GR = null; }
+  } catch (e) { try { await cmd('G90', true); } catch { } say(e === 'alarm' || K.st === 'Alarm' ? 'Palpage arrêté : ' + ((K.alarm && K.alarm.t) || 'alarme') + '. Déverrouillez puis « Reprendre ».' : 'Palpage interrompu (' + e + ').'); if (GR) GR.pause = true; }
+  if (K.sim) K.sim.plate = true; K.busy = ''; commit(false); ui(); ovRender(); }
+function gpCsv(g) { const o = stockO(); let t = 'X;Y;Z\n'; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const z = g.z[j * g.nx + i]; if (z != null) t += n3(g.x0 + i * g.dx - o.ox) + ';' + n3(g.y0 + j * g.dy - o.oy) + ';' + n3(z + o.oz) + '\n'; } return t; }
+function gpImport(text, name) { /* points X Y Z (repère pièce) d'un autre logiciel : grille régulière retrouvée, sinon rééchantillonnée */
+  const o = stockO(), P = []; for (const ln of String(text).split(/\r?\n/)) { const m = ln.replace(/,(?=\d)/g, '.').match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi); if (!m || m.length < 3 || /^[^\d-]*[a-z]{3}/i.test(ln.trim()) && !/^\s*[xyz]/i.test(ln)) continue; const a = m.slice(-3).map(Number); if (a.every(isFinite)) P.push(a); }
+  if (P.length < 4) { say('Fichier sans points X Y Z.'); return; } const r = v => Math.round(v * 100) / 100, xs = [...new Set(P.map(p => r(p[0])))].sort((a, b) => a - b), ys = [...new Set(P.map(p => r(p[1])))].sort((a, b) => a - b);
+  let g; if (xs.length * ys.length <= P.length * 1.05 && xs.length > 1 && ys.length > 1) { const z = new Array(xs.length * ys.length).fill(null); for (const p of P) z[ys.indexOf(r(p[1])) * xs.length + xs.indexOf(r(p[0]))] = p[2] - o.oz; g = { x0: xs[0] + o.ox, y0: ys[0] + o.oy, dx: (xs[xs.length - 1] - xs[0]) / (xs.length - 1), dy: (ys[ys.length - 1] - ys[0]) / (ys.length - 1), nx: xs.length, ny: ys.length, z }; }
+  else { const n = Math.max(2, Math.round(Math.sqrt(P.length))), x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1])), z = []; /* points épars : pondération par l'inverse du carré de la distance */
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * i / (n - 1), y = y0 + (y1 - y0) * j / (n - 1); let sw = 0, sz = 0, hit = null; for (const p of P) { const d2 = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d2 < 1e-6) { hit = p[2]; break; } sw += 1 / d2; sz += p[2] / d2; } z.push((hit != null ? hit : sz / sw) - o.oz); }
+    g = { x0: x0 + o.ox, y0: y0 + o.oy, dx: (x1 - x0) / (n - 1), dy: (y1 - y0) / (n - 1), nx: n, ny: n, z }; }
+  const pg = probeStore(); Object.assign(g, { id: 'pg' + Date.now().toString(36), name: name || 'Palpage importé', probe: { type: 'import', ball: 0 }, date: new Date().toISOString().slice(0, 16).replace('T', ' '), done: g.nx * g.ny }); pg.grids.push(g); commit(false); say(g.nx + ' × ' + g.ny + ' points importés.'); ovRender(); }
+function gpMap(g, W) { /* carte des hauteurs : bleu bas, rouge haut, gris non mesuré */ const v = g.z.filter(z => z != null); if (!v.length) return ''; const lo = Math.min(...v), hi = Math.max(...v), H = Math.round(W * (g.ny - 1) * g.dy / Math.max(1e-9, (g.nx - 1) * g.dx)), cw = W / g.nx, ch = Math.min(260, H) / g.ny;
+  let s = '<svg class="cnc-gmap" viewBox="0 0 ' + W + ' ' + (ch * g.ny) + '" width="100%">'; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const z = g.z[j * g.nx + i], t = z == null ? -1 : hi - lo < 1e-6 ? 0.5 : (z - lo) / (hi - lo), col = t < 0 ? 'rgba(128,128,128,.25)' : 'hsl(' + Math.round(230 - 230 * t) + ',70%,52%)'; s += '<rect x="' + (i * cw).toFixed(1) + '" y="' + ((g.ny - 1 - j) * ch).toFixed(1) + '" width="' + (cw + 0.3).toFixed(1) + '" height="' + (ch + 0.3).toFixed(1) + '" fill="' + col + '"/>'; }
+  return s + '</svg><div class="cnc-s cnc-m">' + g.nx + ' × ' + g.ny + ' points, pas ' + f2(g.dx, 1) + ' × ' + f2(g.dy, 1) + ' mm · Z de ' + f2(lo) + ' à ' + f2(hi) + ' mm (écart ' + f2(hi - lo) + ')</div>'; }
+function gridLive() { const el = q('#cncGridLive'); if (!el || !GR || !GR.g) return; const n = GR.order.length, k = GR.i, el2 = (Date.now() - GR.t0) / 1000, per = k > GR.n0 ? el2 / (k - GR.n0) : 0; el.innerHTML = '<div class="cnc-prog"><i style="width:' + (100 * k / n).toFixed(1) + '%"></i></div><div class="cnc-s">' + k + ' / ' + n + ' points' + (per ? ' · reste ' + gpDur(per * (n - k)) : '') + '</div>' + gpMap(GR.g, 260); }
+function gridCard() {
+  const c = conn(), run = K.busy === 'grid', P = gpPlan(), dis = !c || K.st === 'Alarm' || (!!K.busy && !run) || (moving() && !run) || !!K.prog, pg = probeStore(), seg = (k, L) => '<div class="cnc-seg">' + L.map(([v, t]) => '<button class="' + (String(GP[k]) === String(v) ? 'on' : '') + '" data-c="gpSet" data-k="' + k + '" data-v="' + v + '">' + t + '</button>').join('') + '</div>', num = (k, lbl, st, w) => '<label class="cnc-s cnc-il">' + lbl + ' <input type="number" step="' + (st || 1) + '" value="' + GP[k] + '" data-gp="' + k + '" style="width:' + (w || 58) + 'px"></label>';
+  let h = '<div class="cnc-card2 cnc-pc"><div class="cnc-ch"><span>⊞ Palper une surface</span><button data-c="gridT" title="Fermer">✕</button></div>';
+  h += '<p class="cnc-s cnc-m" style="margin:2px 0 6px">La machine touche la pièce point par point sur une grille et relève les Z. Faites d’abord le <b>zéro Z sur la pièce</b> avec la même sonde.</p>';
+  h += '<div class="cnc-lbl">Zone</div>' + seg('zone', [['stock', 'Brut'], ['sel', 'Sélection'], ['pts', 'Deux coins']]);
+  if (GP.zone === 'pts') h += '<div class="cnc-row wrap" style="margin-top:5px"><button class="cnc-btn sm" data-c="gpCorner" data-v="1" ' + (c ? '' : 'disabled') + '>Coin 1 ici</button><span class="cnc-s">' + (GP.c1 ? f2(GP.c1[0] - stockO().ox, 1) + ' ; ' + f2(GP.c1[1] - stockO().oy, 1) : '–') + '</span><button class="cnc-btn sm" data-c="gpCorner" data-v="2" ' + (c ? '' : 'disabled') + '>Coin 2 ici</button><span class="cnc-s">' + (GP.c2 ? f2(GP.c2[0] - stockO().ox, 1) + ' ; ' + f2(GP.c2[1] - stockO().oy, 1) : '–') + '</span></div>';
+  if (GP.zone === 'sel') h += '<label class="cnc-s cnc-il" style="margin-top:5px"><input type="checkbox" data-gpc="inside"' + (GP.inside ? ' checked' : '') + '> Seulement à l’intérieur des contours fermés</label>';
+  h += '<div class="cnc-lbl">Grille</div>' + seg('mode', [['n', 'Nombre de points'], ['step', 'Pas']]) + '<div class="cnc-row wrap" style="gap:10px;margin-top:5px">' + (GP.mode === 'step' ? num('step', 'Pas', 0.5) + '<span class="cnc-s">mm</span>' : num('nx', 'X') + num('ny', 'Y')) + num('margin', 'Marge', 0.5) + '<span class="cnc-s">mm</span></div>';
+  h += '<div class="cnc-lbl">Sonde</div>' + seg('ptype', [['plate', 'Pince + plaque'], ['ball', 'Sonde 3D à bille']]) + (GP.ptype === 'ball' ? '<div class="cnc-row" style="margin-top:5px">' + num('ball', 'Ø bille', 0.1) + '<span class="cnc-s">mm</span></div>' : '');
+  h += '<div class="cnc-lbl">Mouvements</div><div class="cnc-row wrap" style="gap:8px">' + num('safe', 'Passage Z', 0.5) + num('depth', 'Recherche', 0.5) + num('f1', 'Avance rapide', 10, 62) + num('f2', 'lente', 5) + num('back', 'Remontée', 0.1) + '</div>' +
+    '<label class="cnc-s cnc-il" style="margin-top:5px"><input type="checkbox" data-gpc="quick"' + (GP.quick ? ' checked' : '') + '> Mode rapide : passer à <input type="number" step="0.5" value="' + GP.clr + '" data-gp="clr" style="width:46px"> mm au-dessus des points voisins déjà mesurés</label>' +
+    '<label class="cnc-s cnc-il"><input type="checkbox" data-gpc="missStop"' + (GP.miss === 'stop' ? ' checked' : '') + '> Arrêter si un point ne touche rien (sinon : point vide, on continue)</label>';
+  h += '<div class="cnc-box info cnc-s" style="margin-top:6px">' + (P ? '<b>' + P.order.length + ' points</b> (' + P.nx + ' × ' + P.ny + ', pas ' + f2(P.dx, 1) + ' × ' + f2(P.dy, 1) + ' mm) · environ <b>' + gpDur(P.sec) + '</b>' : 'Zone à définir.') + (c && !K.ws.z ? '<br>⚠ Zéro Z pièce pas encore fait.' : '') + '</div>';
+  h += '<div class="cnc-row wrap" style="margin-top:6px"><span class="cnc-s"><span class="cnc-led ' + (/P/.test(K.pn) ? 'on' : '') + '" data-live="led"></span>sonde <b data-live="ledt">' + (/P/.test(K.pn) ? 'fermé' : 'ouvert') + '</b> <span class="cnc-m">(touchez la pointe : le voyant change)</span>' + (K.kind === 'sim' ? ' <button class="cnc-btn lnk" data-c="simTouch">simuler</button>' : '') + '</span></div>';
+  if (run) h += '<div class="cnc-row" style="margin-top:7px"><button class="cnc-btn" data-c="gpPause">Pause</button><button class="cnc-btn" data-c="gpStop">Arrêter</button></div>';
+  else h += '<div class="cnc-row wrap" style="margin-top:7px"><button class="cnc-btn pri big" data-c="gpGo" ' + (dis || !P ? 'disabled' : '') + '>Lancer le palpage</button>' + (GR && GR.g ? '<button class="cnc-btn" data-c="gpResume" ' + (dis ? 'disabled' : '') + '>Reprendre (' + GR.i + ' / ' + GR.order.length + ')</button>' : '') + '</div>';
+  h += '<div id="cncGridLive"></div>';
+  h += '<div class="cnc-lbl" style="margin-top:8px">Palpages du projet</div>' + (pg.grids.length ? pg.grids.map((g, n) => '<div class="cnc-gp"><div class="cnc-row" style="justify-content:space-between"><b class="cnc-s">' + esc(g.name) + '</b><span class="cnc-s cnc-m">' + esc(g.date || '') + '</span></div>' + gpMap(g, 260) + '<div class="cnc-row wrap"><button class="cnc-btn sm" data-c="gpCsv" data-v="' + n + '">Exporter (CSV)</button><button class="cnc-btn sm" data-c="gpRen" data-v="' + n + '">Renommer</button><button class="cnc-btn sm" data-c="gpDel" data-v="' + n + '">Supprimer</button></div></div>').join('') : '<p class="cnc-s cnc-m">Aucun palpage enregistré.</p>') +
+    '<button class="cnc-btn sm" data-c="gpImp" style="margin-top:4px">Importer des points (CSV, XYZ)…</button>';
+  return h + '</div>';
+}
 function probeCard() {
   const c = conn(), P = K.prog, tc = !!(P && P.tc), lock = tc && !(P.tc.ready && P.tc.mounted), dis = !c || K.st === 'Alarm' || !!K.busy || (moving() && !tc) || lock, st = S.stock, o = stockO();
   if (tc) U.paxis = 'Z';
@@ -841,6 +928,7 @@ function probeCard() {
   } else h += '' +
     '<div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement la pièce)"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>' +
     (tc ? '' : '<p class="cnc-s cnc-m" style="margin:6px 0 0">X et Y à la main : boutons ↺ du panneau, ou tapez une cote dans la colonne « Pièce ».</p>');
+  if (!tc) h += '<button class="cnc-btn" style="margin-top:8px" data-c="gridT">⊞ Palper une surface (grille de points)…</button>';
   h += '</div>';
   return h;
 }
@@ -924,7 +1012,7 @@ function ovrSet(k, v) { if (!K.T) return; const cur = k === 'f' ? K.ov[0] : K.ov
 function ovRender() {
   if (!ov || curTab !== 'usiner') return; const P = progInfo(), old = q('#cncFloat'), sc = old ? old.scrollTop : 0;
   ov.innerHTML = '<div id="cncPill" role="status" aria-live="polite"></div>' + (alarmBanner() || '<div id="cncGuide"></div>') + '<div id="cncFloat" class="cnc-float' + (U.floatMin ? ' min' : '') + '">' + (U.floatMin ? '<div class="cnc-fh"><button class="cnc-btn sm cnc-rail" data-c="floatT" title="Déplier le panneau Données" aria-label="Déplier le panneau Données">' + ci('panel', 18) + '<span>Données</span></button></div>' : '') + '<div class="cnc-fh"' + (U.floatMin ? ' hidden' : '') + '><b>Données</b><label class="cnc-sw2" title="Étapes guidées et vérifications avant le démarrage"><input type="checkbox" data-cfb="guide" ' + (CF.guide ? 'checked' : '') + (K.prog ? ' disabled' : '') + '><span></span>Vérifications</label><button class="cnc-btn sm" data-c="floatT" title="Replier le panneau Données" aria-label="Replier le panneau Données">' + ci('panel', 16) + '</button></div>' + (U.floatMin ? '' :
-    extCard() + resumeCard() + (EXT ? '' : faceCard()) + (false ? '<div class="cnc-test"><b>Version test.</b> Pilotage d’une vraie machine : restez près de l’arrêt d’urgence.</div>' : '') + tcCard() + (U.probeOpen && !(K.prog && K.prog.tc) && conn() ? probeCard() : '') +
+    extCard() + resumeCard() + (EXT ? '' : faceCard()) + (false ? '<div class="cnc-test"><b>Version test.</b> Pilotage d’une vraie machine : restez près de l’arrêt d’urgence.</div>' : '') + tcCard() + (U.probeOpen && !(K.prog && K.prog.tc) && conn() ? probeCard() : '') + (U.gridOpen ? gridCard() : '') +
     '<div class="cnc-card2"><div class="cnc-ch"><span>Encombrement du programme (mm)</span><button data-c="posT">' + (U.posOpen ? '–' : '+') + '</button></div>' + (U.posOpen ? '<table class="cnc-bb"><tr><th></th><th>min</th><th>max</th><th>taille</th></tr>' + AX.map((a, i) => '<tr><th>' + a.toUpperCase() + '</th><td data-live="bn' + a + '">' + (P.has ? f2(P.mn[i]) : '–') + '</td><td data-live="bx' + a + '">' + (P.has ? f2(P.mx[i]) : '–') + '</td><td>' + (P.has ? f2(P.mx[i] - P.mn[i], 1) : '–') + '</td></tr>').join('') + '</table>' : '') + '</div>' +
     '<div class="cnc-card2"><div class="cnc-ch"><span>Usinage</span><button data-c="runT">' + (U.runOpen ? '–' : '+') + '</button></div>' + (U.runOpen ? '<div class="cnc-kv"><span>Écoulé</span><span data-live="tel">0:00</span><span>Restant</span><span data-live="trest"></span></div><div class="cnc-prog"><i data-live="pbar"></i></div><div class="cnc-kv"><span>Avance réelle</span><span data-live="fcur"></span><span>Broche</span><span data-live="scur"></span><span>Outil</span><span data-live="tcur"></span><span>Suivant</span><span data-live="tnext"></span></div><div class="cnc-gl" data-live="gl"></div>' : '') + '</div>' +
     '<div id="cncVols"></div>') + '</div>';
@@ -971,6 +1059,7 @@ function topRender() {
 const L$ = k => qa('[data-live="' + k + '"]');
 const setL = (k, t) => { for (const e of L$(k)) if (e.textContent !== t) e.textContent = t; };
 function live() {
+  if (U.gridOpen && curTab === 'usiner') { const sg = [conn(), K.st, K.busy, K.busy === 'grid' ? 0 : moving(), !!K.prog, !!(GR && GR.g)].join(); if (sg !== U.gpSig) { U.gpSig = sg; ovRender(); return; } if (K.busy === 'grid') gridLive(); } /* carte « Palper une surface » : suit l'état de la machine */
   if (!pane) return; const w = wpos(), P = K.prog, I = PI_;
   if (curTab === 'usiner') {
     const o = allSet() || K.T; setL('ox', o ? f2(w[0]) : '–'); setL('oy', o ? f2(w[1]) : '–'); setL('oz', o ? f2(w[2]) : '–'); if (!U.edit) AX.forEach((a, i) => setL('w' + a, f2(w[i]))); qa('[data-wsin]').forEach(e => { if (document.activeElement !== e) { const v = K.T ? (Math.round(w[AX.indexOf(e.dataset.wsin)] * 1000) / 1000).toFixed(3) : ''; if (e.value !== v) e.value = v; } }); AX.forEach((a, i) => setL('m' + a, K.T ? f2(K.mpos[i]) : '–'));
@@ -1065,6 +1154,17 @@ async function onClick(e) {
     case 'conMenu': U.conOpen = !U.conOpen; if (U.conOpen && !K.T && 'serial' in navigator) { try { U.ports = await navigator.serial.getPorts(); } catch { U.ports = []; } } topRender(); break;
     case 'goHome': { if (!K.homed || !canJog()) break; const po = +K.set[27] || 1, v = i => K.sp[i] > 0 ? po : -po; K.busy = 'goto'; ui(); try { await seq(['G53 G0 Z' + n3(v(2)), 'G53 G0 X' + n3(v(0)) + ' Y' + n3(v(1))]); await waitIdle(); } catch { } K.busy = ''; ui(); break; }
     case 'menu': U.menu = U.menu === b.dataset.v ? null : b.dataset.v; topRender(); break;
+    case 'gridT': U.gridOpen = !U.gridOpen; if (U.gridOpen && U.floatMin) { U.floatMin = false; q('#rv3').classList.remove('cnc-fmin'); } ovRender(); break;
+    case 'gpSet': GP[b.dataset.k] = b.dataset.v; gpSave(); ovRender(); break;
+    case 'gpCorner': { const o = stockO(), w = wpos(); GP['c' + b.dataset.v] = [w[0] + o.ox, w[1] + o.oy]; ovRender(); break; }
+    case 'gpGo': gridRun(false); break;
+    case 'gpResume': gridRun(true); break;
+    case 'gpPause': if (GR) GR.pause = true; break;
+    case 'gpStop': if (GR) GR.stop = true; break;
+    case 'gpCsv': { const g = probeStore().grids[+b.dataset.v]; if (g) download((g.name || 'palpage').replace(/[^\w\- ]+/g, '_') + '.csv', gpCsv(g)); break; }
+    case 'gpRen': { const g = probeStore().grids[+b.dataset.v]; const n = g && prompt('Nom du palpage', g.name); if (n) { g.name = n; commit(false); ovRender(); } break; }
+    case 'gpDel': { const pg = probeStore(), g = pg.grids[+b.dataset.v]; if (g && confirm('Supprimer « ' + g.name + ' » ?')) { pg.grids.splice(+b.dataset.v, 1); if (GR && GR.g === g) GR = null; commit(false); ovRender(); } break; }
+    case 'gpImp': { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.map,.probe'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); break; }
     case 'probeT': U.probeOpen = !U.probeOpen; if (U.probeOpen && U.floatMin) { U.floatMin = false; q('#rv3').classList.remove('cnc-fmin'); } ovRender(); topRender(); break;
     case 'goM': U.go.m = b.dataset.v === '1'; topRender(); break;
     case 'goGo': { const g = U.go, t = {}; AX.forEach(a => { if (String(g[a]).trim() !== '' && isFinite(+g[a])) t[a] = +g[a]; }); if (Object.keys(t).length) goTo(t, g.m); break; }
@@ -1155,6 +1255,8 @@ async function onChange(e) {
   if (d.prg) { const v = t.value; if (v === 'copo') extClose(); else if (v === 'file') { t.value = EXT ? 'ext' : 'copo'; if (!K.prog && extInp) extInp.click(); } return; }
   if (d.u) { const [g, k] = d.u.split('.'); if (k) U[g][k] = t.checked; else U[g] = t.checked; if (d.u === 'hideOk') conRender(); else { panel(); live(); } return; }
   if (d.u2) { U[d.u2] = +t.value; return; }
+  if (d.gp) { const v = +String(t.value).replace(',', '.'); if (isFinite(v)) { GP[d.gp] = v; gpSave(); } ovRender(); return; }
+  if (d.gpc) { if (d.gpc === 'missStop') GP.miss = t.checked ? 'stop' : 'skip'; else GP[d.gpc] = t.checked; gpSave(); ovRender(); return; }
   if (d.tc) { if (K.prog && K.prog.tc) K.prog.tc[d.tc] = t.checked; tcRender(); return; }
   if (d.sc) { U.launch[d.sc] = t.checked; startCheck(); return; }
   if (d.cf) { const old = CF[d.cf], v = cfNum(d.cf, t.value, old); if (v !== +String(t.value).replace(',', '.')) { t.value = v; if (v === old) say('Valeur invalide : ' + old + ' gardé.'); } CF[d.cf] = v; cfSave(); if (d.cf === 'jogF') setL('jf', String(CF.jogF)); if (d.cf === 'plate') { topRender(); tcRender(); } if (d.cf === 'shim') { qa('[data-cf="shim"]').forEach(x => { if (x !== t) x.value = CF.shim; }); tcRender(); topRender(); } return; }
