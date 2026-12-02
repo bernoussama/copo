@@ -409,9 +409,36 @@ function relPanel(soft) {
     li.innerHTML = '<span class="relk"></span><span></span><button class="fbadge' + (relFace(x) === 2 ? ' f2' : '') + '" data-i="face" title="' + tr('Face usinée : cliquer pour changer (F1 = dessus, F2 = dessous)') + '">' + (relFace(x) === 2 ? 'F2' : 'F1') + '</button><button class="iconbtn" data-i="up" title="' + tr('Monter') + '" aria-label="' + tr('Monter') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 14l5-5 5 5"/></svg></button><button class="iconbtn" data-i="vis" title="' + tr(x.visible ? 'Masquer' : 'Afficher') + '" aria-label="' + tr('Visibilité') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>' + (x.visible ? '<circle cx="12" cy="12" r="3"/>' : '<path d="M4 20L20 4"/>') + '</svg></button><button class="iconbtn" data-i="del" title="' + tr('Supprimer ce relief') + '" aria-label="' + tr('Supprimer ce relief') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>';
     li.querySelector('.relk').textContent = x.kind === 'stl' ? 'STL' : x.gen ? { dome: 'DÔME', extrude: 'EXTR', sweep: 'RAIL', spin: 'RÉVO', loft: 'RACC' }[x.gen.type] : 'IMG'; li.children[1].textContent = x.name + ' · ' + tr({ add: 'Ajouter', sub: 'Soustraire', max: 'Garder le plus haut', min: 'Garder le plus bas', blend: 'Mélanger' }[x.mode || 'add']);
     li.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { e.stopPropagation(); if (b.dataset.i === 'del') { S.relSel = x.id; imgAct('relDel'); return; } if (b.dataset.i === 'face') { relSetFace(x, relFace(x) === 2 ? 1 : 2); toast(trf('Relief usiné sur la face {f} : mettez à jour ses parcours.', { f: relFace(x) })); } else if (b.dataset.i === 'vis') x.visible = !x.visible; else if (k > 0) { const A = S.relief.items; [A[k - 1], A[k]] = [A[k], A[k - 1]]; } relBump(); relDirty = true; commit(false); relPanel(); draw(); return; } S.relSel = x.id; relPanel(); draw(); };
+    li.draggable = true; /* glisser-déposer pour changer l'ordre (la flèche fait monter d'un cran) */
+    li.addEventListener('dragstart', e => { relDragId = x.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', x.id); } catch { } li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => { relDragId = null; li.classList.remove('dragging'); $$('#relList .dropb, #relList .dropa').forEach(q => q.classList.remove('dropb', 'dropa')); });
+    li.addEventListener('dragover', e => { if (!relDragId || relDragId === x.id) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2; li.classList.toggle('dropa', af); li.classList.toggle('dropb', !af); });
+    li.addEventListener('dragleave', () => li.classList.remove('dropb', 'dropa'));
+    li.addEventListener('drop', e => { if (!relDragId || relDragId === x.id) return; e.preventDefault(); const r = li.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2, A = S.relief.items, from = A.findIndex(q => q.id === relDragId); if (from < 0) return; const m = A.splice(from, 1)[0]; A.splice(A.indexOf(x) + (af ? 1 : 0), 0, m); relDragId = null; relBump(); relDirty = true; commit(false); relPanel(); draw(); });
+    li.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); relMenu(x, e.clientX, e.clientY); });
+    longPress(li, e => { if (e.target.closest('button')) return false; const r = li.getBoundingClientRect(); relMenu(x, r.left + 40, r.top + r.height / 2); });
     ul.appendChild(li);
   });
 }
+let relDragId = null;
+/* clic droit (ou appui long) sur un élément de la liste des reliefs */
+function relMenu(x, cx, cy) { const A = S.relief.items, i = A.indexOf(x), n = A.length, done = () => { relBump(); relDirty = true; commit(false); relPanel(); draw(); }, mv = to => { if (to === i) return; A.splice(to, 0, A.splice(i, 1)[0]); done(); }, sel = () => { S.relSel = x.id; };
+  cmOpen([
+    { label: 'Modifier', fn: () => { sel(); relPanel(); draw(); } },
+    { label: 'Renommer', fn: () => { sel(); relPanel(); draw(); setTimeout(() => { const f = $('#rlName'); if (f) { f.focus(); f.select(); } }, 30); } },
+    { label: 'Dupliquer', ico: 'dup', fn: () => { sel(); relDup(); } },
+    { label: 'Copier', ico: 'copy', kbd: 'Ctrl+C', fn: () => clipCopyRel(x.id) },
+    { label: 'Coller', ico: 'paste', kbd: 'Ctrl+V', fn: () => clipPaste() },
+    '-',
+    { label: 'Monter', fn: () => mv(i - 1), off: i === 0 },
+    { label: 'Descendre', fn: () => mv(i + 1), off: i === n - 1 },
+    { label: 'Mettre en premier', ico: 'top', fn: () => mv(0), off: i === 0 },
+    { label: 'Mettre en dernier', ico: 'bottom', fn: () => mv(n - 1), off: i === n - 1 },
+    { label: relFace(x) === 2 ? 'Usiner sur la face 1 (dessus)' : 'Usiner sur la face 2 (dessous)', fn: () => { relSetFace(x, relFace(x) === 2 ? 1 : 2); toast(trf('Relief usiné sur la face {f} : mettez à jour ses parcours.', { f: relFace(x) })); done(); } },
+    { label: x.visible ? 'Masquer' : 'Afficher', fn: () => { x.visible = !x.visible; done(); } },
+    { label: 'Créer le contour', fn: () => { sel(); relPanel(); act('relOutline'); } },
+    '-',
+    { label: 'Supprimer', ico: 'del', kbd: 'Suppr', danger: true, fn: () => { S.relSel = x.id; imgAct('relDel'); } }], cx, cy, x.name); }
 function bindRelPanel() {
   const num = id => parseFloat(String($(id).value).replace(',', '.'));
   $('#fRelImg').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) relImportImage(f); };
