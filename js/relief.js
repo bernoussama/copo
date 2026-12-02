@@ -851,11 +851,12 @@ function relSweepRails(G) {
   const rs = pts => { const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return { pts, L, T: L[L.length - 1] || 1e-9 }; };
   return { A: rs(A), B: rs(B), CL };
 }
-function relRailAt(r, t0) { let t = t0 - Math.floor(t0); if (t === 0 && t0 > 0) t = 1; /* 1, 2… : bout du rail (tour complet d'un rail fermé) */ const s = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
+function relRailAt(r, t0) { if (Math.abs(t0 - Math.round(t0)) < 1e-9) t0 = Math.round(t0); /* 1,0000000000000002 = bout du rail, pas son début */ let t = t0 - Math.floor(t0); if (t === 0 && t0 > 0) t = 1; /* 1, 2… : bout du rail (tour complet d'un rail fermé) */ const s = t * r.T; let k = 1; while (k < r.L.length - 1 && r.L[k] < s) k++; const a = r.pts[k - 1], b = r.pts[k], u = (s - r.L[k - 1]) / ((r.L[k] - r.L[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
 /* point le plus proche sur un rail : { t (0..1), d } */
-function relRailNear(r, p) { let m = Infinity, best = 0; for (let k = 0; k + 1 < r.pts.length; k++) { const a = r.pts[k], b = r.pts[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (d < m) { m = d; best = r.L[k] + Math.sqrt(L2) * t; } } return { t: best / r.T, d: m }; }
+function relRailNear(r, p) { let m = Infinity, best = 0; for (let k = 0; k + 1 < r.pts.length; k++) { const a = r.pts[k], b = r.pts[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (d < m) { m = d; best = r.L[k] + Math.sqrt(L2) * t; } } return { t: Math.max(0, Math.min(1, best / r.T)), d: m }; }
 /* anciens lissages (profils G.profs, section unique G.sec, transition globale G.smoothT) → G.secs ; même résultat */
 function relSweepNorm(G) {
+  if (G.type === 'sweep' && G.secs) for (const q of G.secs) for (const k of ['tA', 'tB']) if (typeof q[k] === 'number' && Math.abs(q[k] - Math.round(q[k])) < 1e-9) q[k] = Math.round(q[k]); /* 1,0000000000000002 → 1 (fichiers enregistrés avant la 1.556) */
   if (G.type !== 'sweep' || G.secs) return G;
   const sm = G.smoothT !== false;
   if (G.profs && G.profs.length) G.secs = G.profs.map(q => ({ tA: q.t, tB: q.t, sec: q.sec, h: q.h, smooth: sm, pts: null, n: 0, ok: true }));
@@ -934,7 +935,7 @@ function relSecMake(G, pts0, id, tA, tB) {
   const RR = relSweepRails(G); let pr = pts0; const e0 = pr[0], e1 = pr[pr.length - 1];
   let far = null; if (tA == null) { const a0 = relRailNear(RR.A, e0), b1 = relRailNear(RR.B, e1), a1 = relRailNear(RR.A, e1), b0 = relRailNear(RR.B, e0);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const pl of G.polys) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const tol0 = Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.03);
-    if (Math.min(a0.d + b1.d, a1.d + b0.d) <= 2 * tol0) { if (a1.d + b0.d < a0.d + b1.d) pr = pr.slice().reverse(); }
+    if (Math.min(a0.d + b1.d, a1.d + b0.d) <= 10 * tol0) { /* bouts assez près des rails (jusqu'à 15 % de la diagonale en tout) : chaque bout va au point le plus proche de son rail */ if (a1.d + b0.d < a0.d + b1.d) pr = pr.slice().reverse(); }
     else { /* dessinée à l'écart : le premier bout va sur le rail 1 si la section a le même sens que rail 1 → rail 2 ; elle se pose à la hauteur de son milieu */ const mid = [(e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2], na = relRailNear(RR.A, mid), nb = relRailNear(RR.B, mid), pa = relRailAt(RR.A, na.t), pb = relRailAt(RR.B, nb.t);
       if ((e1[0] - e0[0]) * (pb[0] - pa[0]) + (e1[1] - e0[1]) * (pb[1] - pa[1]) < 0) pr = pr.slice().reverse(); far = { tA: na.t, tB: nb.t }; } }
   const P0 = pr[0], P1 = pr[pr.length - 1], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) || 1, ux = (P1[0] - P0[0]) / L, uy = (P1[1] - P0[1]) / L;
