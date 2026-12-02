@@ -640,7 +640,7 @@ function build() {
   tabVis(); ctlRender();
 }
 function tabVis() { if (tabBtn) tabBtn.hidden = !CF.on; if (!CF.on && curTab === 'usiner') setTab('parcours'); }
-window.cncGridImport = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.map,.probe'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); };
+window.cncGridImport = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.probe,.log'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); };
 window.cncState = () => ({ st: K.st, busy: K.busy, conn: conn(), moving: moving(), prog: !!K.prog, wsz: !!K.ws.z, kind: K.kind, sim: !!K.sim, log: LOG.slice(-6).map(x => x.t) }); /* état lu par les tests */
 window.cncOpenGcode = () => { if (curTab !== 'usiner' && tabBtn) tabBtn.click(); if (K.prog) { toast(tr('Usinage en cours.')); return; } if (extInp) extInp.click(); };
 window.cncCleanTrail = () => { if (K.prog) { K.trail0 = Math.max(0, K.doneK); K.trail = []; view3d(); ovRender(); return; } /* pendant l'usinage : le tracé repart d'ici */ K.doneTps = new Set(); K.pts = null; K.doneK = -1; K.trail0 = 0; K.trail = []; K.finished = false; view3d(); ovRender(); };
@@ -882,7 +882,9 @@ async function gridRun(resume) {
   if (K.sim) K.sim.plate = true; K.busy = ''; commit(false); ui(); ovRender(); }
 function gpCsv(g) { const o = stockO(); let t = 'X;Y;Z\n'; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const z = g.z[j * g.nx + i]; if (z != null) t += n3(g.x0 + i * g.dx - o.ox) + ';' + n3(g.y0 + j * g.dy - o.oy) + ';' + n3(z + o.oz) + '\n'; } return t; }
 function gpImport(text, name) { /* points X Y Z (repère pièce) d'un autre logiciel : grille régulière retrouvée, sinon rééchantillonnée */
-  const o = stockO(), P = []; for (const ln of String(text).split(/\r?\n/)) { const m = ln.replace(/,(?=\d)/g, '.').match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi); if (!m || m.length < 3 || /^[^\d-]*[a-z]{3}/i.test(ln.trim()) && !/^\s*[xyz]/i.test(ln)) continue; const a = m.slice(-3).map(Number); if (a.every(isFinite)) P.push(a); }
+  const o = stockO(), P = []; for (const ln of String(text).split(/\r?\n/)) { const t = ln.trim(); if (!t || /^[#;(%/]/.test(t)) continue; /* une ligne = X Y Z (les 3 premiers nombres : LinuxCNC, Mach3 écrivent aussi A B C…) */
+    let f; if (/[;\t]/.test(t)) f = t.split(/[;\t]+/).map(x => x.trim().replace(',', '.')); else if (/\./.test(t) || (t.match(/,/g) || []).length >= 2 && !/\s/.test(t.replace(/,\s+/g, ','))) f = t.split(/[,\s]+/); else f = t.split(/\s+/).map(x => x.replace(',', '.'));
+    const a = f.map(x => x.replace(/^[xyzXYZ]:?/, '')).filter(x => x !== '' && isFinite(+x)).map(Number); if (a.length >= 3 && f.length - a.length <= f.length / 2) P.push(a.slice(0, 3)); }
   if (P.length < 4) { say('Fichier sans points X Y Z.'); return; } const r = v => Math.round(v * 100) / 100, xs = [...new Set(P.map(p => r(p[0])))].sort((a, b) => a - b), ys = [...new Set(P.map(p => r(p[1])))].sort((a, b) => a - b);
   let g; if (xs.length * ys.length <= P.length * 1.05 && xs.length > 1 && ys.length > 1) { const z = new Array(xs.length * ys.length).fill(null); for (const p of P) z[ys.indexOf(r(p[1])) * xs.length + xs.indexOf(r(p[0]))] = p[2] - o.oz; g = { x0: xs[0] + o.ox, y0: ys[0] + o.oy, dx: (xs[xs.length - 1] - xs[0]) / (xs.length - 1), dy: (ys[ys.length - 1] - ys[0]) / (ys.length - 1), nx: xs.length, ny: ys.length, z }; }
   else { const n = Math.max(2, Math.round(Math.sqrt(P.length))), x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1])), z = []; /* points épars : pondération par l'inverse du carré de la distance */
@@ -1166,7 +1168,7 @@ async function onClick(e) {
     case 'gpCsv': { const g = probeStore().grids[+b.dataset.v]; if (g) download((g.name || 'palpage').replace(/[^\w\- ]+/g, '_') + '.csv', gpCsv(g)); break; }
     case 'gpRen': { const g = probeStore().grids[+b.dataset.v]; const n = g && prompt('Nom du palpage', g.name); if (n) { g.name = n; commit(false); ovRender(); } break; }
     case 'gpDel': { const pg = probeStore(), g = pg.grids[+b.dataset.v]; if (g && confirm('Supprimer « ' + g.name + ' » ?')) { pg.grids.splice(+b.dataset.v, 1); if (GR && GR.g === g) GR = null; commit(false); ovRender(); } break; }
-    case 'gpImp': { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.map,.probe'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); break; }
+    case 'gpImp': { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.probe,.log'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); break; }
     case 'probeT': if (U.gridOpen) { U.gridOpen = false; ovRender(); topRender(); break; } U.probeOpen = !U.probeOpen; if (U.probeOpen && U.floatMin) { U.floatMin = false; q('#rv3').classList.remove('cnc-fmin'); } ovRender(); topRender(); break;
     case 'goM': U.go.m = b.dataset.v === '1'; topRender(); break;
     case 'goGo': { const g = U.go, t = {}; AX.forEach(a => { if (String(g[a]).trim() !== '' && isFinite(+g[a])) t[a] = +g[a]; }); if (Object.keys(t).length) goTo(t, g.m); break; }
