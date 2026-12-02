@@ -140,6 +140,23 @@ const vpUserList = () => { try { const a = JSON.parse(LS.get('copo.vposts') || '
 const postOf = M => { if (M.post && String(M.post).startsWith('vpu:') && M.vpText) { const d = vpGet(M.vpText); return { label: M.vpName || d.name || 'Post-processeur importé', short: (M.vpName || d.name || 'Importé').replace(/\s*\(\*\.\w+\)\s*$/, ''), tc: 'vp', vp: M.vpText, ext: d.ext, group: 'vpu' }; } return POSTS[M.post] || POSTS.grbl; };
 /* ligne de retour à l'origine XY en fin de programme (« G0 X0 Y0 », « G00 X0. Y0. »…), retirée si la machine est réglée pour rester au-dessus de la pièce */
 const isHomeXY = l => /^\s*(N\d+\s+)?G0?0\s+X-?0(\.0*)?\s+Y-?0(\.0*)?\s*$/i.test(String(l));
+/* ---- suivre la surface palpée : Z corrigé d'après la dernière grille de palpage du projet (onglet Usiner › Palper une surface) ---- */
+function probeGrid() { const L = typeof S !== 'undefined' && S.probe && S.probe.grids ? S.probe.grids : []; for (let k = L.length - 1; k >= 0; k--) { const g = L[k]; if (g && g.z && g.z.filter(v => v != null).length >= 4) return g; } return null; }
+function gridFilled(g) { const Z = g.z.map(v => v == null ? null : +v), n = g.nx; for (let it = 0; it < g.nx + g.ny && Z.some(v => v == null); it++) { const C = Z.slice(); for (let k = 0; k < Z.length; k++) if (Z[k] == null) { const i = k % n, j = (k - i) / n, nb = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < g.ny).map(([a, b]) => C[b * n + a]).filter(v => v != null); if (nb.length) Z[k] = nb.reduce((a, b) => a + b, 0) / nb.length; } } return Z.map(v => v == null ? 0 : v); }
+function gridAt(g, Z, x, y) { const u = Math.max(0, Math.min(g.nx - 1, (x - g.x0) / (g.dx || 1))), v = Math.max(0, Math.min(g.ny - 1, (y - g.y0) / (g.dy || 1))), i = Math.min(g.nx - 2, Math.floor(u)), j = Math.min(g.ny - 2, Math.floor(v)), a = u - i, b = v - j, n = g.nx;
+  return (Z[j * n + i] * (1 - a) + Z[j * n + i + 1] * a) * (1 - b) + (Z[(j + 1) * n + i] * (1 - a) + Z[(j + 1) * n + i + 1] * a) * b; }
+function gridOut(g, x, y) { const e = 0.5; return x < g.x0 - e || y < g.y0 - e || x > g.x0 + (g.nx - 1) * g.dx + e || y > g.y0 + (g.ny - 1) * g.dy + e; }
+/* trajets coupés en petits segments ; sous le dessus du brut : Z + (surface − surface à l'origine pièce) ; au-dessus (dégagements) : décalés du plus haut écart, jamais plus bas */
+function followMoves(mv, g, ox, oy) { const Z = gridFilled(g), ref = gridAt(g, Z, ox, oy), dzAt = (x, y) => gridAt(g, Z, x, y) - ref, dzMax = Math.max(0, ...Z.map(v => v - ref)), seg = Math.max(0.3, Math.min(g.dx, g.dy) / 4), out = [], cyc = new Map(); let p = null, outN = 0;
+  const put = (m, x, y, z) => { const below = z < -1e-6, d = below ? dzAt(x, y) : Math.max(dzMax, dzAt(x, y)); if (below && gridOut(g, x, y)) outN++; out.push({ ...m, g: m.g === 0 ? 0 : 1, x, y, z: z + d }); };
+  for (const m of mv) {
+    if (m.cy) { let c = cyc.get(m.cy); if (!c) { const d = dzAt(m.cy.x, m.cy.y); c = { ...m.cy, zb: m.cy.zb + d, r: m.cy.r + Math.max(d, 0) }; cyc.set(m.cy, c); } out.push({ ...m, cy: c, z: m.z + dzMax }); p = [m.x, m.y, m.z]; continue; }
+    if (m.g === 4 || m.x == null) { out.push(m); continue; }
+    if (!p || m.g === 0) { put(m, m.x, m.y, m.z); p = [m.x, m.y, m.z]; continue; }
+    let pts; if ((m.g === 2 || m.g === 3) && m.i != null) { const cx = p[0] + m.i, cy = p[1] + m.j, r = Math.hypot(m.i, m.j), a0 = Math.atan2(p[1] - cy, p[0] - cx); let a1 = Math.atan2(m.y - cy, m.x - cx), da = a1 - a0; if (m.g === 3 && da <= 1e-9) da += 2 * Math.PI; if (m.g === 2 && da >= -1e-9) da -= 2 * Math.PI; const n = Math.max(2, Math.ceil(Math.abs(da) * r / seg)); pts = []; for (let k = 1; k <= n; k++) { const a = a0 + da * k / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a), p[2] + (m.z - p[2]) * k / n]); } }
+    else { const L = Math.hypot(m.x - p[0], m.y - p[1]), n = Math.max(1, Math.ceil(L / seg)); pts = []; for (let k = 1; k <= n; k++) pts.push([p[0] + (m.x - p[0]) * k / n, p[1] + (m.y - p[1]) * k / n, p[2] + (m.z - p[2]) * k / n]); }
+    for (const q of pts) put(m, q[0], q[1], q[2]); p = [m.x, m.y, m.z]; }
+  out.outN = outN; return out; }
 function makeGcode(tps, tools, stock, M, faceMode) {
   { const P0 = postOf(M); if (P0.vp) return makeGcodeVP(tps, tools, stock, M, vpGet(P0.vp)); if (P0.tc === 'heid') return makeHeid(tps, tools, stock, M); }
   const RT = stock.rotary || {}, ROT = !!RT.on && +stock.t > 0, Dw = +stock.t || 0, angA = v => { const t = nf(v / (Math.PI * Dw) * 360); return postOf(M).tc === 'iso' && !/\./.test(t) ? t + '.' : t; };
@@ -197,7 +214,8 @@ function makeGcode(tps, tools, stock, M, faceMode) {
       lastTool = tool.id; flipTool = null;
     }
     cm('Parcours : ' + tp.name);
-    for (const m of (M.arcs === false || ROT ? tp.moves : fitArcs(tp.moves, 0.015))) {
+    const PG = tp.p && tp.p.follow && !ROT && tp.face !== 2 ? probeGrid() : null, FM = PG ? followMoves(tp.moves, PG, ox, oy) : null; if (PG) { cm('Suit la surface palpée « ' + PG.name + ' » (zéro Z à faire sur la pièce en X0 Y0)'); if (FM.outN) cm('ATTENTION : ' + FM.outN + ' point(s) hors de la zone palpée (surface prolongée à plat)'); }
+    for (const m of (FM || (M.arcs === false || ROT ? tp.moves : fitArcs(tp.moves, 0.015)))) {
       if (pendH !== null && m.g !== 4) { const X = (m.cy ? m.cy.x : m.x) - ox, Y = (m.cy ? m.cy.y : m.y) - oy, Zs = M.safeZ + oz; L.push('G0 G90 G54 ' + cX(X) + ' ' + cY(Y)); L.push('S' + pendS + ' M3'); L.push('G43 H' + String(pendH).padStart(2, '0') + ' Z' + nx(Zs)); if (ISOP.cool) L.push(ISOP.cool); st = { g: 0, x: X, y: Y, z: Zs, f: null }; pendH = null; }
       if (CYC && m.cy) {
         if (m.cy === lastCy) continue;

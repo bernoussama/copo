@@ -545,7 +545,7 @@ function pcbClipOpen(paths, zone) {
 function pcbTpMake() {
   const th = Math.max(0.2, +$('#pcbTh').value || 1.6), two = pcbShapes('cuBot').length > 0, made = [], lt = id => LIB.tools.find(t => t.id === id), notes = [];
   const proj = t => { const pt = libToProject(t); Object.assign(pt, pcbCut(t)); return pt; };
-  const mk = (key, type, ids, t, face, base, extra, ord, label) => { const tool = proj(t), p = { ...newForm(), type, vstart: 0, zrel: 1, ...extra, pcb: key }; const tp = { id: uid(), name: label || tpAutoName(tpFn(type, p), base, tool, face), nameAuto: false, type, toolId: tool.id, shapeIds: ids, p, visible: true, face, _o: ord, _l: label }; made.push(tp); };
+  const mk = (key, type, ids, t, face, base, extra, ord, label) => { const tool = proj(t), p = { ...newForm(), type, vstart: 0, zrel: 1, ...extra, pcb: key, follow: !!(S.probe && S.probe.grids && S.probe.grids.length) }; /* plaque palpée : les parcours la suivent */ const tp = { id: uid(), name: label || tpAutoName(tpFn(type, p), base, tool, face), nameAuto: false, type, toolId: tool.id, shapeIds: ids, p, visible: true, face, _o: ord, _l: label }; made.push(tp); };
   const B = LANG === 'fr' ? { cu: 'pcb-cuivre', clr: 'pcb-nettoyage', sk: 'pcb-serigraphie', hole: 'pcb-trous-', slot: 'pcb-fentes-', pin: 'pcb-centrage', edge: 'pcb-contour' } : { cu: 'pcb-copper', clr: 'pcb-clearing', sk: 'pcb-silkscreen', hole: 'pcb-holes-', slot: 'pcb-slots-', pin: 'pcb-pins', edge: 'pcb-outline' };
   const keep = new Set(); /* clés des parcours à remplacer, même s'ils ne sont pas recréés (option décochée) */
   /* 1. piges de centrage (double face), percées en premier */
