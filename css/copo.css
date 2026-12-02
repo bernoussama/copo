@@ -666,3 +666,12 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .seg.rseg button{border-left:1px solid var(--line);border-top:1px solid var(--line);min-width:0}
 .seg.rseg button:nth-child(4n+1){border-left:0}
 .seg.rseg button:nth-child(-n+4){border-top:0}
+/* réglages d'un relief : nom compact à côté de la croix, boutons « Sélectionner » arrondis, « i » en bout de ligne */
+.pane[data-pane="relief"].setm{padding-top:4px}
+.rlname{margin:0 40px 2px 0}.rlname input{height:30px;padding:4px 8px;font-weight:600}
+.rlsw-h{align-items:center}.rlsw-hr{display:inline-flex;align-items:center;gap:6px;font-weight:400}.rlsw-opt{font-size:.88em;opacity:.75}
+.rlsw-h .tipw,.rlsw-row .tipw,.rlmh .tipw{align-self:center}.rlsw .tipi,.rlmh .tipi{background:none!important;border:0!important;padding:0!important;width:22px;height:22px;min-width:0}
+.rlsw-row>button.rlsw-sel,.rlsw .rlsw-sel{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:5px 12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex:none}
+.rlsw .rlsw-sel:hover:not(:disabled){border-color:var(--accent)}.rlsw .rlsw-sel.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text,var(--accent))}
+.rlsw-row .chk{flex:1;margin:0}
+.rlmh{display:flex;align-items:center;justify-content:space-between;gap:6px}

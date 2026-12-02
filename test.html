@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.545">
-<link rel="stylesheet" href="css/copo.css?v=1.545">
+<link rel="stylesheet" href="css/machine.css?v=1.546">
+<link rel="stylesheet" href="css/copo.css?v=1.546">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
@@ -478,13 +478,35 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
         <section class="blk"><h3 id="relListH">Éléments du relief</h3>
           <ul class="imglist" id="relList"></ul>
           <div id="relProps" hidden>
-            <label>Nom<input type="text" id="rlName"></label>
+            <div class="rlname"><input type="text" id="rlName" aria-label="Nom" placeholder="Nom"></div>
             <div id="rlSwTop" class="tabbox" hidden>
               <div id="rlSw" class="rlsw"></div>
               <label id="rlGERow" class="rlswge">Hauteur à la fin (% du début)<input type="number" id="rlGE" step="5" min="0" max="400"></label>
               <label class="chk" id="rlGPrRow"><input type="checkbox" id="rlGPr"> Hauteur proportionnelle à la largeur entre les rails</label>
             </div>
+            <div id="rlGen" class="tabbox" hidden>
+              <div class="g2">
+                <label id="rlGPRow">Profil<select id="rlGP"><option value="round">Rond</option><option value="angular">Angulaire (en pointe)</option><option value="flat">Plat</option><option value="ogee">Doucine (en S)</option><option value="concave">Concave (creusé)</option><option value="custom" id="rlGPC">Profil dessiné</option></select></label>
+                <label id="rlGSideRow">Position<select id="rlGSide"><option value="center">Centrée sur le vecteur</option><option value="in" id="rlGSideIn">Intérieur</option><option value="out" id="rlGSideOut">Extérieur</option></select></label>
+                <label id="rlGWRow"><span id="rlGWL">Largeur du bord (mm, 0 = jusqu’au centre)</span><input data-u="len" type="number" id="rlGW" step="0.5" min="0"></label>
+                <label id="rlGSRow">Vecteur de profil<select id="rlGS"><option value="0">Vecteur 1</option><option value="1">Vecteur 2</option><option value="2">Vecteur 3</option></select></label>
+              </div>
+              <p class="hint" id="rlGInfo" hidden></p>
+              <label class="chk" id="rlGLinkRow"><input type="checkbox" id="rlGLink"> Lié au dessin (recalcul quand un vecteur change)</label>
+              <label class="chk" id="rlGSharpRow"><input type="checkbox" id="rlGSharp"> Coins vifs (en onglet, comme une moulure d’encadrement)</label>
+              <label class="chk" id="rlGTRow"><input type="checkbox" id="rlGT"> Transition douce entre les profils</label>
+              <label class="chk" id="rlGFRow"><input type="checkbox" id="rlGF"> <span id="rlGFL">Retourner le profil (échanger les deux rails)</span></label>
+            </div>
             <label class="chk" id="rlLinkRow"><input type="checkbox" id="rlLink"> Lié à l’image du dessin (suit sa position, sa taille et son angle)</label>
+            <label class="chk" id="rlInvRow"><input type="checkbox" id="rlInv"> Inverser (le foncé est en haut)</label>
+            <div id="rlCutRow" title="Pour les images sur fond noir (JPG) : les pixels plus sombres que le seuil deviennent transparents, sans aucun relief ; le reste du relief part de zéro au bord, sans marche.">
+              <label class="chk"><input type="checkbox" id="rlCut"> Fond noir → transparent, aucun relief (seuil)</label>
+              <label id="rlCutSRow">Seuil <span id="rlCutv" class="mono"></span><input type="range" id="rlCutS" min="1" max="60" step="1"></label>
+            </div>
+            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M22 54L40 28L50 38L64 14L88 54Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M60 14L6 14" stroke="#262626" stroke-width="3.5"/><path d="M18 54L6 54" stroke="#262626" stroke-width="3.5"/><path d="M10 14L10 54" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M6.5 14L13.5 14" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M6.5 54L13.5 54" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M60 14L6 14" stroke="#8fb2ff" stroke-width="1.3"/><path d="M18 54L6 54" stroke="#8fb2ff" stroke-width="1.3"/><path d="M10 14L10 54" stroke="#8fb2ff" stroke-width="1.6"/><path d="M6.5 14L13.5 14" stroke="#8fb2ff" stroke-width="1.6"/><path d="M6.5 54L13.5 54" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Épaisseur du relief (mm)<input data-u="len" type="number" id="rlZ" step="0.1" min="0"></label></div>
+            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M16 6H90V56H16Z" fill="#bdb9ae" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M20 56L38 38L48 45L62 26L86 56Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M12 6L4 6" stroke="#262626" stroke-width="3.5"/><path d="M58 26L4 26" stroke="#262626" stroke-width="3.5"/><path d="M8 6L8 26" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 6L11.5 6" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 26L11.5 26" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M12 6L4 6" stroke="#8fb2ff" stroke-width="1.3"/><path d="M58 26L4 26" stroke="#8fb2ff" stroke-width="1.3"/><path d="M8 6L8 26" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 6L11.5 6" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 26L11.5 26" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Haut du brut → haut du relief (mm)<input data-u="len" type="number" id="rlTop" step="0.1"></label></div>
+            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M16 6H90V56H16Z" fill="#bdb9ae" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M20 42L38 24L48 31L62 12L86 42Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M12 42L4 42" stroke="#262626" stroke-width="3.5"/><path d="M12 56L4 56" stroke="#262626" stroke-width="3.5"/><path d="M8 42L8 56" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 42L11.5 42" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 56L11.5 56" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M12 42L4 42" stroke="#8fb2ff" stroke-width="1.3"/><path d="M12 56L4 56" stroke="#8fb2ff" stroke-width="1.3"/><path d="M8 42L8 56" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 42L11.5 42" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 56L11.5 56" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Bas du brut → bas du relief (mm)<input data-u="len" type="number" id="rlBot" step="0.1"></label></div>
+            <label class="rlmodel"><span class="rlmh">Combinaison avec les reliefs du dessus de la liste<span class="tipw tipr"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip" id="rlModeHint"></span></span></span><select id="rlMode" hidden><option value="add">Ajouter</option><option value="sub">Soustraire</option><option value="max">Garder le plus haut</option><option value="min">Garder le plus bas</option><option value="blend">Mélanger</option></select><span class="rlmodes" id="rlModeB"></span></label>
             <div class="orow">
               <div class="ogrid sm" id="rlAnchor" role="group" aria-label="Point de référence">
                 <button data-a="tl" title="Coin haut gauche"></button><button data-a="tc" title="Milieu haut"></button><button data-a="tr" title="Coin haut droit"></button>
@@ -499,37 +521,13 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
               </div>
             </div>
             <label class="chk"><input type="checkbox" id="rlLock" checked> Garder les proportions (Z suit la taille)</label>
-            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M22 54L40 28L50 38L64 14L88 54Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M60 14L6 14" stroke="#262626" stroke-width="3.5"/><path d="M18 54L6 54" stroke="#262626" stroke-width="3.5"/><path d="M10 14L10 54" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M6.5 14L13.5 14" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M6.5 54L13.5 54" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M60 14L6 14" stroke="#8fb2ff" stroke-width="1.3"/><path d="M18 54L6 54" stroke="#8fb2ff" stroke-width="1.3"/><path d="M10 14L10 54" stroke="#8fb2ff" stroke-width="1.6"/><path d="M6.5 14L13.5 14" stroke="#8fb2ff" stroke-width="1.6"/><path d="M6.5 54L13.5 54" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Épaisseur du relief (mm)<input data-u="len" type="number" id="rlZ" step="0.1" min="0"></label></div>
-            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M16 6H90V56H16Z" fill="#bdb9ae" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M20 56L38 38L48 45L62 26L86 56Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M12 6L4 6" stroke="#262626" stroke-width="3.5"/><path d="M58 26L4 26" stroke="#262626" stroke-width="3.5"/><path d="M8 6L8 26" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 6L11.5 6" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 26L11.5 26" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M12 6L4 6" stroke="#8fb2ff" stroke-width="1.3"/><path d="M58 26L4 26" stroke="#8fb2ff" stroke-width="1.3"/><path d="M8 6L8 26" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 6L11.5 6" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 26L11.5 26" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Haut du brut → haut du relief (mm)<input data-u="len" type="number" id="rlTop" step="0.1"></label></div>
-            <div class="zhrow"><svg class="zfig" viewBox="0 0 96 60" aria-hidden="true"><path d="M16 6H90V56H16Z" fill="#bdb9ae" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M20 42L38 24L48 31L62 12L86 42Z" fill="#c46a2b" stroke="#1a1a1a" stroke-width="1" stroke-linejoin="round"/><path d="M12 42L4 42" stroke="#262626" stroke-width="3.5"/><path d="M12 56L4 56" stroke="#262626" stroke-width="3.5"/><path d="M8 42L8 56" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 42L11.5 42" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M4.5 56L11.5 56" stroke="#262626" stroke-width="3.8000000000000003"/><path d="M12 42L4 42" stroke="#8fb2ff" stroke-width="1.3"/><path d="M12 56L4 56" stroke="#8fb2ff" stroke-width="1.3"/><path d="M8 42L8 56" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 42L11.5 42" stroke="#8fb2ff" stroke-width="1.6"/><path d="M4.5 56L11.5 56" stroke="#8fb2ff" stroke-width="1.6"/></svg><label>Bas du brut → bas du relief (mm)<input data-u="len" type="number" id="rlBot" step="0.1"></label></div>
             <div class="g3" id="rlTiltRow">
               <label id="rlRxRow" title="Bascule le modèle autour de l’axe X (STL seulement)">Angle X (°)<input type="number" id="rlRx" step="1"></label>
               <label id="rlRyRow" title="Bascule le modèle autour de l’axe Y (STL seulement)">Angle Y (°)<input type="number" id="rlRy" step="1"></label>
               <label title="Rotation à plat, autour de l’axe Z">Angle Z (°)<input type="number" id="rlR" step="1"></label>
             </div>
-            <div class="g2">
-              <label class="rlmodel">Combinaison avec les reliefs du dessus de la liste<select id="rlMode" hidden><option value="add">Ajouter</option><option value="sub">Soustraire</option><option value="max">Garder le plus haut</option><option value="min">Garder le plus bas</option><option value="blend">Mélanger</option></select><span class="rlmodes" id="rlModeB"></span><span id="rlModeHint" class="hint"></span></label>
-              <label>Adoucissement <span id="rlSv" class="mono"></span><input type="range" id="rlS" min="0" max="8" step="1"></label>
-            </div>
+            <label>Adoucissement <span id="rlSv" class="mono"></span><input type="range" id="rlS" min="0" max="8" step="1"></label>
             <div class="rlclip"><span id="rlClipT" class="hint"></span><div class="row" id="rlClipA"><button data-act="relClip" title="Limite le relief à l’intérieur des vecteurs fermés choisis (vecteurs intérieurs : trous)">Limiter par des vecteurs…</button><button data-act="relUnclip" id="rlUnclip">Retirer la limite</button></div><div class="row" id="rlClipB" hidden><button data-act="relClipOk" class="primary" id="rlClipOk">Valider la limite</button><button data-act="relClipNo">Annuler</button></div></div>
-            <div id="rlGen" class="tabbox" hidden>
-              <div class="g2">
-                <label id="rlGPRow">Profil<select id="rlGP"><option value="round">Rond</option><option value="angular">Angulaire (en pointe)</option><option value="flat">Plat</option><option value="ogee">Doucine (en S)</option><option value="concave">Concave (creusé)</option><option value="custom" id="rlGPC">Profil dessiné</option></select></label>
-                <label id="rlGSideRow">Position<select id="rlGSide"><option value="center">Centrée sur le vecteur</option><option value="in" id="rlGSideIn">Intérieur</option><option value="out" id="rlGSideOut">Extérieur</option></select></label>
-                <label id="rlGWRow"><span id="rlGWL">Largeur du bord (mm, 0 = jusqu’au centre)</span><input data-u="len" type="number" id="rlGW" step="0.5" min="0"></label>
-                <label id="rlGSRow">Vecteur de profil<select id="rlGS"><option value="0">Vecteur 1</option><option value="1">Vecteur 2</option><option value="2">Vecteur 3</option></select></label>
-              </div>
-              <p class="hint" id="rlGInfo" hidden></p>
-              <label class="chk" id="rlGLinkRow"><input type="checkbox" id="rlGLink"> Lié au dessin (recalcul quand un vecteur change)</label>
-              <label class="chk" id="rlGSharpRow"><input type="checkbox" id="rlGSharp"> Coins vifs (en onglet, comme une moulure d’encadrement)</label>
-              <label class="chk" id="rlGTRow"><input type="checkbox" id="rlGT"> Transition douce entre les profils</label>
-              <label class="chk" id="rlGFRow"><input type="checkbox" id="rlGF"> <span id="rlGFL">Retourner le profil (échanger les deux rails)</span></label>
-            </div>
-            <label class="chk" id="rlInvRow"><input type="checkbox" id="rlInv"> Inverser (le foncé est en haut)</label>
-            <div id="rlCutRow" title="Pour les images sur fond noir (JPG) : les pixels plus sombres que le seuil deviennent transparents, sans aucun relief ; le reste du relief part de zéro au bord, sans marche.">
-              <label class="chk"><input type="checkbox" id="rlCut"> Fond noir → transparent, aucun relief (seuil)</label>
-              <label id="rlCutSRow">Seuil <span id="rlCutv" class="mono"></span><input type="range" id="rlCutS" min="1" max="60" step="1"></label>
-            </div>
             <div class="row"><button data-act="relOutline" class="primary" title="Crée un vecteur fermé sur le pourtour du relief sélectionné, pour le détourer">Créer le contour</button><button data-act="relFit">Ajuster au brut</button><button data-act="relCenter">Centrer</button></div>
             <p class="hint" id="rlInfo"></p>
           </div>
@@ -771,7 +769,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.545</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.546</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1217,29 +1215,29 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.545', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.546', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
 <script>window.COPO_TEST = true;</script>
-<script src="lang/en.js?v=1.545"></script>
-<script src="js/core.js?v=1.545"></script>
-<script src="js/geometry.js?v=1.545"></script>
-<script src="js/toolpaths.js?v=1.545"></script>
-<script src="js/gcode.js?v=1.545"></script>
-<script src="js/shapes.js?v=1.545"></script>
-<script src="js/app.js?v=1.545"></script>
-<script src="js/drawing.js?v=1.545"></script>
-<script src="js/pcb.js?v=1.545"></script>
-<script src="js/ui.js?v=1.545"></script>
-<script src="js/gadgets.js?v=1.545"></script>
-<script src="js/panels.js?v=1.545"></script>
-<script src="js/simulation.js?v=1.545"></script>
-<script src="js/relief.js?v=1.545"></script>
-<script src="js/startup.js?v=1.545"></script>
-<script src="js/machine.js?v=1.545"></script>
+<script src="lang/en.js?v=1.546"></script>
+<script src="js/core.js?v=1.546"></script>
+<script src="js/geometry.js?v=1.546"></script>
+<script src="js/toolpaths.js?v=1.546"></script>
+<script src="js/gcode.js?v=1.546"></script>
+<script src="js/shapes.js?v=1.546"></script>
+<script src="js/app.js?v=1.546"></script>
+<script src="js/drawing.js?v=1.546"></script>
+<script src="js/pcb.js?v=1.546"></script>
+<script src="js/ui.js?v=1.546"></script>
+<script src="js/gadgets.js?v=1.546"></script>
+<script src="js/panels.js?v=1.546"></script>
+<script src="js/simulation.js?v=1.546"></script>
+<script src="js/relief.js?v=1.546"></script>
+<script src="js/startup.js?v=1.546"></script>
+<script src="js/machine.js?v=1.546"></script>
 
 </body>
 </html>

@@ -18,6 +18,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   if (X < RB || Y < RB) { if (X < RB && Y < RB) return; const axis = Y < RB ? 'y' : 'x'; S.guides[axis].push(axis === 'x' ? p[0] : p[1]); guideLk(axis); drag = { mode: 'guide', axis, i: S.guides[axis].length - 1 }; draw(); return; }
   if (t === 'select') {
+    if (relVecPick) { relVecPickClick(p); return; } /* bouton « Sélectionner » d'un outil relief en attente */
     { const hs = relSwHandleAt(X, Y); if (hs) { drag = { mode: 'swEnd', it: hs.it, k: hs.k, r: hs.r, moved: false }; cv.style.cursor = 'grabbing'; return; } } /* bout d'une section du lissage */
     const ih = relHandleAt(X, Y) || imgHandleAt(X, Y);
     const xh = xfHandleAt(X, Y);
@@ -632,6 +633,7 @@ window.addEventListener('keydown', e => {
   if (k === ' ' && S.ui.tool === 'poly' && pen.length && !e.repeat) { e.preventDefault(); while (pen.length > 1 && Math.hypot(pen[pen.length - 1].x - pen[pen.length - 2].x, pen[pen.length - 1].y - pen[pen.length - 2].y) < 1e-6) pen.pop(); finishPen(false); ciClear(); toast(tr('Ligne terminée : cliquez pour en commencer une nouvelle.')); return; }
   if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (S.imgSel && !S.sel.size) { imgAct('imgDel'); return; } if (S.relSel && !S.sel.size && (document.activeElement === document.body || document.activeElement === cv || (document.activeElement && document.activeElement.id === 'rvc'))) { imgAct('relDel'); return; } if (S.ui.tool === 'nodes' && S.ne && (neSel().length || (S.ne.seg !== null && S.ne.seg !== undefined))) act('neDel'); else if (S.selDim) { S.dims = S.dims.filter(d => d.id !== S.selDim); S.selDim = null; commit(false); draw(); } else act('del'); return; }
+  if (k === 'Escape' && relVecPick) { relVecPick = null; relPanel(true); return; }
   if (k === 'Escape' && relSwPick) { relSwPick = null; relPanel(true); draw(); return; }
   if (k === 'Escape' && relClipPick) { act('relClipNo'); return; }
   if (k === 'Escape' && S.ui.tool === 'tabedit') { setTool('select'); return; }
