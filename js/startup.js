@@ -118,6 +118,7 @@ function imgAct(a) {
   if (a === 'relView') { VIEWS.d3 = true; VIEWS.userHid3 = false; viewsApply(); return true; }
   if (a === 'relGray') { relFromImage(); return true; }
   if (a === 'quit') { appQuit(); return true; }
+  if (a === 'relProbe') { relProbeMenu(document.querySelector('[data-act="relProbe"]')); return true; }
   if (a === 'relDome' || a === 'relExt' || a === 'relSweep' || a === 'relLoft' || a === 'relSpin') { relFromDrawing({ relDome: 'dome', relExt: 'extrude', relSweep: 'sweep', relLoft: 'loft', relSpin: 'spin' }[a]); return true; }
   const im = S.imgSel && imgById(S.imgSel);
   if (a === 'imgInsert') { $('#fImg').click(); return true; }

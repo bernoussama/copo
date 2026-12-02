@@ -437,6 +437,8 @@ function relMenu(x, cx, cy) { const A = S.relief.items, i = A.indexOf(x), n = A.
     { label: relFace(x) === 2 ? 'Usiner sur la face 1 (dessus)' : 'Usiner sur la face 2 (dessous)', fn: () => { relSetFace(x, relFace(x) === 2 ? 1 : 2); toast(trf('Relief usiné sur la face {f} : mettez à jour ses parcours.', { f: relFace(x) })); done(); } },
     { label: x.visible ? 'Masquer' : 'Afficher', fn: () => { x.visible = !x.visible; done(); } },
     { label: 'Créer le contour', fn: () => { sel(); relPanel(); act('relOutline'); } },
+    { label: 'Exporter en STL', fn: () => relExportStl(x) },
+    { label: 'Exporter en image (PNG)', fn: () => relExportPng(x) },
     '-',
     { label: 'Supprimer', ico: 'del', kbd: 'Suppr', danger: true, fn: () => { S.relSel = x.id; imgAct('relDel'); } }], cx, cy, x.name); }
 function bindRelPanel() {
@@ -668,6 +670,37 @@ function relSwDraw(C) { const it = curTab === 'relief' && relCur(); if (it && it
     for (const w of [a, b]) { ctx.beginPath(); ctx.arc(sx(w[0]), sy(w[1]), 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = bad ? '#d63b30' : '#1a9e6a'; ctx.stroke(); } /* poignées : glisser le long du rail */ });
   if (P && P.step === 1) { const a = m.f(...relRailAt(RR.A, P.tA)); ctx.fillStyle = col[0]; ctx.beginPath(); ctx.arc(sx(a[0]), sy(a[1]), 6, 0, 7); ctx.fill(); }
   ctx.restore(); }
+/* ======================= relief tiré d'un palpage (grille de points), export STL / PNG ======================= */
+function relFromProbe(g, flat) { if (!g || !g.z || g.z.filter(v => v != null).length < 4) { toast(tr('Palpage vide.')); return; }
+  const Z = typeof gridFilled === 'function' ? gridFilled(g) : g.z.map(v => +v || 0), n = g.nx, W = (g.nx - 1) * g.dx, H = (g.ny - 1) * g.dy;
+  let pa = 0, pb = 0, pc = 0; if (flat) { /* plan moyen (moindres carrés) retiré : pièce mal posée */ let sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, N = 0; for (let j = 0; j < g.ny; j++) for (let i = 0; i < n; i++) { const x = i * g.dx, y = j * g.dy, z = Z[j * n + i]; sx += x; sy += y; sz += z; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; N++; }
+    const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, N]], B = [sxz, syz, sz], det = M => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]), D = det(A); if (Math.abs(D) > 1e-12) { const col = k => A.map((r, i) => r.map((v, j) => j === k ? B[i] : v)); pa = det(col(0)) / D; pb = det(col(1)) / D; pc = det(col(2)) / D; } }
+  const at = (u, v) => { /* Catmull-Rom (bicubique) entre les points palpés : surface douce */ const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, P = (a, b) => Z[Math.max(0, Math.min(g.ny - 1, b)) * n + Math.max(0, Math.min(n - 1, a))], cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))), r = [];
+    for (let k = -1; k <= 2; k++) r.push(cr(P(i - 1, j + k), P(i, j + k), P(i + 1, j + k), P(i + 2, j + k), fu)); return cr(r[0], r[1], r[2], r[3], fv); };
+  const c = Math.max(W, H) / 1023, nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(H / c) + 1), h = new Float64Array(nx * ny); let lo = Infinity, hi = -Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = W * i / (nx - 1), y = H * (1 - j / (ny - 1)), z = at(x / g.dx, y / g.dy) - (flat ? pa * x + pb * y + pc : 0); h[j * nx + i] = z; lo = Math.min(lo, z); hi = Math.max(hi, z); }
+  const rg = Math.max(1e-6, hi - lo), d = new Uint16Array(nx * ny); for (let k = 0; k < d.length; k++) d[k] = 1 + Math.round((h[k] - lo) / rg * 65534);
+  relAdd({ kind: 'image', linked: false, top: 0, name: g.name + (flat ? ' ' + tr('(sans inclinaison)') : ''), x: g.x0 + W / 2, y: g.y0 + H / 2, w: W, h: H, rot: 0, zH: Math.max(0.05, +rg.toFixed(3)), z0: 0, invert: false, smooth: 0, mode: 'add', visible: true, probe: g.id }, { nx, ny, d });
+  if (curTab !== 'relief') setTab('relief'); relPanel(true); draw(); toast(trf('Relief créé depuis « {n} » : épaisseur {h} mm. « Inverser » donne le négatif (moule en creux).', { n: g.name, h: rg.toFixed(2) })); }
+function relProbeMenu(btn) { const L = (S.probe && S.probe.grids || []).filter(g => g.z && g.z.filter(v => v != null).length >= 4), imp = { label: 'Importer des points (CSV, XYZ)…', fn: () => { if (typeof cncGridImport === 'function') cncGridImport(); } };
+  if (!L.length) { toast(tr('Aucun palpage dans le projet : onglet Usiner › Palper › Palper une surface, ou importez un fichier de points.')); if (typeof cncGridImport === 'function') cncGridImport(); return; }
+  const r = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : { left: 200, bottom: 200 }, it = [];
+  for (const g of L.slice().reverse()) { it.push({ label: g.name + ' · ' + g.nx + ' × ' + g.ny, fn: () => relFromProbe(g, false) }); it.push({ label: '   ' + tr('sans l’inclinaison générale'), fn: () => relFromProbe(g, true) }); }
+  cmOpen([...it, '-', imp], r.left, r.bottom, tr('Relief depuis un palpage')); }
+function relDl(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function relExportStl(x) { const g0 = relGrid[x.id]; if (!g0) return toast(tr('Relief encore en chargement.')); const K = Math.max(1, Math.ceil(Math.max(g0.nx, g0.ny) / 360)), nx = Math.ceil(g0.nx / K), ny = Math.ceil(g0.ny / K), zh = +x.zH || 1, base = 1, inv = !!x.invert;
+  const H = (i, j) => { const v = g0.d[Math.min(g0.ny - 1, j * K) * g0.nx + Math.min(g0.nx - 1, i * K)]; if (!v) return 0; const t = (v - 1) / 65534; return (inv ? 1 - t : t) * zh; }, X = i => -x.w / 2 + x.w * i / (nx - 1), Y = j => x.h / 2 - x.h * j / (ny - 1);
+  const T = []; const tri = (a, b, c) => T.push(a, b, c); const P = (i, j, top) => [X(i), Y(j), top ? base + H(i, j) : 0];
+  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) { tri(P(i, j, 1), P(i, j + 1, 1), P(i + 1, j, 1)); tri(P(i + 1, j, 1), P(i, j + 1, 1), P(i + 1, j + 1, 1)); tri(P(i, j, 0), P(i + 1, j, 0), P(i, j + 1, 0)); tri(P(i + 1, j, 0), P(i + 1, j + 1, 0), P(i, j + 1, 0)); }
+  const wall = (pts) => { for (let k = 0; k + 1 < pts.length; k++) { const [a, b] = [pts[k], pts[k + 1]], A1 = P(a[0], a[1], 1), B1 = P(b[0], b[1], 1), A0 = P(a[0], a[1], 0), B0 = P(b[0], b[1], 0); tri(A0, B0, A1); tri(A1, B0, B1); } };
+  const e = (f, n) => Array.from({ length: n }, (_, k) => f(k)); wall(e(k => [k, ny - 1], nx)); wall(e(k => [nx - 1, ny - 1 - k], ny)); wall(e(k => [nx - 1 - k, 0], nx)); wall(e(k => [0, k], ny));
+  const nT = T.length / 3, buf = new ArrayBuffer(84 + nT * 50), dv = new DataView(buf); dv.setUint32(80, nT, true); let o = 84;
+  for (let t = 0; t < nT; t++) { const [a, b, c] = [T[3 * t], T[3 * t + 1], T[3 * t + 2]], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...nn) || 1;
+    for (const q of [nn.map(z => z / l), a, b, c]) for (const z of q) { dv.setFloat32(o, z, true); o += 4; } o += 2; }
+  relDl((x.name || 'relief').replace(/[^\w\- ]+/g, '_') + '.stl', new Blob([buf], { type: 'model/stl' })); toast(trf('STL exporté : {w} × {h} mm, relief de {z} mm sur un socle de 1 mm.', { w: x.w.toFixed(1), h: x.h.toFixed(1), z: zh.toFixed(2) })); }
+function relExportPng(x) { const g = relGrid[x.id]; if (!g) return toast(tr('Relief encore en chargement.')); const cv = document.createElement('canvas'); cv.width = g.nx; cv.height = g.ny; const c2 = cv.getContext('2d'), im = c2.createImageData(g.nx, g.ny);
+  for (let k = 0; k < g.d.length; k++) { const v = g.d[k], t = v ? (v - 1) / 65534 : 0, b = Math.round((x.invert ? 1 - t : t) * 255); im.data[4 * k] = im.data[4 * k + 1] = im.data[4 * k + 2] = v ? b : 0; im.data[4 * k + 3] = 255; } c2.putImageData(im, 0, 0);
+  cv.toBlob(b => { relDl((x.name || 'relief').replace(/[^\w\- ]+/g, '_') + '.png', b); toast(trf('Image exportée : blanc = {z} mm, noir = 0 ; {w} × {h} mm.', { z: (+x.zH).toFixed(2), w: x.w.toFixed(1), h: x.h.toFixed(1) })); }, 'image/png'); }
 /* ======================= dôme et raccord : même logique « Sélectionner » que les autres outils =======================
    dôme : G.polys = contours fermés (G.rids) ; raccord : G.polys = [contour extérieur (bas), contour intérieur (haut)] */
 function relDoReady(G) { const ok = p => p && p.pts && p.pts.length > 2; return G.type === 'loft' ? !!(G.polys && ok(G.polys[0]) && ok(G.polys[1])) : !!(G.polys && G.polys.length && G.polys.every(ok)); }

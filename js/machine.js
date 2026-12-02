@@ -640,6 +640,7 @@ function build() {
   tabVis(); ctlRender();
 }
 function tabVis() { if (tabBtn) tabBtn.hidden = !CF.on; if (!CF.on && curTab === 'usiner') setTab('parcours'); }
+window.cncGridImport = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.map,.probe'; f.onchange = async () => { const x = f.files[0]; if (x) gpImport(await x.text(), x.name.replace(/\.[^.]+$/, '')); }; f.click(); };
 window.cncState = () => ({ st: K.st, busy: K.busy, conn: conn(), moving: moving(), prog: !!K.prog, wsz: !!K.ws.z, kind: K.kind, sim: !!K.sim, log: LOG.slice(-6).map(x => x.t) }); /* état lu par les tests */
 window.cncOpenGcode = () => { if (curTab !== 'usiner' && tabBtn) tabBtn.click(); if (K.prog) { toast(tr('Usinage en cours.')); return; } if (extInp) extInp.click(); };
 window.cncCleanTrail = () => { if (K.prog) { K.trail0 = Math.max(0, K.doneK); K.trail = []; view3d(); ovRender(); return; } /* pendant l'usinage : le tracé repart d'ici */ K.doneTps = new Set(); K.pts = null; K.doneK = -1; K.trail0 = 0; K.trail = []; K.finished = false; view3d(); ovRender(); };
