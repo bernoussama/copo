@@ -69,9 +69,10 @@ function drawImgHandles(C) {
 function resizeCur(dx, dy) { let a = Math.atan2(dy, dx) * 180 / Math.PI; a = ((a % 180) + 180) % 180; return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize'; }
 function imgCursor(X, Y) { const h = relHandleAt(X, Y) || imgHandleAt(X, Y); if (!h) return null; if (h.kind === 'irot') return ROT_CUR; const im = h.im, w = [im.x + (im.x - h.anchor[0]), im.y + (im.y - h.anchor[1])]; return resizeCur(sx(w[0]) - sx(im.x), sy(w[1]) - sy(im.y)); }
 /* agrandissement : le coin ou le bord tiré s'aimante aux points (brut, nœuds, milieux…) et, objet droit, aux lignes du brut (bords, milieu) et aux repères */
-function imgSizeSnap(q, e) { if (e && e.altKey) return { p: q }; const was = S.ui.snapStock; S.ui.snapStock = true; let r; try { r = snap(q); } finally { S.ui.snapStock = was; } if (snapMark && snapMark.k !== 'gd') return { p: r, pt: true };
-  snapMark = null; const tol = 8 / S.view.s, best = (v, L) => { let b = null; for (const c of L) { const d = Math.abs(c - v); if (d <= tol && (!b || d < b.d)) b = { c, d }; } return b; };
-  const G = S.guides || {}, bx = best(q[0], [0, S.stock.w, S.stock.w / 2, ...(G.x || [])]), by = best(q[1], [0, S.stock.h, S.stock.h / 2, ...(G.y || [])]); return { p: [bx ? bx.c : q[0], by ? by.c : q[1]], bx, by }; }
+function imgSizeSnap(q, e, sq) { if (e && e.altKey) return { p: q };
+  const tol = 8 / S.view.s, best = (v, L) => { let b = null; for (const c of L) { const d = Math.abs(c - v); if (d <= tol && (!b || d < b.d)) b = { c, d }; } return b; };
+  if (sq) { /* objet droit : les bords et le milieu du brut, et les repères, passent avant les points (sinon un nœud proche l'emportait et le bord ne s'aimantait plus) */ const G = S.guides || {}, ox = +S.stock.offX || 0, oy = +S.stock.offY || 0, bx = best(q[0], [ox, ox + S.stock.w, ox + S.stock.w / 2, ...(G.x || [])]), by = best(q[1], [oy, oy + S.stock.h, oy + S.stock.h / 2, ...(G.y || [])]); if (bx || by) { snapMark = null; return { p: [bx ? bx.c : q[0], by ? by.c : q[1]], bx, by }; } }
+  const was = S.ui.snapStock; S.ui.snapStock = true; let r; try { r = snap(q); } finally { S.ui.snapStock = was; } if (snapMark && snapMark.k !== 'gd') return { p: r, pt: true }; snapMark = null; return { p: q }; }
 const imgSquare = im => Math.abs(((im.rot || 0) % 90 + 90) % 90) < 1e-6;
 // déplacement d'une image ou d'un relief : le centre, les coins et les milieux des côtés s'accrochent aux points (brut, nœuds, milieux, intersections, centres…) ;
 // sinon les bords et le centre s'alignent sur les repères et le brut, et le centre suit la grille
@@ -91,7 +92,7 @@ function imgDragMove(D, p, e) {
   else if (D.mode === 'iscale') {
     const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], d = [p[0] - D.anchor[0], p[1] - D.anchor[1]];
     let w = Math.max(1, (d[0] * u[0] + d[1] * u[1]) * D.sgn[0]), h = Math.max(1, (d[0] * v[0] + d[1] * v[1]) * D.sgn[1]), sk = null;
-    { const cw = [D.anchor[0] + u[0] * D.sgn[0] * w + v[0] * D.sgn[1] * h, D.anchor[1] + u[1] * D.sgn[0] * w + v[1] * D.sgn[1] * h], S2 = imgSizeSnap(cw, e); /* coin tiré : aimanté */
+    { const cw = [D.anchor[0] + u[0] * D.sgn[0] * w + v[0] * D.sgn[1] * h, D.anchor[1] + u[1] * D.sgn[0] * w + v[1] * D.sgn[1] * h], S2 = imgSizeSnap(cw, e, imgSquare(im)); /* coin tiré : aimanté */
       if (S2.pt || (imgSquare(im) && (S2.bx || S2.by))) { const dd = [S2.p[0] - D.anchor[0], S2.p[1] - D.anchor[1]], ws = Math.max(1, (dd[0] * u[0] + dd[1] * u[1]) * D.sgn[0]), hs = Math.max(1, (dd[0] * v[0] + dd[1] * v[1]) * D.sgn[1]);
         if (e.shiftKey) { if (S2.pt) { w = ws; h = hs; } else { const ax = Math.abs(u[0]) > 0.5; if (S2.bx) { if (ax) w = ws; else h = hs; } if (S2.by) { if (ax) h = hs; else w = ws; } } }
         else { const kw = ws / D.w0, kh = hs / D.h0, k0 = Math.max(w / D.w0, h / D.h0), useW = S2.pt ? Math.abs(kw - k0) <= Math.abs(kh - k0) : (Math.abs(u[0]) > 0.5 ? !!S2.bx && (!S2.by || S2.bx.d <= S2.by.d) : !!S2.by && (!S2.bx || S2.by.d <= S2.bx.d)); sk = useW ? kw : kh; } } }
@@ -102,7 +103,7 @@ function imgDragMove(D, p, e) {
   } else if (D.mode === 'iedge') { // poignée de côté : une seule dimension, côté opposé fixe
     const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], d = [p[0] - D.anchor[0], p[1] - D.anchor[1]], ax = D.sgn[0] ? u : v, sg = D.sgn[0] || D.sgn[1];
     const ds = (d[0] * ax[0] + d[1] * ax[1]) * sg; if (D.off === undefined) { const d0 = [D.p0[0] - D.anchor[0], D.p0[1] - D.anchor[1]]; D.off = (d0[0] * ax[0] + d0[1] * ax[1]) * sg - (D.sgn[0] ? D.w0 : D.h0); } let L = Math.max(1, ds - D.off); if (e.ctrlKey || e.metaKey) L = Math.max(1, Math.round(L));
-    else { const ew = [D.anchor[0] + ax[0] * sg * L, D.anchor[1] + ax[1] * sg * L], S2 = imgSizeSnap(ew, e), wx = Math.abs(ax[0]) > 0.5; /* bord tiré : aimanté au brut, aux repères, aux points */
+    else { const ew = [D.anchor[0] + ax[0] * sg * L, D.anchor[1] + ax[1] * sg * L], S2 = imgSizeSnap(ew, e, imgSquare(im)), wx = Math.abs(ax[0]) > 0.5; /* bord tiré : aimanté au brut, aux repères, aux points */
       if (S2.pt) { const dd = [S2.p[0] - D.anchor[0], S2.p[1] - D.anchor[1]]; L = Math.max(1, (dd[0] * ax[0] + dd[1] * ax[1]) * sg); }
       else if (imgSquare(im) && (wx ? S2.bx : S2.by)) { const dd = [S2.p[0] - D.anchor[0], S2.p[1] - D.anchor[1]]; L = Math.max(1, (dd[0] * ax[0] + dd[1] * ax[1]) * sg); } else snapMark = null; }
     if (D.sgn[0]) im.w = L; else im.h = L; // poignée de côté : seule cette dimension change

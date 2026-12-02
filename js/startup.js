@@ -367,7 +367,7 @@ async function tplSaveAs() { closeMenus(); if (!projHasWork()) return toast(tr('
   const L = await tplAll(), ex = L.find(x => x.name.toLowerCase() === nm.toLowerCase()); if (ex && !(window.confirm && window.confirm(trf('Le modèle « {n} » existe déjà. Le remplacer ?', { n: ex.name })))) return;
   try { const o = tplText(); await tplPut({ key: ex ? ex.key : 'tpl:' + uid(), name: nm, when: Date.now(), text: JSON.stringify(o), thumb: projThumb(o) }); toast(trf('Modèle « {n} » enregistré : il est sur l’écran d’accueil (Fichier › Nouveau à partir d’un modèle).', { n: nm })); } catch { toast(tr('Copie impossible : la mémoire du navigateur est pleine.')); } }
 /* un modèle ouvre toujours un document « Sans titre » : Ctrl+S demande un nom, le modèle n'est jamais écrasé */
-function tplStart(text, name) { openProjectText(text); projKeep(null); setCurFile(''); projDirty(false); hist = [histEntry(null)]; delete hist[0].full; hi = 0; if (name) toast(trf('Nouveau document à partir du modèle « {n} ».', { n: name })); }
+function tplStart(text, name) { openProjectText(text); projKeep(null); setCurFile(''); if (S.meta) S.meta.name = ''; /* nouveau projet : pas le nom du projet d'où vient le modèle (on risquait d'écraser ce fichier) */ projDirty(false); hist = [histEntry(null)]; delete hist[0].full; hi = 0; if (name) toast(trf('Nouveau document à partir du modèle « {n} ».', { n: name })); }
 async function tplOpen(key) { const e = await tplGet(key); if (!e) return toast(tr('Modèle introuvable.')); if (!(await projGuard())) return; tplStart(e.text, e.name); }
 function tplDefKey() { return LS.get('copo.tplDef') || ''; }
 async function tplExport(key) { const e = await tplGet(key); if (!e) return; const nm = e.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'modele';
@@ -880,7 +880,7 @@ function projAskSave(next) {
   return new Promise(res => {
     const w = coMk('cowel cw-ask'); w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'caT');
     const T = coT, cur = (typeof curFile === 'string' && curFile) ? curFile.replace(/\.(copo|json)$/i, '') : T('Sans titre');
-    w.innerHTML = '<div class="about-card"><b id="caT" style="font-size:15px">' + escHtml(trf('Enregistrer « {f} » avant de continuer ?', { f: cur })) + '</b><p>' + escHtml(next ? trf('Le projet en cours a des modifications non enregistrées ; ouvrir « {n} » va le remplacer.', { n: next }) : tr('Le projet en cours a des modifications non enregistrées ; il va être remplacé.')) + '</p>'
+    w.innerHTML = '<div class="about-card"><b id="caT" style="font-size:15px">' + escHtml(trf('Enregistrer « {f} » avant de continuer ?', { f: cur })) + '</b><p>' + escHtml(next === '#quit' ? tr('Le projet en cours a des modifications non enregistrées ; la fenêtre va se fermer.') : next ? trf('Le projet en cours a des modifications non enregistrées ; ouvrir « {n} » va le remplacer.', { n: next }) : tr('Le projet en cours a des modifications non enregistrées ; il va être remplacé.')) + '</p>'
       + '<div class="cw-btns"><button data-r="cancel">' + T('Annuler') + '</button><button data-r="discard">' + T('Ne pas enregistrer') + '</button><button class="primary" data-r="save">' + T('Enregistrer') + '</button></div></div>';
     const done = r => { w.remove(); res(r); };
     w.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) done(b.dataset.r); else if (e.target === w) done('cancel'); });
@@ -896,5 +896,5 @@ async function projGuard(next) {
 }
 /* application installée : Fichier › Quitter ferme la fenêtre (le travail en cours reste dans « Dernière session ») */
 function appStandalone() { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } }
-function appQuit() { window.close(); setTimeout(() => { if (!window.closed) toast(tr('Le navigateur n’autorise pas COPO à fermer cette fenêtre : fermez-la avec sa croix (ou Cmd+Q sur Mac). Votre travail est gardé dans « Dernière session ».')); }, 300); }
+async function appQuit() { if (typeof projGuard === 'function' && !(await projGuard('#quit'))) return; projDirty(false); /* rien à perdre : pas de deuxième question du navigateur */ window.close(); setTimeout(() => { if (!window.closed) toast(tr('Le navigateur n’autorise pas COPO à fermer cette fenêtre : fermez-la avec sa croix (ou Cmd+Q sur Mac). Votre travail est gardé dans « Dernière session ».')); }, 300); }
 document.querySelectorAll('.appOnly').forEach(x => { x.hidden = !appStandalone(); });

@@ -1160,6 +1160,7 @@ function act(a, btn) {
     case 'fontDir': $('#fFontDir').click(); return;
     case 'ufClear': { const b = $('#ufClear'); if (Date.now() - ufArm > 3000) { ufArm = Date.now(); b.textContent = 'Vider ?'; b.classList.add('armed'); setTimeout(() => { b.textContent = 'Vider'; b.classList.remove('armed'); }, 3000); return; } ufArm = 0; b.textContent = 'Vider'; b.classList.remove('armed'); idbClear().catch(() => { }); UF = UF.filter(u => u.src !== 'idb'); updateUFCount(); if (!$('#fpPop').hidden) fpOpen(true); toast('Dossier de polices vidé (les fichiers sur votre ordinateur ne sont pas touchés).'); return; }
     case 'save': projSave(false); return;
+    case 'quit': appQuit(); return;
     case 'saveAs': projSave(true); return;
     case 'undo': undo(); return;
     case 'redo': redo(); return;

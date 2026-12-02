@@ -529,6 +529,8 @@ const canStart = () => K.st === 'Idle' && !K.prog && !K.busy && conn() && (EXT ?
 async function progStart() {
   if (K.prog && K.st === 'Hold') { rt('~'); return; }
   if (!canStart()) { say('La machine doit être prête (à l’arrêt) avec des parcours à jour.'); return; }
+  if (K.homed && !(K.prog && K.prog.tc)) { const w = K.wco || [0, 0, 0], zH = w[2] > -0.5, xyH = Math.abs(w[0]) < 0.5 && Math.abs(w[1]) < 0.5; /* zéro pièce resté sur la prise d'origine machine : le programme partirait dans le vide */
+    if ((zH || xyH) && !confirm(tr(zH ? 'Le zéro Z de la pièce est à la hauteur de la prise d’origine machine : il n’a sans doute pas été fait, l’usinage se ferait dans le vide. Lancer quand même ?' : 'L’origine X Y de la pièce est au point de prise d’origine machine : elle n’a sans doute pas été faite. Lancer quand même ?'))) { U.vol = 3; ui(); return; } }
   if ((CF.guide || (EXT && !checks().every(c => c.ok))) && !U.launchOk) { startCheck(); return; } U.launchOk = false; // fichier G-code : commandes refusées signalées même sans les vérifications
   const P = progInfo(); K.finished = false; K.trail = []; K.doneK = -1; K.trail0 = 0; K.pts = P.pts; K.tool = P.tools[0] || null;
   K.prog = { L: P.L, i: 0, acked: 0, moved: false, all: false, tc: null, err: null, t0: Date.now(), cum: P.cum, tot: P.t, ext: !!P.ext };
@@ -979,7 +981,7 @@ const PTXT = { Z: 'Posez la plaque sur la pièce, sous la fraise. Approchez la f
 function originBody() {
   if (!conn()) return '<p class="cnc-m">Connectez d’abord la machine.</p>';
   const w = wpos(), dis = moving() && !(K.prog && K.prog.tc), st = S.stock, bl = typeof originKey === 'function' ? originKey(st) === 'bl' : true, o = stockO();
-  let h = '<div class="cnc-box info cnc-row" style="gap:10px"><svg width="70" height="50" viewBox="0 0 70 50" style="flex:none"><rect x="6" y="6" width="58" height="38" fill="var(--stock)" stroke="var(--stock-edge)"/><circle cx="' + (6 + 58 * Math.min(1, Math.max(0, o.ox / (+st.w || 1)))) + '" cy="' + (44 - 38 * Math.min(1, Math.max(0, o.oy / (+st.h || 1)))) + '" r="4.5" fill="var(--danger)"/></svg><span>Origine du projet : <b>' + esc(tr(originLabel(st))) + '</b>, Z0 sur ' + (st.originZ === 'bottom' ? '<b>la table</b>' : '<b>le dessus du brut</b>') + '.</span></div>';
+  let h = (allSet() && !K.prog ? '<div class="cnc-row" style="justify-content:space-between;margin-bottom:6px"><span class="cnc-s">✓ X Y Z définis</span><button class="cnc-btn sm" data-c="wsRedo">Refaire l’origine pièce</button></div>' : '') /* après un arrêt ou une erreur, les étapes se refont */ + '<div class="cnc-box info cnc-row" style="gap:10px"><svg width="70" height="50" viewBox="0 0 70 50" style="flex:none"><rect x="6" y="6" width="58" height="38" fill="var(--stock)" stroke="var(--stock-edge)"/><circle cx="' + (6 + 58 * Math.min(1, Math.max(0, o.ox / (+st.w || 1)))) + '" cy="' + (44 - 38 * Math.min(1, Math.max(0, o.oy / (+st.h || 1)))) + '" r="4.5" fill="var(--danger)"/></svg><span>Origine du projet : <b>' + esc(tr(originLabel(st))) + '</b>, Z0 sur ' + (st.originZ === 'bottom' ? '<b>la table</b>' : '<b>le dessus du brut</b>') + '.</span></div>';
   if (K.prog && K.prog.tc) h += '<div class="cnc-box warn"><b class="t">Changement d’outil en cours</b>Refaites seulement le <b>Z</b> (fenêtre de droite).</div>';
   if (K.originLost) h += '<div class="cnc-box warn"><b class="t">Origine pièce à refaire</b>Sans fins de course, un arrêt pendant un mouvement fait perdre la position.</div>';
   if (K.g54 && K.g54.some(v => Math.abs(v) > 0.001) && !allSet() && !K.originLost) h += '<div class="cnc-box"><b class="t">Origine enregistrée dans la machine</b>G54 : X ' + f2(K.g54[0]) + ' · Y ' + f2(K.g54[1]) + ' · Z ' + f2(K.g54[2]) + '<div style="margin-top:6px"><button class="cnc-btn sm" data-c="keepG54">La reprendre (même pièce, même fraise)</button></div></div>';
@@ -1240,6 +1242,7 @@ async function onClick(e) {
     case 'zero': setZero(b.dataset.a, 0); break;
     case 'zeroAll': zeroAll(); break;
     case 'keepG54': keepG54(); break;
+    case 'wsRedo': K.ws = { x: false, y: false, z: false }; K.finished = false; U.vol = 3; ui(); say('Refaites l’origine pièce : X et Y, puis Z.'); break;
     case 'goto': gotoOrigin(); break;
     case 'go4': U.vol = 4; panel(); break;
     case 'face': { const nf = +b.dataset.v === 2 ? 2 : 1; if (nf === (U.face === 2 ? 2 : 1)) break;
