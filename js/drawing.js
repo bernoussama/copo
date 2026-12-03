@@ -122,8 +122,8 @@ function drawOverlaps() {
 }
 // accrochage aux objets : extrémités, milieux, intersections, centres d'arcs, tangentes
 let snapVer = 0, snapCacheV = -1, snapCache = null, cenHint = [];
-const SNAP_KEY = { end: 'snapEnd', mid: 'snapMid', int: 'snapInt', cen: 'snapCen', tan: 'snapTan', on: 'snapOn' }, SNAP_LBL = { ext: 'Prolongement', end: 'Extrémité', mid: 'Milieu', int: 'Intersection', cen: 'Centre', tan: 'Tangente', on: 'Sur le tracé', org: 'Origine', hor: 'Horizontale', ver: 'Verticale', ang: 'Angle', stk: 'Brut', gd: 'Repère' }; const SNAP_EN = { ext: 'Extension', end: 'Endpoint', mid: 'Midpoint', int: 'Intersection', cen: 'Center', tan: 'Tangent', on: 'On the path', org: 'Origin', hor: 'Horizontal', ver: 'Vertical', ang: 'Angle', stk: 'Stock', gd: 'Guide' }; // libellés dessinés dans la vue 2D : « Milieu » et « Centre » ont un sens propre ici
-const snapOff = false;
+const SNAP_KEY = { end: 'snapEnd', mid: 'snapMid', int: 'snapInt', cen: 'snapCen', tan: 'snapTan', on: 'snapOn' }, SNAP_LBL = { ext: 'Prolongement', end: 'Extrémité', mid: 'Milieu', int: 'Intersection', cen: 'Centre', tan: 'Tangente', on: 'Sur le tracé', org: 'Origine', hor: 'Horizontale', ver: 'Verticale', ang: 'Angle', stk: 'Brut', stkL: 'Bord du brut', gd: 'Repère' }; const SNAP_EN = { ext: 'Extension', end: 'Endpoint', mid: 'Midpoint', int: 'Intersection', cen: 'Center', tan: 'Tangent', on: 'On the path', org: 'Origin', hor: 'Horizontal', ver: 'Vertical', ang: 'Angle', stk: 'Stock', stkL: 'Stock edge', gd: 'Guide' }; // libellés dessinés dans la vue 2D : « Milieu » et « Centre » ont un sens propre ici
+const snapIsOff = () => S.ui.snapAll === false; // aimant général de la barre du bas : coupe toute l'accroche, les réglages détaillés restent (1.559)
 /* points d'accroche gardés par forme (tracé, nœuds, fermeture) et intersections gardées par paire de formes : après une modification, seul ce qui touche la forme modifiée est recalculé. Même contenu et même ordre que le calcul complet */
 const SNAPSH = new WeakMap(), SNAPINT = new WeakMap();
 function snapShape(s) {
@@ -168,10 +168,11 @@ const snapTol = () => (+S.ui.snapR || 9) / S.view.s;
 // point de la sélection saisi au clic (nœud, extrémité, milieu ou centre proche du curseur) : il servira de point d'accroche pendant le déplacement
 function moveAnchor(p) { const tol = snapTol(); let best = null, bd = tol; for (const sh of selShapes()) { for (const n of sh.nodes) { const d = Math.hypot(n.x - p[0], n.y - p[1]); if (d < bd) { bd = d; best = [n.x, n.y]; } } } if (best) return best; const C = getSnapCache(); for (const c of C.pts) { if (!c.ids.some(id => S.sel.has(id)) || c.k === 'int') continue; const d = hyp(c.p, p); if (d < bd) { bd = d; best = c.p.slice(); } } return best; }
 function snap(p, excl, opt) {
-  snapMark = null; const tol = snapTol(); if (snapOff) return p.slice();
-  const pen0 = { end: 0, int: 0.5, stk: 0.5, org: 0, cen: 1, mid: 1.5, tan: 2, on: 3.5, ext: 4 }; let best = null, bd = tol;
+  snapMark = null; const tol = snapTol(); if (snapIsOff()) { const q = p.slice(); return q; }
+  const pen0 = { end: 0, int: 0.5, stk: 0.5, stkL: 3, org: 0, cen: 1, mid: 1.5, tan: 2, on: 3.5, ext: 4 }; let best = null, bd = tol;
   const consider = (q, k, ref) => { if (SNAP_KEY[k] && S.ui[SNAP_KEY[k]] === false) return; const d = hyp(q, p) + pen0[k] / S.view.s; if (d < bd) { bd = d; best = { p: q, k, ref: ref || null }; } };
   if (S.ui.snapStock) for (const q of stockPts()) consider(q, 'stk');
+  if (S.ui.snapStock) { const w = S.stock.w, h = S.stock.h, gs = S.ui.snapGrid ? S.ui.gridStep : 0, gr = v => gs ? Math.round(v / gs) * gs : v, cx = Math.max(0, Math.min(w, gr(p[0]))), cy = Math.max(0, Math.min(h, gr(p[1]))); for (const q of [[cx, 0], [cx, h], [0, cy], [w, cy]]) consider(q, 'stkL'); } // n'importe quel point des bords du brut (1.559)
   if (S.ui.snapVert || S.ui.snapStock || S.ui.snapGuide !== false) consider(originOf(S.stock), 'org'); // l'origine (X0 Y0) est toujours un point d'accroche
   cenHint = [];
   if (S.ui.snapVert) {
@@ -209,7 +210,7 @@ function snap(p, excl, opt) {
 }
 // alignement des bords et du centre d'une sélection déplacée sur les repères et le brut
 function moveAlign(b, dx, dy) {
-  if (!b || snapOff) return [dx, dy]; const tol = snapTol(), Lx = [], Ly = [];
+  if (!b || snapIsOff()) return [dx, dy]; const tol = snapTol(), Lx = [], Ly = [];
   if (S.ui.snapGuide !== false) { Lx.push(...S.guides.x.map(v => [v, 'gd'])); Ly.push(...S.guides.y.map(v => [v, 'gd'])); }
   if (S.ui.snapStock) { const w = S.stock.w, h = S.stock.h; Lx.push([0, 'stk'], [w / 2, 'stk'], [w, 'stk']); Ly.push([0, 'stk'], [h / 2, 'stk'], [h, 'stk']); }
   if (!Lx.length && !Ly.length) return [dx, dy];
@@ -220,10 +221,10 @@ function moveAlign(b, dx, dy) {
   return [dx, dy];
 }
 // ---------- fenêtre Règles d'accroche ----------
-const SNAP_PREF = ['snapGrid', 'gridStep', 'snapGuide', 'snapStock', 'snapR', 'snapVert', 'snapEnd', 'snapMid', 'snapInt', 'snapCen', 'snapTan', 'snapOn', 'showGrid', 'showTP', 'tpLabels', 'showCut', 'showOver', 'showEnds'];
-const SNAP_DEF = { snapGrid: true, gridStep: 1, snapGuide: true, snapStock: false, snapR: 9, snapVert: true, snapEnd: true, snapMid: true, snapInt: true, snapCen: true, snapTan: true, snapOn: true, showGrid: true, showTP: true, tpLabels: false, showCut: true, showOver: true, showEnds: true };
+const SNAP_PREF = ['snapGrid', 'gridStep', 'snapGuide', 'snapStock', 'snapAll', 'snapR', 'snapVert', 'snapEnd', 'snapMid', 'snapInt', 'snapCen', 'snapTan', 'snapOn', 'showGrid', 'showTP', 'tpLabels', 'showCut', 'showOver', 'showEnds'];
+const SNAP_DEF = { snapGrid: true, gridStep: 1, snapGuide: true, snapStock: true, snapAll: true, snapR: 9, snapVert: true, snapEnd: true, snapMid: true, snapInt: true, snapCen: true, snapTan: true, snapOn: true, showGrid: true, showTP: true, tpLabels: false, showCut: true, showOver: true, showEnds: true };
 function snapSave() { const o = {}; for (const k of SNAP_PREF) o[k] = S.ui[k]; try { LS.set('copo.snap', JSON.stringify(o)); } catch { } }
-function snapLoad() { let o = {}; try { o = JSON.parse(LS.get('copo.snap') || '{}') || {}; } catch { } for (const k of SNAP_PREF) S.ui[k] = k in o ? o[k] : (k in S.ui ? S.ui[k] : SNAP_DEF[k]); }
+function snapLoad() { let o = {}; try { o = JSON.parse(LS.get('copo.snap') || '{}') || {}; } catch { } if (Object.keys(o).length && !('snapAll' in o)) o.snapStock = true; /* 1.559 : l'accroche au brut est activée par défaut, aussi pour les réglages enregistrés avant */ for (const k of SNAP_PREF) S.ui[k] = k in o ? o[k] : (k in S.ui ? S.ui[k] : SNAP_DEF[k]); }
 function snapBarSync() { const gs = $('#gridStep'); if ([...gs.options].some(o => Math.abs(+o.value - S.ui.gridStep) < 1e-9)) gs.value = String([...gs.options].find(o => Math.abs(+o.value - S.ui.gridStep) < 1e-9).value); refreshToggles(); }
 function snapFill() {
   $$('#cfg [data-sw]').forEach(c => { c.checked = S.ui[c.dataset.sw] !== false && !!S.ui[c.dataset.sw]; });
@@ -242,6 +243,7 @@ function drawSnapMark(C) {
   else if (m.k === 'mid') { ctx.moveTo(X, Y - 6); ctx.lineTo(X + 6, Y + 5); ctx.lineTo(X - 6, Y + 5); ctx.closePath(); }
   else if (m.k === 'int') { ctx.moveTo(X - 6, Y - 6); ctx.lineTo(X + 6, Y + 6); ctx.moveTo(X + 6, Y - 6); ctx.lineTo(X - 6, Y + 6); }
   else if (m.k === 'gd') { ctx.moveTo(X, Y - 7); ctx.lineTo(X + 7, Y); ctx.lineTo(X, Y + 7); ctx.lineTo(X - 7, Y); ctx.closePath(); }
+  else if (m.k === 'stkL') { ctx.moveTo(X - 9, Y - 9); ctx.lineTo(X + 9, Y + 9); ctx.rect(X - 4, Y - 4, 8, 8); }
   else if (m.k === 'stk') { ctx.rect(X - 5, Y - 5, 10, 10); ctx.moveTo(X - 5, Y - 5); ctx.lineTo(X + 5, Y + 5); }
   else if (m.k === 'hor' || m.k === 'ver' || m.k === 'ang' || m.k === 'ext') { ctx.stroke(); ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx(m.from[0]), sy(m.from[1])); ctx.lineTo(X, Y); ctx.stroke(); ctx.restore(); ctx.beginPath(); ctx.arc(X, Y, 4, 0, 7); }
   else if (m.k === 'org') { ctx.arc(X, Y, 7, 0, 7); ctx.moveTo(X - 11, Y); ctx.lineTo(X + 11, Y); ctx.moveTo(X, Y - 11); ctx.lineTo(X, Y + 11); }

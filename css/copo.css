@@ -679,3 +679,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 /* palper une surface */
 .cnc-gmap{display:block;margin:6px 0 2px;border-radius:4px;max-height:260px}
 .cnc-gp{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+#snapBar.snapoff .tg:not([data-tgl="snapAll"]),#snapBar.snapoff select{opacity:.4} /* aimant général coupé : les autres réglages d'accroche restent mais n'agissent plus (1.559) */

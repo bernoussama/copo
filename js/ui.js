@@ -46,7 +46,7 @@ cv.addEventListener('pointerdown', e => {
       else if (hi) { const was = S.imgSel === hi.id; if (!was) { IXF = false; selectImg(hi.id); } drag = { mode: 'imove', im: hi, off: [hi.x - p[0], hi.y - p[1]], toggleXf: was, X0: X, Y0: Y }; }
       else if (hr && !$('#tpWin').hidden) { tpRelPick(hr.id); }
       else if (hr && e.shiftKey && S.relSel && S.relSel !== hr.id) { relMulti.add(S.relSel); if (relMulti.has(hr.id)) relMulti.delete(hr.id); else relMulti.add(hr.id); selectRel(hr.id, true); toast(trf('{n} reliefs sélectionnés : alignez-les ou répartissez-les (Dessin › Aligner et répartir).', { n: relSelIds().length })); }
-      else if (hr) { const was = S.relSel === hr.id; if (!was) { RXF = false; selectRel(hr.id); if (curTab !== 'relief') setTab('relief'); } drag = { mode: 'imove', im: hr, off: [hr.x - p[0], hr.y - p[1]], rel: true, toggleXf: was, X0: X, Y0: Y }; relDragPrep(hr); }
+      else if (hr) { const was = S.relSel === hr.id; if (!was) { RXF = false; selectRel(hr.id); if (curTab !== 'relief') setTab('relief'); } drag = { mode: 'imove', im: hr, off: [hr.x - p[0], hr.y - p[1]], gx0: hr.x, gy0: hr.y, rel: true, toggleXf: was, X0: X, Y0: Y }; relDragPrep(hr); }
       else { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel && !swKeep) { S.relSel = null; relPanel(); } if (!e.shiftKey) S.sel.clear(); renderSel(); drag = { mode: 'band', sx0: X, sy0: Y, sx1: X, sy1: Y }; }
     }
   } else if (t === 'nodes') nodesDown(p, e, X, Y);
@@ -215,7 +215,7 @@ function endPointer(e) {
   else if (D.mode === 'srot') { cv.style.cursor = ROT_CUR; if (D.moved) { for (const [s, , r0] of D.orig) s.rot = normDeg(r0 + D.ang); commit(); renderSel(); } }
   else if (D.mode === 'sscale') { if (D.moved) { commit(); renderSel(); } }
   else if (D.mode === 'tabdrag') { if (!D.moved) D.tp.p.tabPts.splice(D.idx, 1); tabChanged(D.tp); }
-  else if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.rel) { relDragEnd(); if (D.moved) { relBump(); relDirty = true; commit(false); draw(); } else { if (D.toggleXf) { RXF = !RXF; draw(); } relBarShow('cw', X, Y); } relPanel(); } else { if (D.moved) commit(false); else if (D.toggleXf) { IXF = !IXF; draw(); } renderImgPanel(); } }
+  else if (D.mode === 'imove' || D.mode === 'iscale' || D.mode === 'irot' || D.mode === 'iedge') { if (D.rel) { relDragEnd(); if (D.moved) { relGenFollowEnd(D, D.im); relBump(); relDirty = true; commit(false); draw(); } else { if (D.toggleXf) { RXF = !RXF; draw(); } relBarShow('cw', X, Y); } relPanel(); } else { if (D.moved) commit(false); else if (D.toggleXf) { IXF = !IXF; draw(); } renderImgPanel(); } }
   else if (D.mode === 'node' || D.mode === 'handle' || D.mode === 'arcctl') { if (D.moved) commit(); }
   else if (D.mode === 'nband') {
     if (Math.abs(D.sx1 - D.sx0) + Math.abs(D.sy1 - D.sy0) <= 4) { if (!D.add) { S.ne = null; S.sel.clear(); renderSel(); } }
@@ -1041,7 +1041,7 @@ function doNest() {
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b); });
 let openMenu = null;
 function closeMenus() { $$('.msubw.on').forEach(w => { w.classList.remove('on'); w.firstElementChild.setAttribute('aria-expanded', 'false'); }); $$('.mdrop').forEach(d => d.hidden = true); $$('.mtop').forEach(b => b.setAttribute('aria-expanded', 'false')); openMenu = null; }
-function refreshToggles() { $$('[data-tgl]').forEach(b => { const on = S.ui[b.dataset.tgl] !== false && !!S.ui[b.dataset.tgl]; b.classList.toggle('on', on); if (b.classList.contains('tg')) b.setAttribute('aria-pressed', on); }); }
+function refreshToggles() { $$('[data-tgl]').forEach(b => { const on = S.ui[b.dataset.tgl] !== false && !!S.ui[b.dataset.tgl]; b.classList.toggle('on', on); if (b.classList.contains('tg')) b.setAttribute('aria-pressed', on); });  const sb = $('#snapBar'); if (sb) sb.classList.toggle('snapoff', S.ui.snapAll === false); }
 $$('.mtop').forEach(b => {
   b.onclick = e => { e.stopPropagation(); const d = b.nextElementSibling, was = !d.hidden; closeMenus(); if (!was) { refreshToggles(); d.hidden = false; b.setAttribute('aria-expanded', 'true'); openMenu = b; } };
   b.onmouseenter = () => { if (openMenu && openMenu !== b) b.click(); };

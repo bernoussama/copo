@@ -69,26 +69,26 @@ function drawImgHandles(C) {
 function resizeCur(dx, dy) { let a = Math.atan2(dy, dx) * 180 / Math.PI; a = ((a % 180) + 180) % 180; return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize'; }
 function imgCursor(X, Y) { const h = relHandleAt(X, Y) || imgHandleAt(X, Y); if (!h) return null; if (h.kind === 'irot') return ROT_CUR; const im = h.im, w = [im.x + (im.x - h.anchor[0]), im.y + (im.y - h.anchor[1])]; return resizeCur(sx(w[0]) - sx(im.x), sy(w[1]) - sy(im.y)); }
 /* agrandissement : le coin ou le bord tiré s'aimante aux points (brut, nœuds, milieux…) et, objet droit, aux lignes du brut (bords, milieu) et aux repères */
-function imgSizeSnap(q, e, sq) { if (e && e.altKey) return { p: q };
+function imgSizeSnap(q, e, sq) { if ((e && e.altKey) || snapIsOff()) return { p: q }; /* 1.559 : l'aimant général et le bouton « Brut » de la barre d'accroche s'appliquent aussi aux images et aux reliefs */
   const tol = 8 / S.view.s, best = (v, L) => { let b = null; for (const c of L) { const d = Math.abs(c - v); if (d <= tol && (!b || d < b.d)) b = { c, d }; } return b; };
-  if (sq) { /* objet droit : les bords et le milieu du brut, et les repères, passent avant les points (sinon un nœud proche l'emportait et le bord ne s'aimantait plus) */ const G = S.guides || {}, ox = +S.stock.offX || 0, oy = +S.stock.offY || 0, bx = best(q[0], [ox, ox + S.stock.w, ox + S.stock.w / 2, ...(G.x || [])]), by = best(q[1], [oy, oy + S.stock.h, oy + S.stock.h / 2, ...(G.y || [])]); if (bx || by) { snapMark = null; return { p: [bx ? bx.c : q[0], by ? by.c : q[1]], bx, by }; } }
-  const was = S.ui.snapStock; S.ui.snapStock = true; let r; try { r = snap(q); } finally { S.ui.snapStock = was; } if (snapMark && snapMark.k !== 'gd') return { p: r, pt: true }; snapMark = null; return { p: q }; }
+  if (sq) { /* objet droit : les bords et le milieu du brut, et les repères, passent avant les points (sinon un nœud proche l'emportait et le bord ne s'aimantait plus) */ const G = S.ui.snapGuide !== false ? S.guides || {} : {}, sk = S.ui.snapStock, W = S.stock.w, H = S.stock.h, bx = best(q[0], [...(sk ? [0, W, W / 2] : []), ...(G.x || [])]), by = best(q[1], [...(sk ? [0, H, H / 2] : []), ...(G.y || [])]); if (bx || by) { snapMark = null; return { p: [bx ? bx.c : q[0], by ? by.c : q[1]], bx, by }; } }
+  const r = snap(q, e && e.excl); if (snapMark && snapMark.k !== 'gd') return { p: r, pt: true }; snapMark = null; return { p: q }; }
 const imgSquare = im => Math.abs(((im.rot || 0) % 90 + 90) % 90) < 1e-6;
 // déplacement d'une image ou d'un relief : le centre, les coins et les milieux des côtés s'accrochent aux points (brut, nœuds, milieux, intersections, centres…) ;
 // sinon les bords et le centre s'alignent sur les repères et le brut, et le centre suit la grille
-function imgMoveSnap(im, c0) { const was = S.ui.snapStock; S.ui.snapStock = true; try { return imgMoveSnap1(im, c0); } finally { S.ui.snapStock = was; } } // une image s'accroche toujours au brut (coins, milieux, centre), même si cette accroche est coupée pour les vecteurs
-function imgMoveSnap1(im, c0) {
+function imgMoveSnap(im, c0, excl) { return imgMoveSnap1(im, c0, excl); } // 1.559 : suit les réglages de la barre d'accroche (aimant général, Brut, Vecteurs, Repères) ; excl : vecteurs à ignorer (ceux qui bougent avec un relief lié)
+function imgMoveSnap1(im, c0, excl) { if (snapIsOff()) { snapMark = null; return c0.slice(); }
   const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], L = (a, b) => [u[0] * a + v[0] * b, u[1] * a + v[1] * b], w = im.w / 2, h = im.h / 2;
   const A = [L(0, 0), L(-w, -h), L(w, -h), L(w, h), L(-w, h), L(0, -h), L(w, 0), L(0, h), L(-w, 0)];
-  let best = null; for (const a of A) { const t = [c0[0] + a[0], c0[1] + a[1]], q = snap(t); if (snapMark && snapMark.k !== 'gd') { const d = hyp(q, t); if (!best || d < best.d - 1e-9) best = { d, c: [q[0] - a[0], q[1] - a[1]], m: snapMark }; } }
+  let best = null; for (const a of A) { const t = [c0[0] + a[0], c0[1] + a[1]], q = snap(t, excl); if (snapMark && snapMark.k !== 'gd') { const d = hyp(q, t); if (!best || d < best.d - 1e-9) best = { d, c: [q[0] - a[0], q[1] - a[1]], m: snapMark }; } }
   if (best) { snapMark = best.m; return best.c; }
-  const q = snap(c0); if (snapMark) return q; // repère sous le centre
+  const q = snap(c0, excl); if (snapMark) return q; // repère sous le centre
   const cs = A.slice(1, 5).map(a => [q[0] + a[0], q[1] + a[1]]), b = { x0: Math.min(...cs.map(c => c[0])), x1: Math.max(...cs.map(c => c[0])), y0: Math.min(...cs.map(c => c[1])), y1: Math.max(...cs.map(c => c[1])) }, [dx, dy] = moveAlign(b, 0, 0);
   return [q[0] + dx, q[1] + dy];
 }
 function imgDragMove(D, p, e) {
   const im = D.im;
-  if (D.mode === 'imove') { if (D.rel) relDragBegin(im); const c0 = [p[0] + D.off[0], p[1] + D.off[1]], q = imgMoveSnap(im, c0); im.x = q[0]; im.y = q[1]; setCoords(p, 'Centre ' + fr(outXY(im.x, im.y)[0]) + ' / ' + fr(outXY(im.x, im.y)[1])); }
+  if (D.mode === 'imove') { if (D.rel) relDragBegin(im); const c0 = [p[0] + D.off[0], p[1] + D.off[1]], gf = D.rel && relGenFollowIds(im), q = e && e.altKey ? (snapMark = null, c0) : imgMoveSnap(im, c0, gf ? new Set(gf) : null); im.x = q[0]; im.y = q[1]; if (gf) relGenFollow(D, im, gf); setCoords(p, 'Centre ' + fr(outXY(im.x, im.y)[0]) + ' / ' + fr(outXY(im.x, im.y)[1])); }
   else if (D.mode === 'iscale') {
     const r = (im.rot || 0) * Math.PI / 180, u = [Math.cos(r), Math.sin(r)], v = [-Math.sin(r), Math.cos(r)], d = [p[0] - D.anchor[0], p[1] - D.anchor[1]];
     let w = Math.max(1, (d[0] * u[0] + d[1] * u[1]) * D.sgn[0]), h = Math.max(1, (d[0] * v[0] + d[1] * v[1]) * D.sgn[1]), sk = null;
@@ -600,7 +600,9 @@ function relHd(t, tip, extra) { return '<div class="rlsw-h"><span>' + escHtml(tr
 function relSelB(act, ds, lbl) { const on = relVecPick && relVecPick.act === act && Object.keys(ds || {}).every(k => relVecPick.ds[k] === String(ds[k])); return '<button type="button" class="rlsw-sel' + (on ? ' on' : '') + '" data-sw="' + act + '"' + Object.entries(ds || {}).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' aria-pressed="' + !!on + '">' + escHtml(tr(lbl || 'Sélectionner')) + '</button>'; }
 function relMk(v) { return '<span class="' + (v ? 'rlsw-ok">✓' : 'rlsw-ko">✗') + '</span>'; }
 /* « Sélectionner » : prend la sélection s'il y en a une, sinon attend un clic sur un vecteur dans la vue 2D */
-function relSelGo(b) { const act = b.dataset.sw, ds = { ...b.dataset }; delete ds.sw; if (relVecPick && relVecPick.act === act) { relVecPick = null; relPanel(true); return; }
+/* 1.559 : choisir un vecteur pour un outil relief termine le tracé en cours (plume…) et repasse en Sélection, sinon le clic ajoutait un point au tracé */
+function relToolSel() { if (S.ui.tool !== 'select') setTool('select'); }
+function relSelGo(b) { relToolSel(); const act = b.dataset.sw, ds = { ...b.dataset }; delete ds.sw; if (relVecPick && relVecPick.act === act) { relVecPick = null; relPanel(true); return; }
   if (S.sel.size) { relVecPick = null; relSwAct(act, b); return; } relVecPick = { act, ds }; relPanel(true); toast(tr('Cliquez le vecteur dans la vue 2D (Échap : annuler).')); }
 function relVecPickClick(p) { const h = hitShape(p); if (!h) { toast(tr('Cliquez sur un vecteur (Échap : annuler).')); return; } const v = relVecPick; relVecPick = null; S.sel.clear(); S.sel.add(h.id); renderSel(); relSwAct(v.act, { dataset: { sw: v.act, ...v.ds } }); relPanel(true); draw(); }
 function relSwPanel(it) {
@@ -623,7 +625,13 @@ function relSwPanel(it) {
   h += '<label class="chk"><input type="checkbox" data-sw="link"' + (G.link ? ' checked' : '') + '> ' + escHtml(tr('Lié au dessin (recalcul quand un vecteur change)')) + '</label>';
   if (box.innerHTML !== h) box.innerHTML = h;
 }
-function relSwSig(G) { const ids = [G.pid, ...(G.rids || []), G.pS && G.pS.id, G.pE && G.pE.id, ...(G.rails || []).map(r => r && r.id), ...(G.secs || []).map(q => q.id), G.zmod && G.zmod.id].filter(Boolean); let s = ''; for (const id of ids) { const x = shapeById(id); if (!x) return null; let a = 0; for (const q of x.pts) a += q[0] * 1.3117 + q[1] * 0.7713; s += id + ':' + x.pts.length + ':' + a.toFixed(4) + ';'; } return s; }
+function relGenIds(G) { return [...new Set([G.pid, ...(G.rids || []), G.pS && G.pS.id, G.pE && G.pE.id, ...(G.rails || []).map(r => r && r.id), ...(G.secs || []).map(q => q.id), G.zmod && G.zmod.id].filter(Boolean))]; }
+/* 1.559 : un relief créé depuis le dessin et lié (lissage, extrusion, révolution, dôme, raccord) emmène ses vecteurs quand on le déplace : relief et dessin restent ensemble, et le relief s'aimante au brut comme une image */
+function relGenFollowIds(it) { const G = it && it.kind === 'gen' && it.gen; if (!G || !G.link || !['sweep', 'spin', 'extrude', 'dome', 'loft'].includes(G.type)) return null; const ids = relGenIds(G).filter(id => shapeById(id)); return ids.length ? ids : null; }
+function relGenFollow(D, it, ids) { if (!D.gf) D.gf = { x0: D.gx0 !== undefined ? D.gx0 : it.x, y0: D.gy0 !== undefined ? D.gy0 : it.y, orig: ids.map(id => { const s = shapeById(id); return [s, s.nodes.map(cloneNode)]; }) };
+  const dx = it.x - D.gf.x0, dy = it.y - D.gf.y0; for (const [s, o] of D.gf.orig) { s.nodes = o.map(cloneNode); transformShape(s, v => [v[0] + dx, v[1] + dy]); } snapVer++; }
+function relGenFollowEnd(D, it) { if (!D.gf) return; const G = it.gen; D.gf = null; if (G) { G.sig = null; relSweepSync(); } }
+function relSwSig(G) { const ids = relGenIds(G); let s = ''; for (const id of ids) { const x = shapeById(id); if (!x) return null; let a = 0; for (const q of x.pts) a += q[0] * 1.3117 + q[1] * 0.7713; s += id + ':' + x.pts.length + ':' + a.toFixed(4) + ';'; } return s; }
 function relSwAfter(it, keepPlace) { const G = it.gen; try { relRegen(it); } catch (e) { toast(e.message); } if (G.link || !keepPlace) { const b = G.box; it.x = (b[0] + b[2]) / 2; it.y = (b[1] + b[3]) / 2; it.w = b[2] - b[0]; it.h = b[3] - b[1]; it.rot = 0; }
   if (G.secs && G.secs.length) it.zH = Math.max(0.5, Math.max(...G.secs.map(q => q.h || 0))); G.sig = relSwSig(G); relBump(); relDirty = true; commit(false); relPanel(true); draw(); }
 function relSecRefresh(G) { if (!relSwReady(G)) return; for (const q of G.secs || []) { if (q.free) continue; const x = q.id && shapeById(q.id), pts = x ? x.pts.map(p => [p[0], p[1]]) : q.src; if (!pts) continue; const o = relSecMake(G, pts, q.id, q.placed ? q.tA : undefined, q.placed ? q.tB : undefined); Object.assign(q, { sec: o.sec, h: o.h, pts: o.pts, n: o.n, tA: o.tA, tB: o.tB, ok: o.ok, src: pts }); } G.secs.sort((a, b) => a.tA - b.tA); }
@@ -640,11 +648,11 @@ function relSwAct(act, el) {
     G.rails[i].rev = !G.rails[i].rev; for (const q of G.secs) if (q.placed) { if (i === 0) q.tA = 1 - q.tA; else q.tB = 1 - q.tB; } relSecRefresh(G); relSwAfter(it, true); return; }
   if (act === 'del') { G.secs.splice(k, 1); if (G.secs.length !== 1) G.secOne = false; relSwAfter(it, true); return; }
   if (act === 'smooth') { G.secs[k].smooth = G.secs[k].smooth === false; relSwAfter(it, true); return; }
-  if (act === 'place') { relSwPick = { id: it.id, k, step: 0 }; relPanel(true); draw(); return; }
+  if (act === 'place') { relToolSel(); relSwPick = { id: it.id, k, step: 0 }; relPanel(true); draw(); return; }
   if (act === 'add') { const rid = new Set((G.rails || []).map(r => r && r.id)), L = sel.filter(x => !x.closed && !rid.has(x.id) && !G.secs.some(q => q.id === x.id)); if (!L.length) return toast(tr('Sélectionnez un ou plusieurs vecteurs ouverts dessinés en travers des rails.'));
     for (const x of L) { const pts = x.pts.map(q => [q[0], q[1]]), q = relSecMake(G, pts, x.id); q.src = pts; G.secs.push(q); } G.secs = G.secs.filter(q => !q.free); G.secOne = false; G.secs.sort((a, b) => a.tA - b.tA);
     relSwAfter(it, true); return; }
-  if (act === 'ins') { const L = sel.filter(x => !x.closed); if (L.length !== 1) return toast(tr('Sélectionnez un seul vecteur ouvert : la forme de la section.')); relSwPick = { id: it.id, ins: { pts: L[0].pts.map(q => [q[0], q[1]]), id: L[0].id }, step: 0 }; relPanel(true); draw(); return; }
+  if (act === 'ins') { const L = sel.filter(x => !x.closed); if (L.length !== 1) return toast(tr('Sélectionnez un seul vecteur ouvert : la forme de la section.')); relToolSel(); relSwPick = { id: it.id, ins: { pts: L[0].pts.map(q => [q[0], q[1]]), id: L[0].id }, step: 0 }; relPanel(true); draw(); return; }
   if (act === 'spans') { G.spans = !!el.checked; relSwAfter(it, true); return; }
   if (act === 'link') { G.link = !!el.checked; if (G.link) { G.sig = null; relSweepSync(true); } else { commit(false); relPanel(true); } return; }
   if (act === 'zmod') { const L = sel.filter(x => !x.closed); if (L.length !== 1) return toast(tr('Sélectionnez un seul vecteur ouvert : la courbe de hauteur.')); const P = L[0].pts; let a = Infinity, b = -Infinity, c = Infinity; for (const q of P) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); } if (!(b - a > 1e-6)) return toast(tr('La courbe de hauteur doit s’étendre de gauche à droite.'));
@@ -974,7 +982,7 @@ function relSweepRoles(G, si) {
 const REL_GEN_V = 3; // version du générateur de formes (2 : transition douce entre profils ; 3 : profils qui passent sous leur corde)
 function relRegenOld() { let n = 0; for (const it of S.relief.items) if (it.kind === 'gen' && it.gen && (it.gen.gv || 0) < REL_GEN_V) { try { if ((it.gen.gv || 0) < 3 && it.gen.type === 'sweep' && it.gen.all && it.gen.secIdx != null) relSweepRoles(it.gen, it.gen.secIdx); it.gen.gv = REL_GEN_V; relRegen(it); n++; } catch (e) { } } if (n) { relDirty = true; relSm.clear(); } return n; }
 function relRegen(it) { it.gen.gv = REL_GEN_V; relSm.delete(it.id); const R = relGenGrid(it.gen), ow = it.w || 1, k = it.gen.box ? ow / (it.gen.box[2] - it.gen.box[0]) : 1; it.w = (R.box[2] - R.box[0]) * k; it.h = (R.box[3] - R.box[1]) * k; it.gen.box = R.box; relStore(it.id, R.g); }
-function relFromDrawing(type) {
+function relFromDrawing(type) { relToolSel(); /* 1.559 : un tracé en cours à la plume est terminé avant de créer le relief */
   const ord = [...S.sel], sh = selShapes().filter(x => x.pts && x.pts.length > 1).sort((a, b) => ord.indexOf(a.id) - ord.indexOf(b.id)), lbl = { dome: 'Dôme', extrude: 'Extrusion', sweep: 'Lissage', loft: 'Raccord' }[type];
   let polys, exProf = null;
   if ((type === 'dome' || type === 'loft') && !sh.some(x => x.closed && x.pts.length > 2) || (type === 'loft' && sh.filter(x => x.closed && x.pts.length > 2).length === 1)) { /* dôme, raccord pas à pas : contours choisis ensuite */

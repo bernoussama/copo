@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.558">
-<link rel="stylesheet" href="css/copo.css?v=1.558">
+<link rel="stylesheet" href="css/machine.css?v=1.559">
+<link rel="stylesheet" href="css/copo.css?v=1.559">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
@@ -118,7 +118,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
       <div class="views v" id="views"><div class="vsplit" id="vsplit" role="separator" aria-label="Séparation entre la vue 2D et la vue 3D" title="Glissez pour agrandir une des deux vues (double-clic : moitié-moitié)" hidden></div>
       <div class="canvaswrap" id="cw"><canvas id="cv" tabindex="0" aria-label="Plan de travail"></canvas><div class="cvinfo" aria-live="off"><span id="coords">X     0,00  Y     0,00</span><span id="coordsx"></span></div>
         <div class="stbar fbar" role="toolbar" aria-label="Vue 2D">
-          <div class="stg" role="group" aria-label="Accroche"><span class="stg-h" title="Accroche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h3M15 7h3"/></svg></span><button class="tg" data-act="tgl" data-tgl="snapGrid" title="Accroche à la grille" aria-label="Accroche à la grille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16" class="dim"/><circle cx="12" cy="12" r="2.6" class="fill"/></svg></button><select id="gridStep" aria-label="Pas de la grille" title="Pas de la grille d’accroche"><option value="0.5">0,5 mm</option><option value="1" selected>1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select><button class="tg" data-act="tgl" data-tgl="snapVert" title="Accroche aux vecteurs : extrémités, milieux, intersections, centres, tangentes, lignes" aria-label="Accroche aux vecteurs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19L12 6l9 13"/><rect x="9.6" y="3.6" width="4.8" height="4.8" class="fill"/></svg></button><button class="tg" data-act="tgl" data-tgl="snapGuide" title="Accroche aux repères tirés des règles" aria-label="Accroche aux repères"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v20M2 15h20" stroke-dasharray="3 2.2"/><circle cx="8" cy="15" r="2.4" class="fill"/></svg></button><button class="tg tgi" data-act="snapOpen" title="Règles d’accroche…" aria-label="Règles d’accroche…"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+          <div class="stg" id="snapBar" role="group" aria-label="Accroche"><button class="tg" data-act="tgl" data-tgl="snapAll" title="Accroche : un clic active ou coupe toute l’accroche (les réglages sont gardés). Alt pendant un glissement : sans accroche" aria-label="Accroche active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h3M15 7h3" class="dim"/></svg></button><button class="tg" data-act="tgl" data-tgl="snapGrid" title="Accroche à la grille" aria-label="Accroche à la grille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16" class="dim"/><circle cx="12" cy="12" r="2.6" class="fill"/></svg></button><select id="gridStep" aria-label="Pas de la grille" title="Pas de la grille d’accroche"><option value="0.5">0,5 mm</option><option value="1" selected>1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select><button class="tg" data-act="tgl" data-tgl="snapVert" title="Accroche aux vecteurs : extrémités, milieux, intersections, centres, tangentes, lignes" aria-label="Accroche aux vecteurs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19L12 6l9 13"/><rect x="9.6" y="3.6" width="4.8" height="4.8" class="fill"/></svg></button><button class="tg" data-act="tgl" data-tgl="snapGuide" title="Accroche aux repères tirés des règles" aria-label="Accroche aux repères"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v20M2 15h20" stroke-dasharray="3 2.2"/><circle cx="8" cy="15" r="2.4" class="fill"/></svg></button><button class="tg" data-act="tgl" data-tgl="snapStock" title="Accroche au brut : bords, coins, milieux et centre" aria-label="Accroche au brut"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" class="dim"/><path d="M3 5v5M3 5h5"/><circle cx="12" cy="19" r="2.4" class="fill"/></svg></button><button class="tg tgi" data-act="snapOpen" title="Règles d’accroche…" aria-label="Règles d’accroche…"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
           <span class="stsep" aria-hidden="true"></span>
           <div class="stg" role="group" aria-label="Afficher"><span class="stg-h" title="Afficher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg></span><button class="tg" data-act="tgl" data-tgl="showGrid" title="Afficher la grille" aria-label="Afficher la grille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button><button class="tg" data-act="tgl" data-tgl="showTP" title="Afficher les parcours d’outils" aria-label="Afficher les parcours"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="4"/><rect x="7.5" y="9" width="9" height="6" rx="1.5" class="dim"/></svg></button><button class="tg" data-act="tgl" data-tgl="showCut" title="Afficher la matière enlevée" aria-label="Afficher la matière enlevée"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 13.5l10-10M3.5 20.5l17-17M10.5 20.5l10-10" class="dim"/></svg></button><button class="tg" data-act="tgl" data-tgl="showOver" title="Afficher les traits superposés (surlignés en rose)" aria-label="Afficher les traits superposés"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M3 14h18"/><path d="M3 12h18" class="dim" stroke-width="5" style="opacity:.3"/></svg></button></div>
         </div>
@@ -689,8 +689,8 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
         <label class="chk"><input type="checkbox" data-sw="snapGrid"> Accroche à la grille</label>
         <label class="sw-sub">Pas de la grille<select id="swGridStep" aria-label="Pas de la grille"></select></label>
         <label class="chk"><input type="checkbox" data-sw="snapGuide"> Repères</label>
-        <label class="chk"><input type="checkbox" data-sw="snapStock"> Coins, milieux et centre du brut</label>
-        <p class="hint">En déplaçant une sélection, ses bords et son centre s’alignent sur les repères et sur le brut.</p>
+        <label class="chk"><input type="checkbox" data-sw="snapStock"> Brut : bords, coins, milieux et centre</label>
+        <p class="hint">En déplaçant une sélection, une image ou un relief, ses bords et son centre s’alignent sur les repères et sur le brut. L’aimant de la barre du bas coupe toute l’accroche d’un clic ; Alt pendant un glissement aussi.</p>
         <label class="sw-r">Rayon d’accroche<span class="sw-rr"><small>Petit</small><input type="range" id="swR" min="4" max="20" step="1"><small>Grand</small></span></label>
       </div>
       <div class="sw-col">
@@ -770,7 +770,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.558</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.559</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1217,29 +1217,29 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.558', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.559', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
 <script>window.COPO_TEST = true;</script>
-<script src="lang/en.js?v=1.558"></script>
-<script src="js/core.js?v=1.558"></script>
-<script src="js/geometry.js?v=1.558"></script>
-<script src="js/toolpaths.js?v=1.558"></script>
-<script src="js/gcode.js?v=1.558"></script>
-<script src="js/shapes.js?v=1.558"></script>
-<script src="js/app.js?v=1.558"></script>
-<script src="js/drawing.js?v=1.558"></script>
-<script src="js/pcb.js?v=1.558"></script>
-<script src="js/ui.js?v=1.558"></script>
-<script src="js/gadgets.js?v=1.558"></script>
-<script src="js/panels.js?v=1.558"></script>
-<script src="js/simulation.js?v=1.558"></script>
-<script src="js/relief.js?v=1.558"></script>
-<script src="js/startup.js?v=1.558"></script>
-<script src="js/machine.js?v=1.558"></script>
+<script src="lang/en.js?v=1.559"></script>
+<script src="js/core.js?v=1.559"></script>
+<script src="js/geometry.js?v=1.559"></script>
+<script src="js/toolpaths.js?v=1.559"></script>
+<script src="js/gcode.js?v=1.559"></script>
+<script src="js/shapes.js?v=1.559"></script>
+<script src="js/app.js?v=1.559"></script>
+<script src="js/drawing.js?v=1.559"></script>
+<script src="js/pcb.js?v=1.559"></script>
+<script src="js/ui.js?v=1.559"></script>
+<script src="js/gadgets.js?v=1.559"></script>
+<script src="js/panels.js?v=1.559"></script>
+<script src="js/simulation.js?v=1.559"></script>
+<script src="js/relief.js?v=1.559"></script>
+<script src="js/startup.js?v=1.559"></script>
+<script src="js/machine.js?v=1.559"></script>
 
 </body>
 </html>
