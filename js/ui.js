@@ -1425,7 +1425,7 @@ const ICO = {
   side_on: SVG24('<rect class="sm" x="5" y="5" width="14" height="14" style="opacity:.45"/><rect class="sp sp2" x="5" y="5" width="14" height="14"/>'),
 };
 const BICO = {
-  fit: SVG24('<path class="bo bfo" d="M3 16c2.5 0 3.5 2.5 6.5 1.5S13 6 16.5 5.5 20 9 21 11"/><path class="bo bfa" d="M3 16c2.5 0 3.5 2.5 6.5 1.5S13 6 16.5 5.5 20 9 21 11"/>'), /* 1.560 : courbe lisse bleue bordée de clair, plus visible */
+  fit: SVG24('<path class="bo bfa" d="M3 20L7 4l10 16 4-16"/><path class="bo bfc" d="M3 20Q7 4 12 12T21 4"/>'), /* 1.561 : trois segments droits bleus et la courbe lisse claire qui passe par leurs extrémités et le milieu du segment central */
   rotate: SVG24('<rect class="bo" x="3.5" y="9.5" width="11" height="11" rx="1"/><path class="bo" d="M9.5 4.6a8.5 8.5 0 0 1 10.6 9.6"/><path class="bo" d="M17.4 12.2l2.7 2.6 2.4-2.9"/>'),
   boolU: SVG24('<path class="bf" d="M3 3h11v5.2A7 7 0 1 1 8.2 14H3z"/>'),
   boolS: SVG24('<path class="bf" d="M3 3h11v5.2A7 7 0 0 0 8.2 14H3z"/><circle class="bo" cx="15" cy="15" r="7"/>'),

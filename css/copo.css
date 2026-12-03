@@ -680,4 +680,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .cnc-gmap{display:block;margin:6px 0 2px;border-radius:4px;max-height:260px}
 .cnc-gp{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
 #snapBar.snapoff .tg:not([data-tgl="snapAll"]),#snapBar.snapoff select{opacity:.4} /* aimant général coupé : les autres réglages d'accroche restent mais n'agissent plus (1.559) */
-.bico .bfo{stroke-width:4.4;stroke-linecap:round}.bico .bfa{stroke:var(--accent);stroke-width:2.4;stroke-linecap:round} /* icône Lisser : trait bleu bordé (1.560) */
+.bico .bfa{stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.bico .bfc{stroke-width:1.8;stroke-linecap:round} /* icône Lisser : segments bleus et courbe claire (1.561) */
