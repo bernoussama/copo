@@ -47,12 +47,43 @@ function relAlongPasses(items, f2, zf, step, D, exA = null) {
       const ra = rs(A), rb = rs(B), M = Math.max(2, Math.ceil(Math.max(ra.T, rb.T) * sc / 0.25)), SA = [], SB = []; for (let k = 0; k <= M; k++) { SA.push(at(ra, k / M)); SB.push(at(rb, k / M)); }
       let kw = 0, wm = 0; for (let k = 0; k <= M; k++) { const w = dd(SA[k], SB[k]); if (w > wm) { wm = w; kw = k; } } const e = (exA === null ? D / 2 + 0.5 : exA) / Math.max(1e-6, wm * sc);
       for (const u of params(-e, 1 + e, u => map([SA[kw][0] + (SB[kw][0] - SA[kw][0]) * u, SA[kw][1] + (SB[kw][1] - SA[kw][1]) * u]))) out.push(SA.map((a, k) => map([a[0] + (SB[k][0] - a[0]) * u, a[1] + (SB[k][1] - a[1]) * u])));
+    } else if (typeof relExIsNew === 'function' && relExIsNew(G)) { for (const pl of relAlongExNew(G, step, D, exA, sc, params, map)) out.push(pl.map(map)); /* 1.564 : extrusion intérieure / extérieure, coins vifs, profil dessiné */
     } else { const hw = Math.max(1e-3, (+G.W || 1) / 2), e = (exA === null ? D / 2 + 0.5 : exA) / sc;
       for (const pl of G.polys || []) { const P = pl.pts; if (!P || P.length < 2) continue; const closed = pl.closed !== false && P.length > 2; let L = 0, km = 0; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (l > L) { L = l; km = k; } } if (!(L > 0)) continue;
         const a = P[km - 1], b = P[km], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nxv = -(b[1] - a[1]) / L, nyv = (b[0] - a[0]) / L; /* coupe au milieu du plus long segment */
         for (const d of params(-hw - e, hw + e, d => map([mx + nxv * d, my + nyv * d]))) { if (Math.abs(d) < 1e-6) { out.push((closed ? [...P, P[0]] : P).map(map)); continue; }
           if (closed) { for (const l of offLoops([P], d)) if (l.length > 2) out.push([...l, l[0]].map(map)); }
           else { const o = sideOffset(P, Math.abs(d), d > 0 ? 'left' : 'right'); if (o && o.length > 1) out.push(o.map(map)); } } } } }
+  return out;
+}
+/* 1.564 : passes « le long du relief » d'une extrusion nouvelle formule (relExtrudeNew) : la bande va de s = 0 à s = largeur d'un seul côté du vecteur
+   (intérieur / extérieur, gauche / droite d'un vecteur ouvert, sens inversé ⇄ compris), ou de -L/2 à +L/2 sur l'axe central ; largeur = celle du profil dessiné
+   (variable du profil de départ au profil d'arrivée : chaque passe garde la même place relative u sur le profil) ; coins vifs : passes en pointe.
+   s > 0 : côté intérieur d'un contour fermé, gauche d'un vecteur ouvert (même convention que relExtrudeNew). Coordonnées du relief (G.box), mises à l'échelle par l'appelant. */
+function relAlongExNew(G, step, D, exA, sc, params, map) {
+  const out = [], pS = G.pS && G.pS.sec ? G.pS : null, pE = pS && G.pE && G.pE.sec ? G.pE : null, W = Math.max(1e-3, pS ? Math.max(pS.w, pE ? pE.w : 0) : +G.W || 1), side = G.side || 'center', sharp = !!G.sharp;
+  const Wt = t => Math.max(1e-3, pS ? (pE ? pS.w + (pE.w - pS.w) * t : pS.w) : W), taper = !!(pE && Math.abs(pE.w - pS.w) > 1e-6);
+  const sOf = (u, w) => side === 'center' ? u * w - w / 2 : side === 'in' ? u * w : -u * w; // u : place relative sur le profil (0..1, au-delà : marge du bord de l'outil)
+  const mg = (exA === null ? D / 2 + 0.5 : exA) / sc;
+  for (const pl of G.polys || []) {
+    let a = (G.rrev ? pl.pts.slice().reverse() : pl.pts).filter((q, k, A) => !k || Math.hypot(q[0] - A[k - 1][0], q[1] - A[k - 1][1]) > 1e-9); const cl = pl.closed !== false && a.length > 2; if (cl && Math.hypot(a[0][0] - a[a.length - 1][0], a[0][1] - a[a.length - 1][1]) < 1e-9) a = a.slice(0, -1);
+    if (a.length < 2) continue; let ar = 0; if (cl) for (let k = 0; k < a.length; k++) { const p = a[k], q = a[(k + 1) % a.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+    const inSg = cl ? (ar > 0 ? 1 : -1) : 1, A2 = cl ? [...a, a[0]] : a, cum = [0]; for (let k = 1; k < A2.length; k++) cum.push(cum[k - 1] + Math.hypot(A2[k][0] - A2[k - 1][0], A2[k][1] - A2[k - 1][1])); const Lt = cum[cum.length - 1]; if (!(Lt > 0)) continue;
+    let km = 1, Lm = 0; for (let k = 1; k < A2.length; k++) { const l = cum[k] - cum[k - 1]; if (l > Lm) { Lm = l; km = k; } }
+    const P0 = A2[km - 1], P1 = A2[km], tx = (P1[0] - P0[0]) / Lm, ty = (P1[1] - P0[1]) / Lm, mx = (P0[0] + P1[0]) / 2, my = (P0[1] + P1[1]) / 2, tm = (cum[km - 1] + Lm / 2) / Lt, wm = Wt(tm);
+    const at = s => [mx - ty * inSg * s, my + tx * inSg * s]; // point à la distance signée s du vecteur, sur la coupe au milieu du plus long segment
+    const us = params(-mg / wm, 1 + mg / wm, u => map(at(sOf(u, wm))));
+    if (!taper) { for (const u of us) { const sv = sOf(u, W);
+        if (Math.abs(sv) < 1e-6) { out.push(A2); continue; }
+        if (cl) { for (const l of loopsOf(sharp ? cOffsetJ([toCP(a)], -sv, true) : cOffset([toCP(a)], -sv))) out.push([...l, l[0]]); }
+        else { const o = sideOffset(a, Math.abs(sv), sv > 0 ? 'left' : 'right', sharp); if (o && o.length > 1) out.push(o); } }
+      continue; }
+    // largeur variable : chaque point du vecteur (rééchantillonné) est décalé sur sa normale (bissectrice aux sommets) de s(u, t)
+    const ds = Math.max(0.05, Math.min(0.5, step / 2)), Q = [], TT = [];
+    for (let k = 1; k < A2.length; k++) { const A = A2[k - 1], B = A2[k], l = cum[k] - cum[k - 1], n = Math.max(1, Math.ceil(l / ds)); for (let i = k > 1 ? 1 : 0; i <= n; i++) { Q.push([A[0] + (B[0] - A[0]) * i / n, A[1] + (B[1] - A[1]) * i / n]); TT.push((cum[k - 1] + l * i / n) / Lt); } }
+    const N = Q.map((q, i) => { const p = Q[i > 0 ? i - 1 : cl ? Q.length - 2 : 0], r = Q[i < Q.length - 1 ? i + 1 : cl ? 1 : Q.length - 1]; let dx = r[0] - p[0], dy = r[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; return [-dy * inSg, dx * inSg]; });
+    for (const u of us) out.push(Q.map((q, i) => { const sv = sOf(u, Wt(TT[i])); return [q[0] + N[i][0] * sv, q[1] + N[i][1] * sv]; }));
+  }
   return out;
 }
 function relOutlines(items, f2) {
