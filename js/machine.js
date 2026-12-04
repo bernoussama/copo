@@ -44,7 +44,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const say = (m) => { try { toast(m); } catch { } };
 
 /* ---------------- réglages (gardés dans le navigateur) ---------------- */
-const DEF = { pos: [], on: false, steps: [0.1, 1, 10, 50], step: 1, jogF: 1500, plate: 15, blockOff: 10, probeF: 100, probeDist: 30, retract: 5, sim: 10, baud: 115200, m3: true,
+const DEF = { pos: [], on: true, steps: [0.1, 1, 10, 50], step: 1, jogF: 1500, plate: 15, blockOff: 10, probeF: 100, probeDist: 30, retract: 5, sim: 10, baud: 115200, m3: true,
   macros: [{ n: 'Parking', g: 'G53 G0 Z-5\nG53 G0 X-5 Y-5' }, { n: 'Aspiration ON', g: 'M8' }, { n: 'Aspiration OFF', g: 'M9' }, { n: 'Au-dessus de X0 Y0', g: 'G90 G0 Z5\nG0 X0 Y0' }, { n: 'Lever Z', g: 'G53 G0 Z-5' }, { n: 'Infos ($I)', g: '$I' }],
   probe: false, shim: 0, guide: true,
   gp: { on: true, sa: { 0: 'x', 1: 'y', 2: '', 3: 'z' }, si: {}, lock: 4, fn: -1, a: { 0: 'stepP', 1: 'stepN', 2: 'stepR', 3: 'home', 5: 'zeroZ', 9: 'start', 8: 'hold' }, a2: {}, invX: false, invY: false, invZ: false, thr: 25 } };
@@ -53,6 +53,7 @@ const cfNum = (k, v, old) => { const L = CF_LIM[k], x = typeof v === 'number' ? 
 const cfMerge = o => { o = o || {}; for (const k in CF_LIM) if (k in o) o[k] = cfNum(k, o[k], DEF[k]); if (o.steps && Array.isArray(o.steps)) o.steps = o.steps.map((v, i) => { const x = +v; return Number.isFinite(x) && x > 0 && x <= 500 ? x : (DEF.steps[i] || 1); }); const g = o.gp && !o.gp.btn ? o.gp : {}; return { ...DEF, ...o, steps: Array.isArray(o.steps) && o.steps.length === 4 ? o.steps.map(Number) : DEF.steps.slice(), macros: Array.isArray(o.macros) ? o.macros : DEF.macros.map(m => ({ ...m })), gp: { ...DEF.gp, ...g, a: { ...(g.a || DEF.gp.a) }, a2: { ...(g.a2 || {}) }, sa: { ...(g.sa || DEF.gp.sa) }, si: { ...(g.si || { 0: !!g.invX, 1: !!g.invY, 3: !!g.invZ }) } } }; };
 let CF = (() => { try { return cfMerge(JSON.parse(LS.get('copo.cnc') || '{}')); } catch { return cfMerge({}); } })();
 if (CF.shim === 0.1 && !CF.shim2) { CF.shim = 0; CF.shim2 = 1; }
+if (!CF.on2) { CF.on = true; CF.on2 = 1; try { if (LS.get('copo.cnc')) LS.set('copo.cnc', JSON.stringify(CF)); } catch { } } // 1.565 : onglet Usiner affiché par défaut, une fois aussi pour les réglages enregistrés avant (on peut toujours le cacher dans les paramètres)
 const cfSave = () => { try { LS.set('copo.cnc', JSON.stringify(CF)); } catch { } };
 
 /* ---------------- état de la machine ---------------- */
