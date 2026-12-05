@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.568', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.569', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -533,7 +533,11 @@ function importVecText(txt, f) {
   }
   const n = importSVG(txt); commit(); renderSel(); fit(); setTool('select'); toast(n + ' vecteur(s) importé(s) en mm, courbes conservées' + (n > 1 ? ', groupés.' : '.'));
 }
-{ const fs = $('#fSvg'), txtHandler = fs.onchange; fs.onchange = e => { const f = fs.files[0]; if (f && /\.(pdf|ai)$/i.test(f.name)) { fs.value = ''; importPdfFile(f); return; } txtHandler.call(fs, e); }; }
+{ const fs = $('#fSvg'), txtHandler = fs.onchange; fs.onchange = e => { const f = fs.files[0]; if (f && /\.(pdf|ai)$/i.test(f.name)) { fs.value = ''; importPdfFile(f); return; } if (f && /\.(crv3d|crv|v2m)$/i.test(f.name)) { fs.value = ''; importVectricFile(f); return; } txtHandler.call(fs, e); }; }
+/* 1.569 : fichiers Vectric (Aspire, VCarve, Cut2D) : vecteurs, calques et dimensions du brut */
+async function importVectricFile(f) { try { const r = importVectric(await f.arrayBuffer(), f.name); commit(); renderSel(); fit(); setTool('select');
+  toast(trf('Fichier Vectric importé : {n} vecteur(s) dont {c} fermé(s), {w} × {h} mm', { n: r.n, c: r.nc, w: LANG === 'fr' ? fr(r.w, 1) : r.w.toFixed(1), h: LANG === 'fr' ? fr(r.h, 1) : r.h.toFixed(1) }) + (r.layers > 1 ? ', ' + trf('{n} calques', { n: r.layers }) : '') + (r.adopt ? '. ' + trf('Brut repris du fichier : {w} × {h} × {t} mm', { w: fr(S.stock.w, 1), h: fr(S.stock.h, 1), t: fr(S.stock.t, 1) }) : r.box ? '. ' + trf('Brut du fichier : {w} × {h} mm (le brut du projet est gardé)', { w: fr(r.box.w, 1), h: fr(r.box.h, 1) }) : '') + '. ' + tr('Les parcours et les reliefs ne sont pas repris.'));
+} catch (e) { toast(e.message || tr('Fichier Vectric illisible.')); } }
 readFile($('#fTools'), function (txt) { return; /* remplacé par la bibliothèque */ }); void (txt => { const a = JSON.parse(txt); if (!Array.isArray(a) || !a.every(t => t && t.dia > 0)) throw new Error('Bibliothèque invalide.'); for (const t of a) { const i = S.tools.findIndex(x => x.id === t.id); if (i >= 0) S.tools[i] = t; else S.tools.push(t); } toolsChanged(); toast(a.length + ' outil(s) importé(s).'); });
 $('#fFont').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFontFiles(f); };
 $('#fFontDir').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFontFiles(f); };

@@ -539,6 +539,88 @@ function dxfChain(items, tol) {
   }
   return done;
 }
+// ---------- import Vectric (.crv3d, .crv, .v2m) : vecteurs, calques, dimensions du brut (1.569) ----------
+// Format non publié, lu à partir d'exemples (Aspire 9 et 12.5) : conteneur « Compound File » de Microsoft, flux VectorData/2dDataV2
+// (archive MFC : couches vcCadLayer, objets vcCadContour / vcCadPolyline…, chaque contour vdContour = liste de segments) et VectorData/MaterialSize.
+// Segment : [type u8 : 0 droite, 1 arc (bombé comme en DXF), 2 Bézier][nb de points u32][drapeaux u32][points x,y,z en doubles][u32]
+// puis, pour un arc, le bombé (double), pour une Bézier, les deux poignées (4 doubles). Les aperçus de parcours (calque système) sont ignorés.
+function cfbRead(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf), U32 = o => dv.getUint32(o, true);
+  if (u.length < 512 || U32(0) !== 0xE011CFD0 || U32(4) !== 0xE11AB1A1) throw new Error(tr('Ce fichier n’est pas un fichier Vectric (.crv3d, .crv).'));
+  const ss = 1 << dv.getUint16(30, true), mss = 1 << dv.getUint16(32, true), nfat = U32(44), dir0 = U32(48), mcut = U32(56), mini0 = U32(60), dif0 = U32(68), ndif = U32(72), END = 0xFFFFFFFA;
+  const so = i => (i + 1) * ss, difat = []; for (let k = 0; k < 109; k++) difat.push(U32(76 + 4 * k));
+  for (let s = dif0, n = 0; n < ndif && s < END; n++) { for (let k = 0; k < ss / 4 - 1; k++) difat.push(U32(so(s) + 4 * k)); s = U32(so(s) + ss - 4); }
+  const fat = []; for (const i of difat.slice(0, nfat)) for (let k = 0; k < ss / 4; k++) fat.push(U32(so(i) + 4 * k));
+  const chain = s => { const o = []; let g = 0; while (s < END && g++ < 1e7) { o.push(s); s = fat[s]; } return o; };
+  const rd = (s, n) => { const c = chain(s), out = new Uint8Array(c.length * ss); c.forEach((i, k) => out.set(u.subarray(so(i), so(i) + ss), k * ss)); return n === undefined ? out : out.subarray(0, n); };
+  const dd = rd(dir0), ddv = new DataView(dd.buffer), ents = [];
+  for (let k = 0; k < dd.length / 128; k++) { const b = k * 128, nl = ddv.getUint16(b + 64, true); let nm = ''; for (let j = 0; j + 1 < nl - 1; j += 2) nm += String.fromCharCode(ddv.getUint16(b + j, true)); ents.push({ name: nm, typ: dd[b + 66], l: ddv.getUint32(b + 68, true), r: ddv.getUint32(b + 72, true), c: ddv.getUint32(b + 76, true), st: ddv.getUint32(b + 116, true), sz: ddv.getUint32(b + 120, true) }); }
+  const ms = ents[0] ? rd(ents[0].st) : new Uint8Array(0), mfat = []; for (const i of chain(mini0)) for (let k = 0; k < ss / 4; k++) mfat.push(U32(so(i) + 4 * k));
+  const data = e => { if (e.sz >= mcut) return rd(e.st, e.sz); const out = new Uint8Array(e.sz); let s = e.st, o = 0, g = 0; while (s < END && o < e.sz && g++ < 1e7) { out.set(ms.subarray(s * mss, s * mss + Math.min(mss, e.sz - o)), o); o += mss; s = mfat[s]; } return out; };
+  const files = {}, seen = new Set(), walk = (i, pre) => { if (i === 0xFFFFFFFF || !ents[i] || seen.has(i)) return; seen.add(i); const e = ents[i]; walk(e.l, pre); walk(e.r, pre); const p = pre + '/' + e.name; if (e.typ === 2) files[p] = data(e); else if (e.typ === 1 || e.typ === 5) walk(e.c, e.typ === 1 ? p : ''); };
+  walk(0, ''); return files;
+}
+function vectricParse(buf) {
+  const F = cfbRead(buf), d = F['/VectorData/2dDataV2']; if (!d) throw new Error(tr('Aucun dessin trouvé dans ce fichier Vectric.'));
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength), n = d.length, U32 = o => dv.getUint32(o, true), F64 = o => dv.getFloat64(o, true);
+  const eq = (o, b) => { for (let k = 0; k < b.length; k++) if (d[o + k] !== b[k]) return false; return true; }, asc = t => [...t].map(c => c.charCodeAt(0));
+  const LAY = asc('vcCadLayer'), VDC = asc('vdContour'), hex = o => Array.from(d.subarray(o, o + 16), x => x.toString(16).padStart(2, '0')).join('');
+  // couches : [balise de classe][version 4][GUID 16][nom CString Unicode : ff fe ff longueur]
+  const layers = new Map(), lorder = [];
+  for (let o = 2; o + 26 < n; o++) { if (U32(o) !== 4 || d[o + 20] !== 0xff || d[o + 21] !== 0xfe || d[o + 22] !== 0xff) continue; if (!(eq(o - 10, LAY) || (d[o - 1] >= 0x80 && d[o - 1] < 0xff))) continue;
+    const ln = d[o + 23]; let nm = ''; for (let k = 0; k < ln; k++) nm += String.fromCharCode(dv.getUint16(o + 24 + 2 * k, true)); const g = hex(o + 4); if (!layers.has(g)) { layers.set(g, nm); lorder.push({ at: o, g }); } }
+  const skipL = new Set(); if (lorder[0]) { const t = String.fromCharCode(...d.subarray(lorder[0].at, Math.min(n, lorder[0].at + 500))); if (/vcCad\w*Preview/.test(t)) skipL.add(lorder[0].g); }
+  const gpos = []; // positions des GUID de couche dans le flux (propriétaire d'un contour)
+  for (const g of layers.keys()) { const b = g.match(/../g).map(h => parseInt(h, 16)); for (let o = 0; o + 16 <= n; o++) if (d[o] === b[0] && eq(o, b)) gpos.push([o, g]); }
+  gpos.sort((a, b) => a[0] - b[0]);
+  const out = []; let curL = null, lastEnd = -1;
+  for (let o = 4; o + 40 < n; o++) {
+    if (U32(o + 4) !== 0xFFFFFFFF || U32(o) < 5 || U32(o) > 15) continue; const tol = F64(o + 8); if (!(tol > 1e-9 && tol < 1)) continue;
+    if (!(eq(o - 9, VDC) || (d[o - 1] >= 0x80 && d[o - 1] < 0xff))) continue;
+    const cnt = U32(o + 26); if (cnt < 1 || cnt > 1e6) continue; let q = o + 30; const spans = []; let ok = true;
+    for (let k = 0; k < cnt; k++) { if (q + 9 > n) { ok = false; break; } const kind = d[q], np = U32(q + 1); q += 9; if (np < 1 || np > 64 || kind > 2 || q + 24 * np + 4 > n) { ok = false; break; }
+      const P = []; for (let i = 0; i < np; i++) P.push([F64(q + 24 * i), F64(q + 24 * i + 8)]); q += 24 * np + 4; let ex = null;
+      if (kind === 1) { ex = F64(q); q += 8; } else if (kind === 2) { ex = [[F64(q), F64(q + 8)], [F64(q + 16), F64(q + 24)]]; q += 32; }
+      if (!P.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) < 1e7 && Math.abs(p[1]) < 1e7)) { ok = false; break; } spans.push({ kind, P, ex }); }
+    if (!ok || !spans.length) continue;
+    // couche : GUID de couche le plus proche avant le contour (dans l'en-tête de l'objet), sinon celle du contour précédent s'il le suit de près (groupe de contours)
+    let g = null; for (let k = gpos.length - 1; k >= 0; k--) { if (gpos[k][0] >= o) continue; if (o - gpos[k][0] < 700) g = gpos[k][1]; break; }
+    const L = g || (o - lastEnd < 160 ? curL : null); curL = L; lastEnd = q;
+    // matrice de l'objet (Aspire 12) : 9 doubles juste avant « Vectric__Version » qui précède le contour
+    let M = null; const vv = asc('Vectric__Version'); for (let r = o - 60; r > o - 140 && r > 80; r--) if (eq(r, vv)) { const m = []; for (let k = 0; k < 9; k++) m.push(F64(r - 4 - 72 + 8 * k)); if (m.every(Number.isFinite) && Math.abs(m[8] - 1) < 1e-9) M = m; break; }
+    if (L && !skipL.has(L)) out.push({ layer: layers.get(L), spans, M });
+    o = q - 1;
+  }
+  let box = null; const ms = F['/VectorData/MaterialSize']; if (ms && ms.length >= 54) { const mv = new DataView(ms.buffer, ms.byteOffset, ms.byteLength), v = []; for (let k = 0; k < 6; k++) v.push(mv.getFloat64(6 + 8 * k, true)); if (v.every(Number.isFinite) && v[3] > v[0] && v[4] > v[1]) box = { x0: v[0], y0: v[1], w: v[3] - v[0], h: v[4] - v[1], t: Math.abs(v[5] - v[2]) }; }
+  let app = ''; const vs = F['/VersionData/Version']; if (vs) { const t = Array.from(vs, c => c >= 32 && c < 127 ? String.fromCharCode(c) : ' ').join('').replace(/\s+/g, ' '); const m = t.match(/(Aspire|VCarve|Cut2D|Cut3D|PhotoVCarve)[^\d]*([\d.]+)/i); if (m) app = m[1] + ' ' + m[2]; else { const u = new TextDecoder('utf-16le').decode(vs.subarray(4)); const m2 = u.match(/(Aspire|VCarve[\w ]*|Cut2D[\w ]*)\W+([\d.]+)/); if (m2) app = m2[1] + ' ' + m2[2]; } }
+  return { items: out, box, app };
+}
+function vectricShape(it) {
+  const nodes = [], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+  for (const sp of it.spans) { const a = sp.P[0], b = sp.P[sp.P.length - 1]; if (!nodes.length) nodes.push(NODE(a[0], a[1]));
+    const pv = nodes[nodes.length - 1]; if (same(a, b) && sp.kind !== 1) continue; const nb = NODE(b[0], b[1]);
+    if (sp.kind === 1 && Math.abs(sp.ex) > 1e-12) pv.b = sp.ex; else if (sp.kind === 2) { pv.o = [sp.ex[0][0] - pv.x, sp.ex[0][1] - pv.y]; nb.i = [sp.ex[1][0] - b[0], sp.ex[1][1] - b[1]]; }
+    nodes.push(nb); }
+  let closed = false; if (nodes.length > 2 && same([nodes[0].x, nodes[0].y], [nodes[nodes.length - 1].x, nodes[nodes.length - 1].y])) { const l = nodes.pop(); nodes[0].i = l.i; closed = true; }
+  if (nodes.length < 2) return null; { const xs = nodes.map(q => q.x), ys = nodes.map(q => q.y); if (Math.max(...xs) - Math.min(...xs) < 1e-3 && Math.max(...ys) - Math.min(...ys) < 1e-3) return null; } /* point isolé */ const s = { nodes, closed };
+  const m = it.M; if (m && !(m[0] === 1 && m[1] === 0 && m[3] === 0 && m[4] === 1 && !m[2] && !m[5] && !m[6] && !m[7])) { const T = (m[6] || m[7]) && !(m[2] || m[5]) ? [m[0], m[1], m[3], m[4], m[6], m[7]] : [m[0], m[3], m[1], m[4], m[2], m[5]], det = T[0] * T[3] - T[1] * T[2];
+    s.nodes = s.nodes.map(nd => { const r = dxfTN(nd, T); if (isArcB(nd.b)) r.b = det < 0 ? -nd.b : nd.b; return r; }); }
+  return s;
+}
+function importVectric(buf, name) {
+  const V = vectricParse(buf), raw = V.items.map(it => ({ s: vectricShape(it), layer: it.layer })).filter(x => x.s);
+  if (!raw.length) throw new Error(tr('Aucun vecteur trouvé dans ce fichier Vectric.'));
+  const empty = !S.shapes.length && !S.tps.length, B = V.box; let adopt = false;
+  if (B && empty && B.w > 0 && B.h > 0) { S.stock.w = +B.w.toFixed(3); S.stock.h = +B.h.toFixed(3); if (B.t > 0) S.stock.t = +B.t.toFixed(3); syncStock(); adopt = true; }
+  const names = [...new Set(raw.map(x => x.layer))], lmap = impLayers(names.map(nm => ({ name: nm })), 'Vectric · ');
+  const shapes = raw.map(x => ({ nodes: x.s.nodes, closed: x.s.closed, layer: lmap[x.layer] })); shapes.forEach(s => refresh(s));
+  // position : celle du dessin sur le brut Vectric (coin bas gauche du brut = 0, 0) ; sans brut connu, centré comme un DXF
+  const bb = bbox(shapes), st = S.stock, dx = B ? -B.x0 : (st.w - bb.w) / 2 - bb.x0, dy = B ? -B.y0 : (st.h - bb.h) / 2 - bb.y0, g = shapes.length > 1 ? uid() : null;
+  S.sel.clear(); let nv = 0, nc = 0;
+  for (const s of shapes) { transformShape(s, q => [q[0] + dx, q[1] + dy]); const m = mkShape(s.nodes, s.closed, { g, layer: s.layer }); if (m) { if (layerOf(m).visible) S.sel.add(m.id); nv++; if (m.closed) nc++; } }
+  if (names.length > 1) renderLayers();
+  return { n: nv, nc, w: bb.w, h: bb.h, layers: names.length, box: B, adopt, app: V.app };
+}
 function importDXF(text) {
   const D = dxfParse(text); D.skip = {};
   const units = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 0.0254, 9: 0.0000254, 10: 914.4 }, iu = parseInt(D.hdr.$INSUNITS, 10), k = units[iu] || 1;
