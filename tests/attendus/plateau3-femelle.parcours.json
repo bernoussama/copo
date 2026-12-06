@@ -55,8 +55,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 3 paliers · prof. max 16,00 mm · départ à 12,00 mm",
-  "mouvements": 29312,
-  "longueur": 15887,
+  "mouvements": 25372,
+  "longueur": 13264,
   "encombrement": [
    65,
    29.39,
@@ -65,7 +65,7 @@
    150.72,
    -12
   ],
-  "empreinte": "9fc71de2"
+  "empreinte": "cdd0f89c"
  },
  {
   "nom": "Calque-1_profil-ext_6mm",

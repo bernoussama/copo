@@ -21,8 +21,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 4,00 mm · projeté sur le relief",
-  "mouvements": 11481,
-  "longueur": 4656,
+  "mouvements": 10848,
+  "longueur": 4379,
   "encombrement": [
    59,
    59,
@@ -31,6 +31,6 @@
    91,
    0
   ],
-  "empreinte": "eac7cc11"
+  "empreinte": "97cc3817"
  }
 ]

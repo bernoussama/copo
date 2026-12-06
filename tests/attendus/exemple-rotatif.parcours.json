@@ -21,8 +21,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 3,67 mm",
-  "mouvements": 1038,
-  "longueur": 681,
+  "mouvements": 1064,
+  "longueur": 716,
   "encombrement": [
    21.67,
    114.02,
@@ -31,6 +31,6 @@
    144.44,
    0
   ],
-  "empreinte": "f9653af2"
+  "empreinte": "fc044187"
  }
 ]

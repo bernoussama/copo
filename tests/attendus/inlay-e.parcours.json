@@ -14,8 +14,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 3,00 mm",
-  "mouvements": 420,
-  "longueur": 196,
+  "mouvements": 364,
+  "longueur": 188,
   "encombrement": [
    9.57,
    52.59,
@@ -24,7 +24,7 @@
    69.77,
    0
   ],
-  "empreinte": "a8e6b147"
+  "empreinte": "815f6c51"
  },
  {
   "nom": "mâle_degagement_4mm",

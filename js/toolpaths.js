@@ -293,6 +293,14 @@ const fstepC = th => Math.max(0.1, 0.2 * th);
 // r(h) = rayon de coupe à la hauteur h au-dessus de la pointe, h(r) = son inverse, rho = rayon minimal atteignable en surface
 /* diamètre de référence du pas latéral (comme Aspire) : la pointe pour une fraise de gravure (plat) ou conique à bout rond (2 × rayon), sinon le diamètre */
 function stepBase(t) { if (!t) return 1; const f = +t.flat || 0, r = +t.tipR || 0, ty = t.type; if ((ty === 'engrave' || ty === 'v') && f > 0) return Math.min(f, t.dia); if ((ty === 'taper' || ty === 'engball' || ty === 'v') && r > 0) return Math.min(2 * r, t.dia); return t.dia; }
+/* 1.574 : pas de la dernière passe (vidage d'un fond plat au V-carving), par défaut selon la pointe : V pointue 2 % du Ø (comme Aspire), javelot 80 % du plat, bout rond 30 % de 2 × rayon */
+function stepFDef(t) { const B = stepBase(t), f = +t.flat || 0, r = +t.tipR || 0; if ((t.type === 'v' || t.type === 'engrave') && f > 0) return B * 0.8; if ((t.type === 'taper' || t.type === 'engball' || t.type === 'v') && r > 0) return B * 0.3; if (t.type === 'v' || t.type === 'engrave') return Math.min(B * 0.02, Math.max(0.1, 0.2 * Math.tan((+t.angle || 90) * Math.PI / 360))); return B * 0.2; } // V pointue : 2 % du Ø, sans dépasser le pas déjà utilisé avant (grosses fraises en V)
+/* hauteur de crête laissée sur un fond plat entre deux passages écartés de s */
+function crestOf(t, s) { const A = (+t.angle || 90) * Math.PI / 360, f = +t.flat || 0, r = +t.tipR || 0, ty = t.type;
+  if (ty === 'flat') return s <= t.dia ? 0 : Infinity; if (ty === 'ball') { const R = t.dia / 2; return s / 2 >= R ? R : R - Math.sqrt(R * R - s * s / 4); }
+  if (f > 0) return s <= f ? 0 : (s - f) / 2 / Math.tan(A);
+  if (r > 0) { const hs = s / 2, rs = r * Math.cos(A); if (hs <= rs) return r - Math.sqrt(r * r - hs * hs); return (r - r * Math.sin(A)) + (hs - rs) / Math.tan(A); }
+  return s / 2 / Math.tan(A); }
 function coneGeom(tool) {
   const R0 = (+tool.dia || 0) / 2, a = (+tool.angle || 90) * Math.PI / 360, th = Math.tan(a), Rb = Math.min(R0, Math.max(0, +tool.tipR || 0)), p = Math.min(R0, Math.max(0, +tool.flat || 0) / 2);
   if (Rb > 0) { const hj = Rb * (1 - Math.sin(a)), rj = Rb * Math.cos(a); return { kind: 'ball', th, R0, rho: rj, Rb, r: h => Math.min(R0, h <= 0 ? 0 : h <= hj ? Math.sqrt(Math.max(0, Rb * Rb - (Rb - h) ** 2)) : rj + (h - hj) * th), h: r => r <= rj ? Rb - Math.sqrt(Math.max(0, Rb * Rb - r * r)) : hj + (r - rj) / th }; }
@@ -333,10 +341,12 @@ function buildVcarve(p, tool, shapes, M) {
   const h = Math.min(2, Math.max(0.05, +p.vstep || 0.1)), warns = [];
   const { g, th, flute, maxD: mD } = vcMaxD(p, tool); let maxD = mD; const narrow = [];
   const S0 = Math.max(0, Math.min(+p.vstart || 0, maxD));
-  const pass = +p.pass > 0 ? +p.pass : (+tool.pass || 0), lv = []; if (pass > 0) for (let d = S0 + pass; d < maxD - 1e-6; d += pass) lv.push(d); lv.push(maxD);
+  const pass = +p.pass > 0 ? +p.pass : (+tool.pass || 0), lv = []; { const n = pass > 0 ? Math.max(1, Math.ceil((maxD - S0) / pass - 1e-6)) : 1; for (let k = 1; k < n; k++) lv.push(S0 + (maxD - S0) * k / n); lv.push(maxD); } // 1.574 : paliers de profondeur égale (4 mm en passes de 1,587 : 3 × 1,333 au lieu de 1,587 + 1,587 + 0,826)
   const cts = typeof S !== 'undefined' ? vcClrTools(p) : [], ct = cts[cts.length - 1] || null, rc = ct ? ct.dia / 2 : 0;
   const o = commonOpts(p, tool), fix = l => o.climb ? l : l.slice().reverse();
   const fstepG = g.rho > 0 ? coneFlatStep(g) : Math.max(0.1, 0.2 * th);
+  /* 1.574 : réglages de l'outil (bibliothèque) : pas de la dernière passe pour le fond plat final, pas latéral pour les fonds des paliers intermédiaires */
+  const stTool = stepBase(tool) * Math.max(0.05, 1 - (+tool.over || 0) / 100), stF = Math.max(0.005, +tool.stepF > 0 ? +tool.stepF : stepFDef(tool));
   if (p.vChamfer) { // mâle d'incrustation avec dégagement : la fraise en V ne suit que le motif (paroi en pente), à W = profondeur × tan du bord ; le cadre et le fond plat sont laissés au dégagement
     const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
     const S1 = Math.max(0, +p.vS0 || 0), W = g.r(maxD), mbc = new MB(M), oc = { ...o, entry: 'plunge' }, ring = d => offLoops(base, d).map(fix);
@@ -387,10 +397,10 @@ function buildVcarve(p, tool, shapes, M) {
     /* rayon du plus grand cercle inscrit (axe médian) : inutile de décaler le contour (calcul lent) si aucune zone n'est assez large pour un fond plat */
     const offC = new Map(), offAt = d => { if (d > maxR + 2 * h + 0.05) return []; const k = d.toFixed(6); if (!offC.has(k)) offC.set(k, offLoops(loops, -d)); return offC.get(k); };
     const W = g.r(maxD - S0); if (offAt(W).length) { flat = true;
-      if (!ct && !(g.rho > 0) && Math.max(0.1, 0.2 * th) / (2 * th) > 0.12) throw new Error(tr('Une fraise en V pointue ne peut pas vider un fond plat : ajoutez une fraise de dégagement ou choisissez une fraise javelot ou à bout rond.'));
-      if (!ct && maxR / fstepG > 1500) throw new Error(trf('Fond plat trop large pour le bout de cette fraise ({n} passes) : ajoutez une fraise de dégagement.', { n: Math.round(maxR / fstepG) }));
+      if (!ct && !(g.rho > 0) && stF / (2 * th) > 0.5) throw new Error(tr('Une fraise en V pointue ne peut pas vider un fond plat avec ce pas de dernière passe (crêtes de plus de 0,5 mm) : réduisez-le dans la bibliothèque d’outils, ajoutez une fraise de dégagement ou choisissez une fraise javelot ou à bout rond.'));
+      if (!ct && maxR / stF > 1500) throw new Error(trf('Fond plat trop large pour le bout de cette fraise ({n} passes) : ajoutez une fraise de dégagement.', { n: Math.round(maxR / fstepG) }));
       if (!ct) { /* longueur de vidage des fonds plats par la pointe seule : au-delà de 400 m, refus (calcul de plusieurs minutes, mémoire saturée) */ let a = 0; for (const l of offAt(W)) { for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]) / 2; }
-        const len = Math.abs(a) / fstepG * lv.length; if (len > 4e5) throw new Error(trf('Fonds plats trop grands pour la pointe de cette fraise : environ {l} m de parcours. Ajoutez une fraise de dégagement (fraise droite) pour vider les fonds.', { l: Math.round(len / 1000) })); } }
+        const len = Math.abs(a) / stF * lv.length; if (len > 4e5) throw new Error(trf('Fonds plats trop grands pour la pointe de cette fraise : environ {l} m de parcours. Ajoutez une fraise de dégagement (fraise droite) pour vider les fonds.', { l: Math.round(len / 1000) })); } }
     /* liaison sans remonter : d'une fin de branche à la suivante, la fraise peut aller tout droit à une profondeur où son cône reste dans la gravure (distance au bord le long du trajet) ; sinon remontée au Z de dégagement */
     const rapid = +M.rapid || 3000, cz = +M.clearZ || 2;
     const inR = (x, y) => { let c = false; for (let i = 0; i < SG.length; i += 4) { const ay = SG[i + 1], by = SG[i + 3]; if ((ay > y) !== (by > y) && x < SG[i] + (y - ay) * (SG[i + 2] - SG[i]) / (by - ay)) c = !c; } return c; };
@@ -409,7 +419,7 @@ function buildVcarve(p, tool, shapes, M) {
       const wl0 = g.r(lvl - S0), wl = p.proj && lvl < maxD - 1e-9 && wl0 > 1e-6 ? Math.max(wl0, W) : wl0, dmax = ct ? W + rc + fstep : Infinity, frg = wl > 1e-6 ? offAt(wl) : loops;
       let ringed = null, rings = [];
       if (frg.length) {
-        const last = lvl >= maxD - 1e-9, st = last ? (g.rho > 0 && !ct ? fstepG : fstep) : Math.max(fstep, wl0 * 0.8); let r = frg; /* anneaux successifs : chacun décalé du précédent (même résultat, bien plus rapide) */ if (last && ct) rings.push(frg.map(fix), ...ringsIn(clrLeft(frg, rc, st), st, fix)); /* l'anneau du bord fait la paroi ; le reste seulement là où le dégagement n'est pas passé */ else for (let k = 0; k < 4000; k++) { const d = wl + k * st; if (d > (last ? dmax : ct ? W + st : Infinity)) break; if (k) r = offLoops(r, -st); if (!r.length) break; rings.push(r.map(fix)); }
+        const last = lvl >= maxD - 1e-9, st = last ? stF : Math.max(fstep, wl0 * 0.8, pass > 0 ? 1.8 * pass * th : 0); /* palier intermédiaire : crêtes de moins d'une passe, reprises au palier suivant (1.574) */ let r = frg; /* anneaux successifs : chacun décalé du précédent (même résultat, bien plus rapide) */ if (last && ct) rings.push(frg.map(fix), ...ringsIn(clrLeft(frg, rc, st), st, fix)); /* l'anneau du bord fait la paroi ; le reste seulement là où le dégagement n'est pas passé */ else for (let k = 0; k < 4000; k++) { const d = wl + k * st; if (d > (last ? dmax : ct ? W + st : Infinity)) break; if (k) r = offLoops(r, -st); if (!r.length) break; rings.push(r.map(fix)); }
         if (rings.length) { const A = ct ? offLoops(offLoops(offAt(W), -rc), rc - 0.02) : null, Bd = ct && !last ? offAt(W + st) : null; /* zone déjà vidée : sans dégagement, toute la zone des anneaux ; avec dégagement, ce que sa fraise a vidé (et, aux paliers intermédiaires, la bande des anneaux) */
           ringed = !ct ? (q => pipSet(q, frg)) : last ? (q => pipSet(q, A)) : (q => pipSet(q, A) || (pipSet(q, frg) && !pipSet(q, Bd))); }
       }
@@ -438,7 +448,22 @@ function buildVcarve(p, tool, shapes, M) {
           sinon, palier par palier : anneaux puis axe médian (les anneaux vident d'abord le fond plat) */
     /* 2) palier par palier : avec fraise de dégagement (fond déjà vidé), d'abord les coins et les branches de l'axe médian, puis le contour (paroi) de ce palier ;
           sans dégagement, d'abord les anneaux (ils vident le fond plat), puis l'axe médian */
-    for (const L of P) { if (!ct) emitLvlRings(L); for (const c of vcOrder(L.pcs.flat(), mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) emitLvlRings(L); }
+    /* 1.574 : la paroi de chaque palier (premier anneau) est faite en un seul tour avec les pointes des coins : chaque morceau d'axe médian qui part de la paroi
+       est parcouru en aller-retour depuis son point de départ sur la paroi (comme Aspire), au lieu d'être un morceau séparé avec sa remontée et sa plongée */
+    const spliceWalls = L => { const pcs = L.pcs.flat(); if (!L.rings.length) return { walls: [], rest: pcs, inner: L.rings }; const z0 = -L.lvl, tolS = Math.max(0.12, 2.5 * h), Lmax = o.feed * (L.lvl + 0.5 + (+M.clearZ || 2) * o.plunge / (+M.rapid || 3000)) / o.plunge; /* aller-retour seulement si le retour coûte moins qu'une remontée et une plongée */
+      const walls = L.rings[0].map(l => ({ l, ins: [] })), rest = [];
+      for (const c of pcs) { let best = null; for (const [e, c2] of [[c[0], c], [c[c.length - 1], c.slice().reverse()]]) { if (Math.abs(e[2] - z0) > 1e-3) continue;
+          for (const W2 of walls) { const l = W2.l; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / L2)) : 0, d = Math.hypot(a[0] + dx * t - e[0], a[1] + dy * t - e[1]);
+            if (d <= tolS && (!best || d < best.d)) best = { d, W2, i, t, c: c2 }; } } }
+        if (best && cumLen(c)[c.length - 1] <= Lmax) best.W2.ins.push(best); else rest.push(c); }
+      const used = walls.filter(w => w.ins.length), paths = used.map(({ l, ins }) => { ins.sort((u, v) => u.i - v.i || u.t - v.t); const out = []; let k = 0;
+        for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; out.push([a[0], a[1], z0]);
+          while (k < ins.length && ins[k].i === i) { const q = ins[k], px = a[0] + (b[0] - a[0]) * q.t, py = a[1] + (b[1] - a[1]) * q.t; out.push([px, py, z0], ...q.c, ...q.c.slice(0, -1).reverse(), [px, py, z0]); k++; } }
+        out.push([l[0][0], l[0][1], z0]); return out; });
+      if (!used.length) return { walls: [], rest: pcs, inner: L.rings }; const inner = [walls.filter(w => !w.ins.length).map(w => w.l), ...L.rings.slice(1)].filter(r => r.length); /* parois sans pointe : faites comme avant, avec les autres anneaux */
+      return { walls: paths, rest, inner }; };
+    for (const L of P) { const { walls, rest, inner } = spliceWalls(L), doW = () => { { const R = walls.slice(); while (R.length) { const cur = mb.x === null ? [0, 0] : [mb.x, mb.y]; let bi = 0, bd = Infinity; R.forEach((c, i) => { const d = hyp(c[0], cur); if (d < bd) { bd = d; bi = i; } }); emitChain(R.splice(bi, 1)[0], L.lvl, 0); } } /* parois dans leur sens (avalant / opposition) : jamais retournées */ if (inner.length) emitLvlRings({ ...L, rings: inner }); };
+      if (!ct) doW(); for (const c of vcOrder(rest, mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) doW(); }
   }
   if (!nCh && !mb.m.some(m => m.z < -1e-6)) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.'); // une forme ronde n'a pas d'axe médian (pas de coins) : seulement des anneaux
   if (narrow.length) warns.push(trf('{n} zone(s) plus étroite(s) que le bout de la fraise (Ø {w} mm) : non usinée(s), en rouge dans la vue 2D.', { n: narrow.length, w: fr(2 * g.rho, 2) }));

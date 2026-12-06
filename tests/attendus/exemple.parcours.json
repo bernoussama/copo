@@ -38,8 +38,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 3,67 mm",
-  "mouvements": 1039,
-  "longueur": 681,
+  "mouvements": 1068,
+  "longueur": 716,
   "encombrement": [
    96.67,
    72.65,
@@ -48,7 +48,7 @@
    103.07,
    0
   ],
-  "empreinte": "23a91c21"
+  "empreinte": "d2792b0c"
  },
  {
   "nom": "Profil sur la ligne 2",

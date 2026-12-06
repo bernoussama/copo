@@ -38,8 +38,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · prof. max 3,00 mm",
-  "mouvements": 955,
-  "longueur": 27615,
+  "mouvements": 977,
+  "longueur": 27629,
   "encombrement": [
    100,
    20,
@@ -48,6 +48,6 @@
    100,
    0
   ],
-  "empreinte": "460b6e91"
+  "empreinte": "b40d3e04"
  }
 ]
