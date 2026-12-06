@@ -1050,7 +1050,7 @@ function nestParts(parts, sheet, o) {
 // Surface que le mâle doit épouser : Fm = max(min(relief + E, enveloppe), relief − D + J) (E : écart au support, D : profondeur, J : jeu au fond).
 // Cible du mâle : −Fm en miroir (axe de l'extension), le haut de la cible au dessus de la planche, puis pente limitée à celle du flanc de la fraise
 // (une fraise en V ne creuse pas plus raide) ; usinage en balayage avec la même fraise, posée sur la cible (paliers, puis passe finale).
-var IL_RSTEP = 0.4; // pas du dégagement du mâle sur relief, en fraction du diamètre
+var IL_RSTEP = 0.4, IL_RINGS = true; // pas du dégagement du mâle sur relief, en fraction du diamètre
 function ilRelMale(tp, tool, M) {
   const P = tp.p, warns = [];
   const fem = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'fem');
@@ -1150,10 +1150,41 @@ function ilRelMale(tp, tool, M) {
     end(); };
   /* 1.578 : paliers sur une ligne fine sur kLv : les crêtes laissées entre deux lignes (écart s, hauteur s / 2 / tan du demi-angle) restent sous une profondeur de passe, la passe finale les enlève ; fraise en V ouverte (90°) : bien moins de lignes, fraise pointue : toutes */
   const thV = Math.max(1e-3, (g.r(ps) - g.r(0)) / ps), kLv = rough ? 1 : Math.max(1, Math.min(kc, Math.floor(1.6 * ps * thV / (sj * c))));
-  for (const R2 of rows) { if (kLv > 1 && R2.rr % kLv) continue; lv.forEach((zl, li) => { const segs = []; for (const L of R2) lvSegs(L, zl, segs);
+  /* 1.579 : dégagement (ébauche) niveau par niveau en anneaux, comme une poche : à chaque niveau, la zone où la fraise peut descendre (et où il reste de la matière)
+     est vidée par des anneaux décalés reliés dans la zone, sans remonter ; remontée seulement d'une zone à l'autre */
+  const stLv = rough ? st : Math.max(sj * c, Math.min(st, 1.6 * ps * thV)); /* fraise en V : écart des anneaux d'un niveau tel que les crêtes restent sous une passe */
+  if (rough || IL_RINGS) { let zPrev = 0; const ones = new Uint8Array(N).fill(1);
+    for (const zl of lv) { const Vb = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (inReg[q] && hc(i, j) < zl - 1e-3 && (!hR || hR(i, j) > zl + 0.05)) Vb[q] = 1; }
+      const pl = isoLines(Vb, ones, nx, ny, c, c, 0.5).map(l => l.map(q => [q[0] + X0, q[1] + Y0])).filter(l => l.length > 3 && hyp(l[0], l[l.length - 1]) < c * 1.5);
+      let reg = pl.length ? loopsOf(cUnion(pl.map(toCP))) : []; reg = offLoops(reg, -0.5 * c);
+      if (reg.length) { const rings = []; let r = reg; for (let k = 0; k < 4000 && r.length; k++) { rings.push(r); r = offLoops(r, -stLv); }
+        emitRings(mb, rings, Math.min(0, zPrev), zl, { feed, plunge, entry: 'ramp', rampLen: 10, arcR: 0, side: 1, region: reg }, reg, Math.min(tool.dia, 2)); } /* liaisons dans la zone d'au plus 5 mm (vérifiées finement) : au-delà, remontée */
+      zPrev = zl; } }
+  else for (const R2 of rows) { if (kLv > 1 && R2.rr % kLv) continue; lv.forEach((zl, li) => { const segs = []; for (const L of R2) lvSegs(L, zl, segs);
       if (li % 2) { segs.reverse(); segs.forEach(sg => sg.reverse()); } for (const sg of segs) emit(sg, zl); }); }
   // passe finale : la cible, seulement sur le motif, la bande des parois et là où le dégagement a laissé de la matière (p[4])
-  for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) run(seg, p => p[2], true, q => { const i = Math.round((q[0] - X0) / c), j = Math.round((q[1] - Y0) / c); return (lv.length ? Math.min(hR ? hR(i, j) : 0, q[2] + ps) : (hR ? hR(i, j) : 0)) + 0.2; }); seg = []; }; for (const p of L) { if (p[4]) seg.push(p); else flush(); } flush(); }
+  const IJ = q => [Math.max(0, Math.min(nx - 1, Math.round((q[0] - X0) / c))), Math.max(0, Math.min(ny - 1, Math.round((q[1] - Y0) / c)))];
+  const wallW = !rough && mb0.length; /* 1.579 : parois du motif suivies en tours (comme sans projection) au lieu d'être balayées en lignes */
+  for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) run(seg, p => p[2], true, q => { const [i, j] = IJ(q); return (lv.length ? Math.min(hR ? hR(i, j) : 0, q[2] + ps) : (hR ? hR(i, j) : 0)) + 0.2; }); seg = []; }; for (const p of L) { if (p[4] && !(wallW && band[IJ(p)[1] * nx + IJ(p)[0]])) seg.push(p); else flush(); } flush(); }
+  if (wallW) {
+    /* tours décalés du contour du motif, de l'intérieur (haut de la paroi) vers l'extérieur (pied), écartés d'une profondeur de passe (écart = passe × tan du demi-angle) ;
+       la pointe suit la cible hc le long du tour : la paroi a la pente du flanc de la fraise, chaque tour la finit d'un coup. Seulement là où il reste de la matière
+       (sans dégagement : partout dans la bande). Liaison d'un tour au suivant (ou d'un morceau au suivant) juste au-dessus de la matière, sinon remontée. */
+    const rIn = g.r(D) + 0.6, rOut = g.r(E) + 0.6, dr = Math.max(c, Math.min(ps * th, 0.25)), nR = Math.max(1, Math.ceil((rIn + rOut) / dr)), ds = Math.max(c, 0.2);
+    const zAt3 = q => { const [i, j] = IJ(q); return Math.min(0, hc(i, j)); }, mat = q => { const [i, j] = IJ(q); return !hR || hR(i, j) > hc(i, j) + 0.03; };
+    const fLink = (i, j) => Math.max(hc(i, j), hR ? hR(i, j) : 0), wlink = (a, b) => (hR ? lineMax(a, b, fLink) : 0) + 0.3;
+    // un groupe par motif (boucles extérieures du motif, trous compris) : tours de ce motif du haut vers le bas, puis le motif suivant le plus proche
+    const groups = mb0.map(l => ({ l, bb: bbox([{ pts: l }]) })).filter(G => { let ar = 0; for (let k = 0; k < G.l.length; k++) { const P0 = G.l[k], P1 = G.l[(k + 1) % G.l.length]; ar += P0[0] * P1[1] - P1[0] * P0[1]; } return ar > 0; });
+    const tours = groups.map(() => []); for (let k = 0; k <= nR; k++) { const r = -rIn + k * dr; for (const lp of offLoops(mb0, r)) { const bl = bbox([{ pts: lp }]), cxl = (bl.x0 + bl.x1) / 2, cyl = (bl.y0 + bl.y1) / 2; let gi = 0, gd = Infinity; groups.forEach((G, k2) => { const dx = Math.max(G.bb.x0 - cxl, 0, cxl - G.bb.x1), dy = Math.max(G.bb.y0 - cyl, 0, cyl - G.bb.y1), d = Math.hypot(dx, dy); if (d < gd) { gd = d; gi = k2; } });
+        const P = []; for (let m = 0; m < lp.length; m++) { const A = lp[m], B = lp[(m + 1) % lp.length], n = Math.max(1, Math.ceil(hyp(A, B) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } P.push(P[0]); if (tours[gi]) tours[gi].push(P); } } /* trous du motif compris : décalages de tout le motif, chaque tour rangé avec le motif le plus proche */
+    const done = new Uint8Array(groups.length); let cur = mb.x === null ? [0, 0] : [mb.x, mb.y];
+    if (!groups.length) groups.push({ l: mb0[0], bb: bbox([{ pts: mb0.flat() }]) }), tours.push([]);
+    for (let gk = 0; gk < groups.length; gk++) { let bi = -1, bd = Infinity; groups.forEach((G, k) => { if (done[k]) return; const d = Math.hypot((G.bb.x0 + G.bb.x1) / 2 - cur[0], (G.bb.y0 + G.bb.y1) / 2 - cur[1]); if (d < bd) { bd = d; bi = k; } }); done[bi] = 1;
+      for (const P of tours[bi]) { let seg = []; const emitW = () => { if (seg.length < 2) { seg = []; return; } const p0 = seg[0];
+          if (mb.x !== null && mb.z < 0 && Math.hypot(p0[0] - mb.x, p0[1] - mb.y) <= 8) { const zt = wlink([mb.x, mb.y], p0); if (zt < 0) { const zu = Math.max(mb.z, zt); if (zu > mb.z) mb.g1(mb.x, mb.y, zu, plunge); mb.g1(p0[0], p0[1], zu, feed); mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; return; } }
+          mb.up(M.clearZ); const [i0, j0] = IJ(p0), zs = Math.max(p0[2], Math.min(0, (hR ? hR(i0, j0) : 0))); mb.approach(p0[0], p0[1], zs, plunge); if (p0[2] < zs) mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; };
+        for (const q of P) { if (mat(q)) seg.push([q[0], q[1], zAt3(q)]); else emitW(); } emitW(); cur = mb.x === null ? cur : [mb.x, mb.y]; } }
+  }
   mb.up(M.safeZ);
   // contrôles : pente du relief sous le contour, épaisseur de planche
   const half = Math.atan(th) * 180 / Math.PI; let smax = 0; const fl = baseLoops(mot);
