@@ -1115,17 +1115,17 @@ function ilRelMale(tp, tool, M) {
   const band = new Uint8Array(N), mb0 = baseLoops(mot); if (mb0.length) { scan(offLoops(mb0, g.r(E) + 0.6), band, 1); scan(offLoops(mb0, -(g.r(D) + 0.6)), band, 0); }
   /* 1.572 : le fond du mâle autour du motif (scié après collage, il doit seulement rester à l'écart E de la femelle) est fini par le dégagement, sans surépaisseur ;
      la surépaisseur ne reste que sur le motif et la bande de ses parois (KEEP), que la fraise en V finit. Le mâle en V ne repasse que là où il reste de la matière. */
-  const KEEP = new Uint8Array(N); for (let q = 0; q < N; q++) KEEP[q] = band[q] || inMot[q] ? 1 : 0;
+  const KEEP = new Uint8Array(N); for (let q = 0; q < N; q++) KEEP[q] = band[q] ? 1 : 0; /* 1.578 : surépaisseur seulement sur la bande des parois ; le dessus du motif aussi est fini par le dégagement (il doit seulement rester sous le fond de la femelle, au jeu J près) */
   const allow = Math.max(0.2, +P.ilAllow || 0.3), hc = drop(tool, rough ? (q => KEEP[q] ? allow : 0) : 0);
   /* dégagements du mâle placés avant ce parcours (1.573 : plusieurs fraises, de la plus grosse à la plus petite ; un dégagement plus petit ne reprend que ce que les précédents ont laissé) */
   const rtps = S.tps.filter(x => x !== tp && x.visible !== false && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'maleRough' && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x, S.tools.find(t => t.id === x.toolId)]).filter(a => a[1]);
-  const tolF = rough ? 0.05 : Math.max(0.08, 0.5 * E); // fond du mâle : la matière laissée par le dégagement peut dépasser la cible de la moitié de l'écart E (il reste E/2 de jeu avec la femelle)
+  const tolF = rough ? 0.05 : Math.max(0.08, 0.5 * E), tolM = Math.max(0.05, 0.5 * J); // dessus du motif : au plus J/2 de matière laissée par le dégagement (il reste J/2 de jeu) // fond du mâle : la matière laissée par le dégagement peut dépasser la cible de la moitié de l'écart E (il reste E/2 de jeu avec la femelle)
   let hR = null; if (rtps.length) { const mods = rtps.map(([rtp, rTool]) => { const aR = Math.max(0.2, +rtp.p.ilAllow || 0.3) + 0.2; return { dR: drop(rTool, q => KEEP[q] ? aR : 0.05), sjR: Math.max(1, Math.round(Math.max(c, rTool.dia * IL_RSTEP) / c)), nR: Math.floor(rTool.dia / 2 / c) }; });
     // dessus de la matière laissée par les dégagements : sous la fraise droite de la ligne de dégagement la plus basse qui passe sur la case (lignes tous les sjR, comme le dégagement)
     hR = (i, j) => { let v = 0; for (const { dR, sjR, nR } of mods) for (let jr = Math.ceil((j - nR) / sjR) * sjR; jr <= j + nR; jr += sjR) { if (jr < 0 || jr >= ny || !inReg[jr * nx + i]) continue; const z = Math.min(0, dR(i, jr)); if (z < v) v = z; } return v; }; }
   const st = rough ? Math.max(c, tool.dia * IL_RSTEP) : Math.max(0.1, +P.ilStep || 0.6), stF = rough ? st : Math.min(st, Math.max(c, +P.ilStepF || 0.15)), sj = Math.max(1, Math.round(stF / c)), kc = Math.max(1, Math.round(st / (sj * c))), rows = []; let zmin = 0;
   for (let j = 0, r = 0, rr = 0; j < ny; j += sj, rr++) { const full = rough || rr % kc === 0, spans = []; let a = -1; for (let i = 0; i <= nx; i++) { const q = j * nx + i, ins = i < nx && inReg[q] && (full || band[q]); if (ins && a < 0) a = i; if (!ins && a >= 0) { spans.push([a, i - 1]); a = -1; } } r++;
-    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; const zr = hR ? hR(i, j) : 0; L.push([XM(i), YM(j), z, zr, !hR || (!rough && KEEP[j * nx + i]) || zr > z + tolF]); } return L; }); rows.push(r % 2 ? pts.reverse().map(L => L.reverse()) : pts); }
+    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; const zr = hR ? hR(i, j) : 0; L.push([XM(i), YM(j), z, zr, !hR || (!rough && KEEP[j * nx + i]) || zr > z + (!rough && inMot[j * nx + i] ? tolM : tolF)]); } return L; }); const R2 = r % 2 ? pts.reverse().map(L => L.reverse()) : pts; R2.rr = rr; rows.push(R2); }
   if (!rows.length) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
   const mb = new MB(M), feed = tool.feed, plunge = tool.plunge, ps = +tool.pass > 0 ? +tool.pass : 2;
   // liaison directe vers le début de la ligne suivante quand elle est proche : à la hauteur de la fraise la plus haute sur le trajet (pas de remontée à chaque ligne)
@@ -1148,7 +1148,9 @@ function ilRelMale(tp, tool, M) {
     for (let k = 0; k < L.length; k++) { const p = L[k]; if (!(p[2] < zl - 1e-3)) { end(); continue; } const mat = p[3] > zl + 1e-3;
       if (!run0.length) { if (mat) run0.push(p); continue; } if (mat) { gap = 0; run0.push(p); } else { gap += hyp(p, L[k - 1]); if (gap > 3) end(); else run0.push(p); } }
     end(); };
-  for (const R2 of rows) { lv.forEach((zl, li) => { const segs = []; for (const L of R2) lvSegs(L, zl, segs);
+  /* 1.578 : paliers sur une ligne fine sur kLv : les crêtes laissées entre deux lignes (écart s, hauteur s / 2 / tan du demi-angle) restent sous une profondeur de passe, la passe finale les enlève ; fraise en V ouverte (90°) : bien moins de lignes, fraise pointue : toutes */
+  const thV = Math.max(1e-3, (g.r(ps) - g.r(0)) / ps), kLv = rough ? 1 : Math.max(1, Math.min(kc, Math.floor(1.6 * ps * thV / (sj * c))));
+  for (const R2 of rows) { if (kLv > 1 && R2.rr % kLv) continue; lv.forEach((zl, li) => { const segs = []; for (const L of R2) lvSegs(L, zl, segs);
       if (li % 2) { segs.reverse(); segs.forEach(sg => sg.reverse()); } for (const sg of segs) emit(sg, zl); }); }
   // passe finale : la cible, seulement sur le motif, la bande des parois et là où le dégagement a laissé de la matière (p[4])
   for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) run(seg, p => p[2], true, q => { const i = Math.round((q[0] - X0) / c), j = Math.round((q[1] - Y0) / c); return (lv.length ? Math.min(hR ? hR(i, j) : 0, q[2] + ps) : (hR ? hR(i, j) : 0)) + 0.2; }); seg = []; }; for (const p of L) { if (p[4]) seg.push(p); else flush(); } flush(); }
