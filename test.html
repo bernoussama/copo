@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.572">
-<link rel="stylesheet" href="css/copo.css?v=1.572">
+<link rel="stylesheet" href="css/machine.css?v=1.573">
+<link rel="stylesheet" href="css/copo.css?v=1.573">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
@@ -770,7 +770,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.572</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.573</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1217,29 +1217,29 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.572', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.573', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
 <script>window.COPO_TEST = true;</script>
-<script src="lang/en.js?v=1.572"></script>
-<script src="js/core.js?v=1.572"></script>
-<script src="js/geometry.js?v=1.572"></script>
-<script src="js/toolpaths.js?v=1.572"></script>
-<script src="js/gcode.js?v=1.572"></script>
-<script src="js/shapes.js?v=1.572"></script>
-<script src="js/app.js?v=1.572"></script>
-<script src="js/drawing.js?v=1.572"></script>
-<script src="js/pcb.js?v=1.572"></script>
-<script src="js/ui.js?v=1.572"></script>
-<script src="js/gadgets.js?v=1.572"></script>
-<script src="js/panels.js?v=1.572"></script>
-<script src="js/simulation.js?v=1.572"></script>
-<script src="js/relief.js?v=1.572"></script>
-<script src="js/startup.js?v=1.572"></script>
-<script src="js/machine.js?v=1.572"></script>
+<script src="lang/en.js?v=1.573"></script>
+<script src="js/core.js?v=1.573"></script>
+<script src="js/geometry.js?v=1.573"></script>
+<script src="js/toolpaths.js?v=1.573"></script>
+<script src="js/gcode.js?v=1.573"></script>
+<script src="js/shapes.js?v=1.573"></script>
+<script src="js/app.js?v=1.573"></script>
+<script src="js/drawing.js?v=1.573"></script>
+<script src="js/pcb.js?v=1.573"></script>
+<script src="js/ui.js?v=1.573"></script>
+<script src="js/gadgets.js?v=1.573"></script>
+<script src="js/panels.js?v=1.573"></script>
+<script src="js/simulation.js?v=1.573"></script>
+<script src="js/relief.js?v=1.573"></script>
+<script src="js/startup.js?v=1.573"></script>
+<script src="js/machine.js?v=1.573"></script>
 
 </body>
 </html>

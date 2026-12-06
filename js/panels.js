@@ -214,15 +214,17 @@ $('#tpForm').addEventListener('change', e => { if (e.target.dataset.f) renderFor
 /* 1.571 : dégagement d'un mâle d'incrustation sur relief. Le champ « Fraise de dégagement » du V-carving crée ou modifie le parcours
    « dégagement du mâle » (poche ilRole 'maleRough', qui suit le fond de la femelle, placée avant le mâle) au lieu d'une poche à plat qui ignore le relief. */
 const ilIsRelMale = tp => !!(tp && tp.type === 'vcarve' && tp.p && tp.p.ilRel && tp.p.ilRole === 'male');
-const ilRoughOf = tp => S.tps.find(x => x !== tp && x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'maleRough');
-function ilFormIn(tp, F) { if (!ilIsRelMale(tp)) return; const r = ilRoughOf(tp); F.clrTools = r ? [r.toolId] : []; F.clrTool = r ? r.toolId : ''; F.clrExt = false; }
-function ilRoughPlan(tp, p) { if (!ilIsRelMale(tp) || p.ilRole !== 'male') return null; const want = p.clrTool || ''; p.clrTools = []; p.clrTool = ''; p.clrExt = false; const r = ilRoughOf(tp); if ((r ? r.toolId : '') === want) return null; return { want, r }; }
-function ilRoughApply(tp, { want, r }) {
-  if (!want) { if (r) S.tps = S.tps.filter(x => x !== r); return; }
-  if (r) { r.toolId = want; r.stale = true; r.moves = null; return; }
-  const P = tp.p, F = Math.max(0.1, (+P.ilD || 4) - (+P.ilJ || 0) + (+P.ilE || 0)), t0 = S.tools.find(t => t.id === want);
-  const nr = { id: uid(), name: tpAutoName('clr', (tp.name || '').replace(/_vcarve.*$/, ''), t0, 1), nameAuto: false, type: 'pocket', toolId: want, shapeIds: tp.shapeIds.slice(), p: { ...newForm(), type: 'pocket', depth: +F.toFixed(3), vstart: 0, zrel: 1, allow: 0, dir: 'climb', ilId: P.ilId, ilRole: 'maleRough', ilRel: 1, ilD: P.ilD, ilE: P.ilE, ilJ: P.ilJ, ilMx: P.ilMx, ilFrames: P.ilFrames, ilAllow: 0.3 }, visible: true, face: tp.face || 1 };
-  S.tps.splice(S.tps.indexOf(tp), 0, nr);
+const ilRoughsOf = tp => S.tps.filter(x => x !== tp && x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'maleRough');
+function ilFormIn(tp, F) { if (!ilIsRelMale(tp)) return; const rs = ilRoughsOf(tp); F.clrTools = rs.map(r => r.toolId); F.clrTool = F.clrTools[0] || ''; F.clrExt = false; }
+/* 1.573 : plusieurs fraises de dégagement : un parcours « dégagement du mâle » par fraise, de la plus grosse à la plus petite, juste avant le mâle */
+function ilRoughPlan(tp, p) { if (!ilIsRelMale(tp) || p.ilRole !== 'male') return null; const want = (p.clrTools && p.clrTools.length ? p.clrTools : p.clrTool ? [p.clrTool] : []).slice(); p.clrTools = []; p.clrTool = ''; p.clrExt = false; const rs = ilRoughsOf(tp); if (JSON.stringify(rs.map(r => r.toolId)) === JSON.stringify(want)) return null; return { want, rs }; }
+function ilRoughApply(tp, { want, rs }) {
+  S.tps = S.tps.filter(x => !rs.includes(x) || want.length > rs.indexOf(x)); // dégagements en trop supprimés
+  const P = tp.p, F = Math.max(0.1, (+P.ilD || 4) - (+P.ilJ || 0) + (+P.ilE || 0)), base = (tp.name || '').replace(/_vcarve.*$/, ''), list = [];
+  want.forEach((id, k) => { const t0 = S.tools.find(t => t.id === id); let r = rs[k]; if (r) { if (r.toolId !== id) { r.toolId = id; r.stale = true; r.moves = null; if (r.nameAuto === false && t0) r.name = tpAutoName('clr', base, t0, 1); } }
+    else r = { id: uid(), name: tpAutoName('clr', base, t0, 1), nameAuto: false, type: 'pocket', toolId: id, shapeIds: tp.shapeIds.slice(), p: { ...newForm(), type: 'pocket', depth: +F.toFixed(3), vstart: 0, zrel: 1, allow: 0, dir: 'climb', ilId: P.ilId, ilRole: 'maleRough', ilRel: 1, ilD: P.ilD, ilE: P.ilE, ilJ: P.ilJ, ilMx: P.ilMx, ilFrames: P.ilFrames, ilAllow: 0.3 }, visible: true, face: tp.face || 1 };
+    list.push(r); });
+  S.tps = S.tps.filter(x => !list.includes(x)); S.tps.splice(S.tps.indexOf(tp), 0, ...list); list.forEach(r => { r.stale = true; r.moves = null; }); // dans l'ordre, juste avant le mâle (un dégagement suivant dépend des précédents)
 }
 function applyForm() {
   const F = S.form, ids = [...S.sel], rids = F.type === 'profile' ? [...(S.tpRels || [])].filter(id => S.relief.items.some(x => x.id === id)) : [];
