@@ -19,7 +19,7 @@ function tpDuplicate(tp) {
   const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
   const c = cp(src), cs = kids.map(k => { const q = cp(k); q.vclrOf = c.id; return q; }), last = Math.max(...[src, ...kids].map(x => S.tps.indexOf(x)));
   S.tps.splice(last + 1, 0, c, ...cs); S.activeTp = c.id; commit(false); gcDirty = true; renderTpList();
-  S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1) }); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
+  S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1) }); ilFormIn(c, S.form); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
   renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin'); toast(trf('Parcours dupliqué : « {n} ». Changez l’outil ou les réglages, puis appliquez.', { n: c.name }));
 }
 function tpAutoName(fn, layer, tool, face, except) { const F = TPN_FN[LANG === 'fr' ? 'fr' : 'en']; let b = (face === 2 ? 'F2_' : '') + layer + '_' + (F[fn] || fn) + '_' + tpnTool(tool), nm = b, k = 2; while (S.tps.some(x => x !== except && x.name === nm)) nm = b + '_' + k++; return nm; }
