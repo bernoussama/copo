@@ -171,7 +171,7 @@ class SimGrbl {
   contact(m) { // point de contact sur le trajet m (null si aucun)
     const s = m.from, t = m.to, d = [t[0] - s[0], t[1] - s[1], t[2] - s[2]], r = this.r, sx = this.sx, sy = this.sy, top = this.top, bT = top + this.PL, bx0 = sx - this.OFF, by0 = sy - this.OFF, bx1 = sx + 40, by1 = sy + 40, bB = top - 12;
     const inBlk = (x, y) => x > bx0 && x < bx1 && y > by0 && y < by1;
-    if (d[2] < 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6) { const onSt = s[0] > sx && s[0] < sx + this.sw && s[1] > sy && s[1] < sy + this.sh, surf = this.plate !== false && inBlk(s[0], s[1]) ? bT : (onSt ? top + (this.plate === false ? this.warp(s[0] - sx, s[1] - sy) : 0) : this.table) + (this.plate === false ? 0 : this.PL); /* palpage d'une surface : pièce un peu voilée, sans plaque */ if (s[2] <= surf + 1e-6) return 'already'; return surf >= t[2] ? [s[0], s[1], surf] : null; }
+    if (d[2] < 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6) { const onSt = s[0] > sx && s[0] < sx + this.sw && s[1] > sy && s[1] < sy + this.sh, surf = this.plate !== false && inBlk(s[0], s[1]) ? bT : (onSt && !this.zTab ? top + (this.plate === false ? this.warp(s[0] - sx, s[1] - sy) : 0) : this.table) + (this.plate === false ? 0 : this.PL); /* palpage d'une surface : pièce un peu voilée, sans plaque */ if (s[2] <= surf + 1e-6) return 'already'; return surf >= t[2] ? [s[0], s[1], surf] : null; }
     if (d[0] > 0 && Math.abs(d[1]) < 1e-6 && Math.abs(d[2]) < 1e-6) { const c = bx0 - r; if (s[1] > by0 && s[1] < by1 && s[2] < bT && s[2] > bB && s[0] < c && t[0] >= c) return [c, s[1], s[2]]; return null; }
     if (d[1] > 0 && Math.abs(d[0]) < 1e-6 && Math.abs(d[2]) < 1e-6) { const c = by0 - r; if (s[0] > bx0 && s[0] < bx1 && s[2] < bT && s[2] > bB && s[1] < c && t[1] >= c) return [s[0], c, s[2]]; return null; }
     return null;
@@ -247,6 +247,10 @@ const limOn = () => K.noLim === null ? (K.set[22] !== undefined ? !!K.set[22] : 
 const conn = () => !!K.T && K.st !== 'Conn';
 const moving = () => ['Run', 'Jog', 'Home'].includes(K.st) || !!K.busy;
 function stockO() { const st = S.stock, RT = st.rotary || {}; const [ox, oy] = originOf(st); const oz = RT.on ? (RT.z0 === 'axis' ? st.t / 2 : 0) : st.originZ === 'bottom' ? +st.t : 0; return { ox, oy, oz, rot: !!RT.on }; }
+/* 1.582 : la plaque (ou la cale) du zéro Z se pose sur la surface de l'origine Z du projet : dessus du brut, ou table. Avant, COPO la croyait toujours sur la pièce et ajoutait l'épaisseur du brut (zéro 30 mm trop bas avec la plaque sur la table). Le bloc XYZ, lui, se pose toujours sur le coin de la pièce. Plateau rotatif : sur la pièce. */
+const zTab = () => { const st = S.stock, RT = st.rotary || {}; return !RT.on && st.originZ === 'bottom'; };
+const zSurfO = () => zTab() ? 0 : stockO().oz;
+const zWhere = () => zTab() ? 'la table' : 'la pièce';
 function toInt(w) { const o = stockO(); return [w[0] + o.ox, w[1] + o.oy, w[2] - o.oz]; }
 const toV = toInt;
 function view3d() { if (typeof RV !== 'undefined') RV.lsig = ''; if (typeof rvSync === 'function') rvSync(); if (typeof rvReq === 'function') rvReq(); } // la vue 3D de COPO ne se redessine pas seule quand la face change // point du G-code → vue 3D (dans l'onglet Usiner, la vue montre la face usinée telle qu'elle est sur la machine : voir cncFace)
@@ -323,17 +327,17 @@ const toolByNum = n => { const L = (S.tools || []).filter(t => (t.num || 1) === 
 async function probe() {
   if (!conn()) return; if (!(K.st === 'Idle' || K.st === 'Hold' && K.prog && K.prog.tc)) { say('La machine doit être à l’arrêt pour palper.'); return; }
   const a = U.paxis, o = stockO(), r = toolR(), PL = +CF.plate, OFF = +CF.blockOff, F = +CF.probeF, D = +CF.probeDist, RET = +CF.retract, c = 10, sd = Math.max(2, Math.min(8, PL - 3));
-  const Zp = () => ['G91', 'G38.2 Z-' + n3(D) + ' F' + n3(F * 2), ckP, 'G0 Z2', 'G38.2 Z-5 F' + n3(F / 2), ckP, 'G90', 'G10 L20 P' + K.wcs + ' Z' + n3(PL + o.oz), () => { K.ws.z = true; }, 'G91', 'G0 Z' + n3(RET), 'G90'];
+  const Zp = (blk) => ['G91', 'G38.2 Z-' + n3(D) + ' F' + n3(F * 2), ckP, 'G0 Z2', 'G38.2 Z-5 F' + n3(F / 2), ckP, 'G90', 'G10 L20 P' + K.wcs + ' Z' + n3(PL + (blk ? o.oz : zSurfO())), () => { K.ws.z = true; }, 'G91', 'G0 Z' + n3(RET), 'G90'];
   const Xp = () => ['G91', 'G38.2 X' + n3(c + r + 12) + ' F' + n3(F), ckP, 'G90', 'G10 L20 P' + K.wcs + ' X' + n3(-(r + OFF + o.ox)), () => { K.ws.x = true; }, 'G91', 'G0 X-2', 'G90'];
   const Yp = () => ['G91', 'G38.2 Y' + n3(c + r + 12) + ' F' + n3(F), ckP, 'G90', 'G10 L20 P' + K.wcs + ' Y' + n3(-(r + OFF + o.oy)), () => { K.ws.y = true; }, 'G91', 'G0 Y-2', 'G90'];
   const toSideX = ['G91', 'G0 X-' + n3(c + r + 3), 'G0 Z-' + n3(RET + sd), 'G90'], backX = ['G91', 'G0 Z' + n3(RET + sd), 'G0 X' + n3(c + r + 5), 'G90'];
   const toSideY = ['G91', 'G0 Y-' + n3(c + r + 3), 'G0 Z-' + n3(RET + sd), 'G90'], backY = ['G91', 'G0 Z' + n3(RET + sd), 'G0 Y' + n3(c + r + 5), 'G90'];
   let L;
   if (a === 'Z') L = Zp();
-  else if (a === 'XYZ') L = [...Zp(), ...toSideX, ...Xp(), ...backX, ...toSideY, ...Yp(), ...backY];
-  else if (a === 'XY') { if (!K.ws.z) { say('Faites d’abord le Z (palpage Z ou XYZ).'); return; } L = ['G90', 'G0 Z' + n3(PL + o.oz + RET), ...toSideX, ...Xp(), ...backX, ...toSideY, ...Yp(), ...backY]; }
+  else if (a === 'XYZ') L = [...Zp(true), ...toSideX, ...Xp(), ...backX, ...toSideY, ...Yp(), ...backY];
+  else if (a === 'XY') { if (!K.ws.z) { say('Faites d’abord le Z (palpage Z ou XYZ).'); return; } const zA = PL + o.oz + RET; if (K.homed && K.wco && K.wco[2] + zA > -0.5) { say('Palpage XY refusé : pour passer au-dessus du bloc posé sur la pièce (Z ' + n3(zA) + '), la fraise monterait au-delà du haut de sa course. Vérifiez le zéro Z (avec l’origine sur la table, la plaque se pose sur la table), ou sortez un peu moins l’outil.'); return; } /* 1.582 : plus de montée jusqu'au fin de course */ L = ['G90', 'G0 Z' + n3(PL + o.oz + RET), ...toSideX, ...Xp(), ...backX, ...toSideY, ...Yp(), ...backY]; }
   else if (a === 'X') L = Xp(); else L = Yp();
-  K.busy = 'probe'; K.prb = null; ui();
+  if (K.sim) K.sim.zTab = a === 'Z' && zTab(); K.busy = 'probe'; K.prb = null; ui();
   try { await seq(L); await waitIdle(); if (a !== 'Z' && a !== 'X' && a !== 'Y' && K.st === 'Idle') { await seq(['G90', 'G0 X0 Y0']); await waitIdle(); } if (K.prog && K.prog.tc) K.prog.tc.probed = true; say('Palpage ' + a + ' terminé.'); }
   catch (e) { try { await cmd('G90', true); } catch { } say(e === 'alarm' ? 'Palpage arrêté : ' + ((K.alarm && K.alarm.t) || 'alarme') + ' Déverrouillez puis recommencez.' : 'Palpage interrompu (' + e + ').'); }
   K.busy = ''; ui(); tcRender();
@@ -507,7 +511,7 @@ function checks() { // chaque point non conforme dit ce qui ne va pas (fix) et p
   c.push(conn() ? { ok: true, t: 'Machine connectée' } : { ok: false, t: 'Machine non connectée', fix: 'Branchez la machine en USB, allumez-la, puis cliquez sur 🔌 Connecter.', go: { sel: '#cncScroll [data-c=conMenu]', l: '🔌 Connecter' } });
   c.push(!limOn() || K.homed ? { ok: true, t: limOn() ? 'Prise d’origine faite' : 'Prise d’origine (pas de fins de course)' } : { ok: false, t: 'Prise d’origine machine pas faite', fix: 'Sans elle, la machine ne sait pas où elle est. Retirez tout de la table, placez la fraise au-dessus de la pièce, puis lancez la prise d’origine.', go: { sel: '.cnc-top [data-c=home]', l: '⌂ Prise d’origine' } });
   if (allSet()) c.push({ ok: true, t: 'Origine pièce définie (X, Y et Z)' });
-  else { const m = AX.filter(a => !K.ws[a]).map(a => a.toUpperCase()); c.push({ ok: false, t: 'Origine pièce incomplète : ' + m.join(', ') + ' à faire', fix: (!K.ws.z ? 'Z : descendez la fraise sur le dessus de la pièce (⌖ Palper, manuel ou capteur). ' : '') + (m.some(a => a !== 'Z') ? (EXT ? 'X et Y : amenez la fraise sur le X0 Y0 du fichier, puis ↺ sur la ligne de l’axe.' : 'X et Y : amenez la fraise sur l’origine du projet (' + oriL + '), puis ↺ sur la ligne de l’axe.') : ''), go: !K.ws.z ? { sel: '#cncScroll [data-c=probeT]', l: '⌖ Palper' } : { sel: '#cncScroll [data-c=zero][data-a=' + AX.find(a => !K.ws[a]) + ']', l: '↺ ' + AX.find(a => !K.ws[a]).toUpperCase() } }); }
+  else { const m = AX.filter(a => !K.ws[a]).map(a => a.toUpperCase()); c.push({ ok: false, t: 'Origine pièce incomplète : ' + m.join(', ') + ' à faire', fix: (!K.ws.z ? 'Z : descendez la fraise sur ' + (zTab() ? 'la table' : 'le dessus de la pièce') + ' (⌖ Palper, manuel ou capteur). ' : '') + (m.some(a => a !== 'Z') ? (EXT ? 'X et Y : amenez la fraise sur le X0 Y0 du fichier, puis ↺ sur la ligne de l’axe.' : 'X et Y : amenez la fraise sur l’origine du projet (' + oriL + '), puis ↺ sur la ligne de l’axe.') : ''), go: !K.ws.z ? { sel: '#cncScroll [data-c=probeT]', l: '⌖ Palper' } : { sel: '#cncScroll [data-c=zero][data-a=' + AX.find(a => !K.ws[a]) + ']', l: '↺ ' + AX.find(a => !K.ws[a]).toUpperCase() } }); }
   if (P.ext) extChecks(P).forEach(x => c.push(x)); else {
   c.push(P.tps.length > 0 ? { ok: true, t: P.tps.length + ' parcours visible(s) à usiner' } : { ok: false, t: 'Aucun parcours à usiner', fix: 'Dans l’onglet 4 Parcours, calculez au moins un parcours et rendez-le visible (œil)' + (S.tps.some(t => t.visible) ? '. Vérifiez aussi la face choisie (Face 1 ou Face 2, en haut du panneau Données).' : '.') });
   const stale = S.tps.filter(t => t.visible && t.stale); c.push(!stale.length ? { ok: true, t: 'Parcours à jour' } : { ok: false, t: stale.length + ' parcours pas à jour', fix: 'Le dessin ou un réglage a changé depuis le calcul : ' + stale.map(t => '« ' + esc(t.name || t.type) + ' »').join(', ') + '. Recalculez-les avant d’usiner.', go: { act: 'tpRecalc', l: '⟳ Recalculer' } });
@@ -644,7 +648,7 @@ function build() {
 }
 function tabVis() { if (tabBtn) tabBtn.hidden = !CF.on; if (!CF.on && curTab === 'usiner') setTab('parcours'); }
 window.cncGridImport = (fit, then) => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xyz,.asc,.probe,.log,.pts'; f.onchange = async () => { const x = f.files[0]; if (!x) return; const g = gpImport(await x.text(), x.name.replace(/\.[^.]+$/, ''), fit); if (g && then) then(g); }; f.click(); };
-window.cncState = () => ({ st: K.st, busy: K.busy, conn: conn(), moving: moving(), prog: !!K.prog, wsz: !!K.ws.z, kind: K.kind, sim: !!K.sim, log: LOG.slice(-6).map(x => x.t) }); /* état lu par les tests */
+window.cncState = () => ({ st: K.st, busy: K.busy, conn: conn(), moving: moving(), prog: !!K.prog, wsz: !!K.ws.z, kind: K.kind, sim: !!K.sim, log: LOG.slice(-6).map(x => x.t), simZ: K.sim ? { wco: K.sim.wco.slice(), table: K.sim.table, top: K.sim.top, PL: K.sim.PL } : null }); /* état lu par les tests */
 window.cncOpenGcode = () => { if (curTab !== 'usiner' && tabBtn) tabBtn.click(); if (K.prog) { toast(tr('Usinage en cours.')); return; } if (extInp) extInp.click(); };
 window.cncCleanTrail = () => { if (K.prog) { K.trail0 = Math.max(0, K.doneK); K.trail = []; view3d(); ovRender(); return; } /* pendant l'usinage : le tracé repart d'ici */ K.doneTps = new Set(); K.pts = null; K.doneK = -1; K.trail0 = 0; K.trail = []; K.finished = false; view3d(); ovRender(); };
 window.cncOnTab = t => {
@@ -734,7 +738,7 @@ function zSvg() { // zéro Z : capteur sur la plaque, ou fraise sur la cale
   const tool = '<rect x="44" y="4" width="10" height="16" fill="#6b727c"/><rect x="46" y="20" width="6" height="' + (pr ? 20 : 24) + '" fill="#b4bac2" stroke="#4b5058" stroke-width=".6"/><path d="M46 26 l6 -3 M46 32 l6 -3 M46 38 l6 -3" stroke="#4b5058" stroke-width=".6"/>';
   const block = '<path d="M8 50 L70 50 L86 42 L24 42 Z" fill="var(--stock)" stroke="var(--stock-edge)"/><path d="M8 50 L8 62 L70 62 L70 50 Z" fill="var(--stock)" stroke="var(--stock-edge)" opacity=".85"/><path d="M70 50 L86 42 L86 54 L70 62 Z" fill="var(--stock)" stroke="var(--stock-edge)" opacity=".7"/>';
   const plate = pr ? '<path d="M36 44 L60 44 L66 41 L42 41 Z" fill="#c9ccd1" stroke="#555" stroke-width=".7"/><path d="M36 44 v3 h24 v-3 Z M60 44 L66 41 v3 L60 47 Z" fill="#a9adb4" stroke="#555" stroke-width=".7"/><path d="M60 46 q14 4 24 -10" stroke="#d9480f" stroke-width="1" fill="none"/><circle cx="84" cy="36" r="2" fill="#d9480f"/>' : (sh > 0 ? '<rect x="38" y="43.5" width="22" height="1.6" fill="#fff" stroke="#888" stroke-width=".4"/>' : '');
-  const lbl = pr ? 'plaque ' + String(+CF.plate).replace('.', ',') + ' mm' : sh > 0 ? 'cale ' + String(sh).replace('.', ',') + ' mm' : 'touche la pièce';
+  const lbl = pr ? 'plaque ' + String(+CF.plate).replace('.', ',') + ' mm' : sh > 0 ? 'cale ' + String(sh).replace('.', ',') + ' mm' : 'touche ' + zWhere();
   return '<svg width="96" height="66" viewBox="0 0 96 66">' + block + plate + tool + '<path d="M60 8 v12" stroke="var(--danger)" stroke-width="2" marker-end="url(#cncAr2)"/><defs><marker id="cncAr2" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0 L5 2.5 L0 5 Z" fill="var(--danger)"/></marker></defs><text x="64" y="14" font-size="7.5" fill="var(--ink)">Z</text><text x="2" y="9" font-size="7.5" fill="var(--muted)">' + lbl + '</text></svg>';
 }
 function guideRender() {
@@ -829,7 +833,7 @@ function tcZCtl() { // zéro Z pendant le changement d'outil, directement dans l
   let h = '<div class="cnc-tcz">' + (CF.probe ? '<div class="cnc-seg cnc-pm"><button class="' + (!auto ? 'on' : '') + '" data-c="pmode" data-v="hand">✋ Manuel (Z)</button><button class="' + (auto ? 'on' : '') + '" data-c="pmode" data-v="probe">⚡ Automatique (capteur)</button></div>' : '');
   if (auto) h += '<div class="cnc-row wrap" style="gap:10px;margin-top:6px"><label class="cnc-s cnc-il">Plaque <input type="number" step="0.1" value="' + CF.plate + '" data-cf="plate" style="width:66px"> mm</label><span class="cnc-s"><span class="cnc-led ' + (/P/.test(K.pn) ? 'on' : '') + '" data-live="led"></span>contact <b data-live="ledt">' + (/P/.test(K.pn) ? 'fermé' : 'ouvert') + '</b>' + (K.kind === 'sim' ? ' <button class="cnc-btn lnk" data-c="simTouch">simuler</button>' : '') + '</span></div>' +
     '<button class="cnc-btn pri big" style="margin-top:6px" data-c="probe" ' + (dis ? 'disabled' : '') + '>' + (K.busy === 'probe' ? 'Palpage…' : 'Palper Z') + '</button>';
-  else h += '<p class="cnc-s cnc-m" style="margin:6px 0 4px">Descendez la fraise avec <b class="cz">Z</b>− (pas de 0,1 mm à la fin) jusqu’à toucher la pièce ou la cale, indiquez son épaisseur (0 sans cale), puis :</p><div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement la pièce)"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>';
+  else h += '<p class="cnc-s cnc-m" style="margin:6px 0 4px">Descendez la fraise avec <b class="cz">Z</b>− (pas de 0,1 mm à la fin) jusqu’à toucher ' + zWhere() + ' ou la cale posée dessus, indiquez son épaisseur (0 sans cale), puis :</p><div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement ' + zWhere() + ')"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>';
   return h + (lock && P.tc.ready ? '<p class="cnc-s cnc-m" style="margin:4px 0 0">Cochez d’abord l’étape 1.</p>' : '') + '</div>';
 }
 /* ---------------- palper une surface : grille de points X × Y (Z relevés, enregistrés dans le projet) ----------------
@@ -945,14 +949,14 @@ function probeCard() {
   let h = '<div class="cnc-card2 cnc-pc"><div class="cnc-ch"><span>⌖ Palpage et zéro</span>' + (tc ? '' : '<button data-c="probeT" title="Fermer">✕</button>') + '</div>' + (tc ? '' : gpTabs(0));
   if (!CF.probe) U.pmode = 'hand'; const auto = U.pmode === 'probe';
   h += '<div class="cnc-seg cnc-pm"><button class="' + (!auto ? 'on' : '') + '" data-c="pmode" data-v="hand">✋ Manuel (Z)</button><button class="' + (auto ? 'on' : '') + '" data-c="pmode" data-v="probe" ' + (CF.probe ? '' : 'disabled title="Cochez « J’ai un capteur » dans Édition › Paramètres › Pilotage de la machine"') + '>⚡ Automatique (capteur)</button></div>' +
-    '<p class="cnc-s cnc-m" style="margin:5px 0 8px">' + (auto ? 'La machine descend seule jusqu’à toucher la plaque du capteur, puis règle le zéro. Pour le Z, et aussi X et Y avec un bloc XYZ.' : 'Z seulement : vous descendez la fraise avec le pavé (pas de 0,1 mm à la fin) jusqu’à toucher la pièce, ou une cale posée dessus, puis vous indiquez son épaisseur (0 sans cale) et validez.') + '</p>';
+    '<p class="cnc-s cnc-m" style="margin:5px 0 8px">' + (auto ? 'La machine descend seule jusqu’à toucher la plaque du capteur, puis règle le zéro. Pour le Z, et aussi X et Y avec un bloc XYZ.' : 'Z seulement : vous descendez la fraise avec le pavé (pas de 0,1 mm à la fin) jusqu’à toucher ' + zWhere() + ', ou une cale posée dessus, puis vous indiquez son épaisseur (0 sans cale) et validez.') + '</p>';
   if (auto) {
-    h += '<div class="cnc-seg">' + ['Z', 'XYZ', 'XY', 'X', 'Y'].map(a => '<button class="' + (U.paxis === a ? 'on' : '') + '" data-c="paxis" data-v="' + a + '" ' + (tc && a !== 'Z' ? 'disabled' : '') + '>' + a + '</button>').join('') + '</div>' + illu(U.paxis) + '<p class="cnc-s" style="margin:0 0 6px">' + PTXT[U.paxis] + '</p>';
+    h += '<div class="cnc-seg">' + ['Z', 'XYZ', 'XY', 'X', 'Y'].map(a => '<button class="' + (U.paxis === a ? 'on' : '') + '" data-c="paxis" data-v="' + a + '" ' + (tc && a !== 'Z' ? 'disabled' : '') + '>' + a + '</button>').join('') + '</div>' + illu(U.paxis) + '<p class="cnc-s" style="margin:0 0 6px">' + PTXT[U.paxis].replace('§', zWhere()) + (U.paxis !== 'Z' && zTab() ? '<br>Le bloc reste sur la pièce : COPO déduit le zéro de la table avec l’épaisseur du brut (<b>' + String(+S.stock.t).replace('.', ',') + '</b> mm).' : '') + '</p>';
     if (U.paxis !== 'Z' && typeof originKey === 'function' && originKey(st) !== 'bl') h += '<div class="cnc-box warn cnc-s">Le bloc se pose au coin avant gauche ; COPO décale X0 et Y0 jusqu’à l’origine du projet (' + esc(tr(originLabel(st))) + ').</div>';
     h += '<div class="cnc-row wrap" style="gap:10px"><label class="cnc-s cnc-il">Plaque <input type="number" step="0.1" value="' + CF.plate + '" data-cf="plate" style="width:66px"> mm</label>' + (U.paxis !== 'Z' ? '<label class="cnc-s cnc-il">Outil Ø <input type="number" step="0.01" value="' + (U.dia || curToolDia()) + '" data-u2="dia" style="width:66px"> mm</label>' : '') + '<span class="cnc-s"><span class="cnc-led ' + (/P/.test(K.pn) ? 'on' : '') + '" data-live="led"></span>contact <b data-live="ledt">' + (/P/.test(K.pn) ? 'fermé' : 'ouvert') + '</b>' + (K.kind === 'sim' ? ' <button class="cnc-btn lnk" data-c="simTouch">simuler</button>' : '') + '</span></div>' +
       '<button class="cnc-btn pri big" style="margin-top:8px" data-c="probe" ' + (dis ? 'disabled' : '') + '>' + (K.busy === 'probe' ? 'Palpage…' : 'Palper ' + U.paxis) + '</button>';
   } else h += '' +
-    '<div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement la pièce)"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>' +
+    '<div class="cnc-zm"><input type="number" step="0.01" min="0" value="' + CF.shim + '" data-cf="shim" title="Épaisseur de la cale ou de la plaque posée sous la fraise (0 = la fraise touche directement ' + zWhere() + ')"><span>mm</span><button class="cnc-btn sm pri" data-c="zShim" ' + (dis ? 'disabled' : '') + '>Zéro Z ici</button></div>' +
     (tc ? '' : '<p class="cnc-s cnc-m" style="margin:6px 0 0">X et Y à la main : boutons ↺ du panneau, ou tapez une cote dans la colonne « Pièce ».</p>');
   h += '</div>';
   return h;
@@ -978,7 +982,7 @@ function illu(a) { // dessins du palpage en vue isométrique, d'après les croqu
   const ex = { Z: plate + tool(70, 36, 54) + ar([zt[0], zt[1] - 46], [zt[0], zt[1] - 22]), XYZ: bloc + tool(20, 20, 77), XY: bloc + tool(20, 20, 77), X: bloc + tool(-28, 20, 46) + ar(P(-24, 20, 50), P(-3, 20, 50)), Y: bloc + tool(20, -28, 46) + ar(P(20, -24, 50), P(20, -3, 50)) }[a];
   return '<div class="cnc-illu"><svg width="100%" style="max-width:280px" viewBox="0 12 230 190"><defs><marker id="cncAr" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0 L5 2.5 L0 5 Z" fill="#e5262c"/></marker></defs>' + stock + ex + '</svg></div>';
 }
-const PTXT = { Z: 'Posez la plaque sur la pièce, sous la fraise. Approchez la fraise à 1 ou 2 cm au-dessus de la plaque.', XYZ: 'Posez le bloc sur le coin avant gauche de la pièce. Placez la fraise au-dessus du bloc, à 1 ou 2 cm, à moins de 10 mm de ses bords gauche et avant.', XY: 'Le Z doit être fait. Placez la fraise au-dessus du bloc (coin avant gauche), à moins de 10 mm de ses bords gauche et avant.', X: 'Placez la fraise à gauche du bloc, à moins de 10 mm, sous le dessus du bloc.', Y: 'Placez la fraise devant le bloc, à moins de 10 mm, sous le dessus du bloc.' };
+const PTXT = { Z: 'Posez la plaque sur §, sous la fraise. Approchez la fraise à 1 ou 2 cm au-dessus de la plaque.', XYZ: 'Posez le bloc sur le coin avant gauche de la pièce. Placez la fraise au-dessus du bloc, à 1 ou 2 cm, à moins de 10 mm de ses bords gauche et avant.', XY: 'Le Z doit être fait. Placez la fraise au-dessus du bloc (coin avant gauche), à moins de 10 mm de ses bords gauche et avant.', X: 'Placez la fraise à gauche du bloc, à moins de 10 mm, sous le dessus du bloc.', Y: 'Placez la fraise devant le bloc, à moins de 10 mm, sous le dessus du bloc.' };
 function originBody() {
   if (!conn()) return '<p class="cnc-m">Connectez d’abord la machine.</p>';
   const w = wpos(), dis = moving() && !(K.prog && K.prog.tc), st = S.stock, bl = typeof originKey === 'function' ? originKey(st) === 'bl' : true, o = stockO();
@@ -1228,10 +1232,10 @@ async function onClick(e) {
     case 'paxis': U.paxis = b.dataset.v; ovRender(); break;
     case 'probe': probe(); break;
     case 'tcProbe': U.paxis = 'Z'; probe(); break;
-    case 'zPlate': setZero('z', (+CF.plate || 0) + stockO().oz); break;
-    case 'zShim': setZero('z', (+CF.shim || 0) + stockO().oz); break;
-    case 'tcPlate': { const o = stockO(); await setZero('z', (+CF.plate || 0) + o.oz); if (K.prog && K.prog.tc && K.ws.z) K.prog.tc.probed = true; tcRender(); break; }
-    case 'tcPaper': { const o = stockO(); await setZero('z', (+CF.shim || 0) + o.oz); if (K.prog && K.prog.tc && K.ws.z) K.prog.tc.probed = true; tcRender(); break; }
+    case 'zPlate': setZero('z', (+CF.plate || 0) + zSurfO()); break;
+    case 'zShim': setZero('z', (+CF.shim || 0) + zSurfO()); break;
+    case 'tcPlate': { await setZero('z', (+CF.plate || 0) + zSurfO()); if (K.prog && K.prog.tc && K.ws.z) K.prog.tc.probed = true; tcRender(); break; }
+    case 'tcPaper': { await setZero('z', (+CF.shim || 0) + zSurfO()); if (K.prog && K.prog.tc && K.ws.z) K.prog.tc.probed = true; tcRender(); break; }
     case 'msetProbe': msetOpen('probe'); break;
     case 'cfExp': cfExport(); break;
     case 'cfImp': { const i = q('#cncImp'); if (i) i.click(); break; }
