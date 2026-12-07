@@ -1,0 +1,4 @@
+node_modules/
+package-lock.json
+# projets confiés par des utilisateurs : gardés en local, pas publiés
+prive/

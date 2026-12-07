@@ -1,0 +1,87 @@
+[
+ {
+  "nom": "Rectangle arrondi (arcs), extérieur avec ponts",
+  "type": "profile",
+  "erreur": "",
+  "resume": "4 passes · 4 ponts",
+  "mouvements": 1983,
+  "longueur": 1601,
+  "encombrement": [
+   17,
+   17,
+   -12,
+   133,
+   103,
+   0
+  ],
+  "empreinte": "138c81d3"
+ },
+ {
+  "nom": "Demi-cercle ouvert, sur la ligne",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 636,
+  "longueur": 191,
+  "encombrement": [
+   160,
+   10,
+   -2,
+   220,
+   40,
+   0
+  ],
+  "empreinte": "311b1d24"
+ },
+ {
+  "nom": "Arc de 270°, sur la ligne",
+  "type": "profile",
+  "erreur": "",
+  "resume": "1 passe",
+  "mouvements": 477,
+  "longueur": 143,
+  "encombrement": [
+   130,
+   120,
+   -1,
+   190,
+   180,
+   0
+  ],
+  "empreinte": "af5fe1d2"
+ },
+ {
+  "nom": "Cercle en 4 arcs, poche",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
+  "mouvements": 2664,
+  "longueur": 1035,
+  "encombrement": [
+   38,
+   118,
+   -5,
+   82,
+   162,
+   0
+  ],
+  "empreinte": "dba3e73d"
+ },
+ {
+  "nom": "Oblong (2 demi-cercles), intérieur",
+  "type": "profile",
+  "erreur": "",
+  "resume": "3 passes",
+  "mouvements": 1405,
+  "longueur": 712,
+  "encombrement": [
+   121.59,
+   121.59,
+   -4,
+   218.41,
+   158.41,
+   0
+  ],
+  "empreinte": "e3a409c1"
+ }
+]

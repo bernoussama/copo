@@ -1,0 +1,53 @@
+[
+ {
+  "nom": "Face 1, poche",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
+  "mouvements": 58,
+  "longueur": 1231,
+  "encombrement": [
+   23,
+   23,
+   -5,
+   77,
+   57,
+   0
+  ],
+  "empreinte": "e533eba1"
+ },
+ {
+  "nom": "Face 2, poche",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
+  "mouvements": 1876,
+  "longueur": 663,
+  "encombrement": [
+   123,
+   43,
+   -4,
+   157,
+   77,
+   0
+  ],
+  "empreinte": "65e51b68"
+ },
+ {
+  "nom": "Face 1, V-carving",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · prof. max 3,00 mm",
+  "mouvements": 977,
+  "longueur": 27629,
+  "encombrement": [
+   100,
+   20,
+   -3,
+   180,
+   100,
+   0
+  ],
+  "empreinte": "b40d3e04"
+ }
+]

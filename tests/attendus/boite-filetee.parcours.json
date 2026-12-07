@@ -1,0 +1,70 @@
+[
+ {
+  "nom": "Degagement-brut_poche_D20mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "4 passes · spirale int. → ext. · pas latéral 8,00 mm",
+  "mouvements": 3988,
+  "longueur": 2391,
+  "encombrement": [
+   15,
+   15,
+   -12,
+   105,
+   105,
+   0
+  ],
+  "empreinte": "94832bcd"
+ },
+ {
+  "nom": "D-nominal_filetage_20mm",
+  "type": "thread",
+  "erreur": "",
+  "resume": "1 × vis M60 × 3 · 3 filets",
+  "mouvements": 1360,
+  "longueur": 2221,
+  "encombrement": [
+   21.95,
+   21.96,
+   -12,
+   102,
+   98.04,
+   15
+  ],
+  "empreinte": "8d8c68d0"
+ },
+ {
+  "nom": "Poche-centre_poche_6mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "7 passes · spirale int. → ext. · pas latéral 8,00 mm",
+  "mouvements": 4127,
+  "longueur": 1052,
+  "encombrement": [
+   47.5,
+   47.5,
+   -20,
+   72.5,
+   72.5,
+   0
+  ],
+  "empreinte": "1d1631ba"
+ },
+ {
+  "nom": "Chanfrein_profil-ext_90deg",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 2692,
+  "longueur": 414,
+  "encombrement": [
+   30,
+   30,
+   -3,
+   90,
+   90,
+   0
+  ],
+  "empreinte": "1e1c4d08"
+ }
+]

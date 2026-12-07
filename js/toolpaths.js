@@ -1,0 +1,1215 @@
+// COPO — calcul des parcours : profil, poche, V-carving, relief, filetage, perçage, ponts, arcs, imbrication
+// Partie de l'application, chargée dans l'ordre par index.html (voir ARCHITECTURE.md).
+// ---------- PROFIL ----------
+// dégagement des coins intérieurs : la fraise va toucher le coin vif (dogbone en diagonale, T-bone le long du côté le plus long)
+// loop = trajectoire du centre (décalée de d), R = rayon de l'outil ; seuls les sommets vifs (coins que la fraise ne peut pas atteindre) sont traités
+function cornerRelief(loop, d, R, mode, cnt) {
+  if (!mode || mode === 'round' || loop.length < 3) return loop;
+  const n = loop.length, out = [], nrm = v => { const l = Math.hypot(v[0], v[1]); return l > 1e-12 ? [v[0] / l, v[1] / l] : null; };
+  for (let i = 0; i < n; i++) {
+    const v = loop[i], a = loop[(i - 1 + n) % n], b = loop[(i + 1) % n], la = hyp(a, v), lb = hyp(b, v), ua = nrm([a[0] - v[0], a[1] - v[1]]), ub = nrm([b[0] - v[0], b[1] - v[1]]);
+    if (!ua || !ub || la < R * 0.05 || lb < R * 0.05) { out.push(v); continue; }
+    const cs = Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1])), phi = Math.acos(cs);
+    if (phi > 150 * Math.PI / 180 || phi < 4 * Math.PI / 180) { out.push(v); continue; }
+    const bis = nrm([ua[0] + ub[0], ua[1] + ub[1]]); if (!bis) { out.push(v); continue; }
+    const dc = d / Math.sin(phi / 2), c = [v[0] - bis[0] * dc, v[1] - bis[1] * dc];
+    let e;
+    if (mode === 'tbone') { const u = la >= lb ? [-ua[0], -ua[1]] : [-ub[0], -ub[1]], t = -((v[0] - c[0]) * u[0] + (v[1] - c[1]) * u[1]); e = [v[0] + u[0] * t, v[1] + u[1] * t]; }
+    else { const k = R / dc; e = [c[0] + (v[0] - c[0]) * k, c[1] + (v[1] - c[1]) * k]; }
+    if (hyp(e, v) > 0.005) { out.push(v, e, v.slice()); if (cnt) cnt.n++; } else out.push(v);
+  }
+  return out;
+}
+/* surcote (surc, signée : toutes les passes ; négative = coupe plus loin, comme une fraise plus petite) et dernière passe séparée
+   (allow = écart A ≥ 0, retiré selon finish : 'last' dernière passe, 'full' passe pleine hauteur ; 'none' = pas de passe séparée), comme Aspire.
+   Anciens fichiers (une seule « surépaisseur ») : négative ou « ne pas enlever » → surcote ; positive → écart de dernière passe. */
+function allowNorm(p) { if (!p || p.surc !== undefined) return p; const a = +p.allow || 0; if (a < 0 || p.finish === 'none') { p.surc = a; p.allow = 0; p.finish = 'none'; } else { p.surc = 0; if (a <= 0) p.finish = 'none'; } return p; }
+function allowOf(p) { const q = allowNorm({ surc: p.surc, allow: p.allow, finish: p.finish }); return { surc: +q.surc || 0, fin: q.finish === 'none' ? 0 : Math.max(0, +q.allow || 0) }; }
+function buildProfile(p, tool, shapes, M) {
+  /* fraise conique (option) : décalage de la demi-largeur de coupe à la profondeur, et non du rayon de la queue (isolation de circuit, chanfrein) */
+  const AL = allowOf(p), coneW = !!p.coneW && tool.type === 'v' && p.side !== 'on', R = Math.max(1e-3, (coneW ? coneGeom(tool).r(Math.max(0, +p.depth || 0)) : tool.dia / 2) + (p.side === 'on' ? 0 : AL.surc)), allow = p.side === 'on' ? 0 : AL.fin, o = commonOpts(p, tool), warns = []; /* surépaisseur négative : la fraise passe plus près, comme une fraise plus petite (fraise réaffûtée) */
+  if (!(+p.depth >= 0) || p.depth === '') throw new Error('Indiquez une profondeur.');
+  if (!(+p.depth > 0)) p = { ...p, depth: 0.001 }; // profondeur 0 : une passe à la profondeur de départ (surfaçage, ou fraise posée sur le relief projeté)
+  const levels = depthLevels(+p.depth, +p.pass > 0 ? +p.pass : tool.pass);
+  const mb = new MB(M); let groups = [];
+  if (p.side === 'on') {
+    for (const s of shapes) if (s.closed) groups.push({ nom: s.pts, rough: s.pts, hole: false });
+    o.side = 1;
+  } else {
+    const base = baseLoops(shapes);
+    if (!base.length && !shapes.some(s => !s.closed && s.pts.length > 1)) throw new Error('Sélectionnez au moins un vecteur.');
+    if (base.length) {
+    const sg = p.side === 'out' ? 1 : -1;
+    const nom = offLoops(base, sg * R), rough = allow > 0 ? offLoops(base, sg * (R + allow)) : nom;
+    if (!nom.length) throw new Error("L'outil est trop gros pour ce contour intérieur.");
+    const rev = p.side === 'out' ? o.climb : !o.climb, fix = l => rev ? l.slice().reverse() : l;
+    for (const l of nom) {
+      const h = area(l) < 0, cn = centroid(l); let best = null, bd = Infinity;
+      for (const r of rough) { if ((area(r) < 0) !== h) continue; const d = hyp(centroid(r), cn) + Math.abs(Math.abs(area(r)) - Math.abs(area(l))) * 1e-3; if (d < bd) { bd = d; best = r; } }
+      groups.push({ nom: fix(l), rough: fix(best || l), hole: h });
+    }
+    if (rough.length !== nom.length) warns.push('La surépaisseur referme certains passages étroits : ils ne seront pas usinés. Réduisez la surépaisseur ou prenez une fraise plus fine.');
+    /* passes côte à côte : chaque passe de plus s'éloigne du contour de (1 − recouvrement) × largeur de coupe */
+    const np = Math.max(1, Math.min(20, Math.round(+p.npass || 1)));
+    if (np > 1) { const stp = 2 * R * Math.max(0.05, 1 - Math.max(0, Math.min(90, p.over === '' || p.over == null ? 40 : +p.over)) / 100);
+      for (let k = 1; k < np; k++) for (const l of offLoops(base, sg * (R + k * stp))) { const f = fix(l); groups.push({ nom: f, rough: f, hole: area(l) < 0, extra: 1 }); } }
+    }
+  }
+  const crn = { n: 0 }, cmode = 'round';
+  if (cmode !== 'round') for (const g of groups) { g.nom0 = g.nom; const r0 = g.rough; g.nom = cornerRelief(g.nom, R, R, cmode, crn); g.rough = r0 === g.nom0 ? g.nom : cornerRelief(r0, R + allow, R, cmode); }
+  if (o.entry === 'helix' && p.side !== 'on' && groups.length) { const all = groups.flatMap(g => g.nom); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of all) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); } const box = [[x0 - 1e4, y0 - 1e4], [x1 + 1e4, y0 - 1e4], [x1 + 1e4, y1 + 1e4], [x0 - 1e4, y1 + 1e4]]; o.region = p.side === 'out' ? [box, ...groups.map(g => g.nom)] : groups.map(g => g.nom); }
+  const ptOf = g => centroid(g.nom);
+  const holes = orderNN(groups.filter(g => g.hole), ptOf), outs = orderNN(groups.filter(g => !g.hole), ptOf, holes.length ? ptOf(holes[holes.length - 1]) : [0, 0]);
+  const last = levels.length - 1;
+  for (const g of [...holes, ...outs]) {
+    const lv = levels.map((z, i) => ({ z, zTop: i ? levels[i - 1] : 0, loop: (allow > 0 && !(p.finish === 'last' && i === last)) ? g.rough : g.nom }));
+    if (allow > 0 && p.finish === 'full') lv.push({ z: levels[last], zTop: 0, loop: g.nom, fin: true });
+    lv.forEach((L, i) => {
+      const oo = L.fin ? { ...o, entry: (o.entry === 'arc' || o.entry === 'arcramp') ? 'arc' : 'plunge' } : o;
+      emitLoop(mb, L.loop, L.zTop, L.z, oo, i > 0 && !L.fin);
+    });
+  }
+  const open = shapes.filter(s => !s.closed && s.pts.length > 1), osD = p.side === 'on' ? (p.openSide || 'on') : (p.side === 'out' ? 'right' : 'left'), os = p.side !== 'on' && p.f2 ? (osD === 'left' ? 'right' : 'left') : osD, allowO = AL.fin, lastL = levels.length - 1;
+  if (open.length) {
+    for (const s of open) {
+      mb.up(M.clearZ);
+      if (os === 'on') { emitOpen(mb, s.pts, levels, o); continue; }
+      const nom = sideOffset(s.pts, R, os), rough = allowO > 0 ? sideOffset(s.pts, R + allowO, os) : nom, orient = l => ((os === 'left') === o.climb) ? l : l.slice().reverse();
+      if (nom.gouge) warns.push('Risque d’entaille : une ligne ouverte a une courbe plus serrée que le rayon de l’outil de ce côté. Vérifiez l’aperçu ou prenez une fraise plus fine.');
+      emitOpen(mb, i => orient(allowO > 0 && !(p.finish === 'last' && i === lastL) ? rough : nom), levels, { ...o, clearZ: M.clearZ }, true, s.pts);
+      if (allowO > 0 && p.finish === 'full') emitOpen(mb, () => orient(nom), [levels[lastL]], { ...o, clearZ: M.clearZ, entry: o.entry === 'arc' || o.entry === 'arcramp' ? 'arc' : 'plunge' }, true, s.pts);
+    }
+  }
+  let tabs = [];
+  if (p.tabs) {
+    const tH = +p.tabH || 0, tN = Math.max(1, Math.round(+p.tabN || 0));
+    if (!(tH > 0) || tH >= +p.depth) warns.push('Ponts ignorés : la pièce ne sera pas tenue en fin de coupe. Donnez-leur une épaisseur entre 0 et la profondeur de coupe.');
+    else { if (p.tabMode === 'manual' && Array.isArray(p.tabPts)) { const lp = groups.map(g => g.nom0 || g.nom); for (const q of p.tabPts) { const pr = projectOnLoops(lp, q); if (pr) tabs.push({ x: pr.x, y: pr.y, a: pr.a }); } } else for (const g of groups.filter(g => !g.extra)) tabs.push(...placeTabs(g.nom0 || g.nom, tN)); mb.m = applyTabs(mb.m, tabs, (Math.max(0, +p.tabL || 0) + tool.dia) / 2, -(+p.depth), tH, p.tabShape === 'tri', tool.plunge); }
+  }
+  mb.up(M.safeZ);
+  return { moves: mb.m, warns, tabs, loops: groups.map(g => g.nom0 || g.nom), info: (coneW ? trf('largeur de coupe {w} mm', { w: LANG === 'fr' ? fr(2 * R, 3) : (2 * R).toFixed(3) }) + ' · ' : '') + levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (tabs.length ? ' · ' + tabs.length + ' pont' + (tabs.length > 1 ? 's' : '') : '') + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
+}
+
+// ---------- POCHE ----------
+function ringResidual(work, raw, R) { // zones que les anneaux ne balaient pas (souvent un fil au milieu d'une bande)
+  const CT = ClipperLib.ClipType; let cov = [];
+  for (const r of raw) { const band = cBool2(CT.ctDifference, offLoops(r, R * 0.995), offLoops(r, -R * 0.995)); cov = cov.length ? cBool2(CT.ctUnion, cov, band) : band; }
+  let res = cBool2(CT.ctDifference, offLoops(work, R * 0.99), cov); res = offLoops(offLoops(res, -0.02), 0.02);
+  return res.filter(l => Math.abs(area(l)) > 0.02);
+}
+function emitRings(mb, rings, zTop, z, o, region, dia, inward) {
+  for (let n = 0; n < rings.length; n++) { const k = inward ? n : rings.length - 1 - n; // par défaut du milieu vers le bord ; « inward » : du bord vers le milieu
+    const ord = orderNN(rings[k], nearestPt, mb.x === null ? [0, 0] : [mb.x, mb.y]);
+    for (const l of ord) {
+      let cont = false;
+      if (mb.x !== null && mb.z <= zTop + 1e-9) { const q = nearestPt(l, [mb.x, mb.y]); cont = linkOK([mb.x, mb.y], q, region, dia * 2.5); }
+      emitLoop(mb, l, zTop, z, { ...o, region: o.region || region }, cont);
+    }
+  }
+}
+function cBool2(type, a, b) { const c = new ClipperLib.Clipper(); c.AddPaths(a.map(toCP), ClipperLib.PolyType.ptSubject, true); c.AddPaths(b.map(toCP), ClipperLib.PolyType.ptClip, true); const r = []; c.Execute(type, r, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero); return loopsOf(r); }
+// lignes de balayage dans une zone (centres d'outil), à l'angle donné
+function rasterSegs(region, step, angDeg) {
+  const th = angDeg * Math.PI / 180, c = Math.cos(th), s = Math.sin(th), rot = q => [q[0] * c + q[1] * s, -q[0] * s + q[1] * c], un = q => [q[0] * c - q[1] * s, q[0] * s + q[1] * c];
+  const L = region.map(l => l.map(rot)); let y0 = Infinity, y1 = -Infinity; for (const l of L) for (const q of l) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const n = Math.max(1, Math.ceil((y1 - y0) / step - 1e-9)), segs = [];
+  for (let k = 0; k < n; k++) {
+    const y = y0 + (y1 - y0) * (k + 0.5) / n, xs = [];
+    for (const l of L) for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.01) segs.push({ k, a: un([xs[i], y]), b: un([xs[i + 1], y]) });
+  }
+  return segs;
+}
+function emitRaster(mb, region, step, ang, zTop, z, o, allowed, dia) {
+  const rem = rasterSegs(region, step, ang); if (!rem.length) return;
+  while (rem.length) {
+    const cur = mb.x === null ? rem[0].a : [mb.x, mb.y]; let bi = 0, bd = Infinity, rev = false;
+    rem.forEach((g, i) => { const da = hyp(g.a, cur), db = hyp(g.b, cur); if (da < bd) { bd = da; bi = i; rev = false; } if (db < bd) { bd = db; bi = i; rev = true; } });
+    const g = rem.splice(bi, 1)[0], A = rev ? g.b : g.a, B = rev ? g.a : g.b;
+    if (mb.x !== null && mb.z <= z + 1e-9 && linkOK(cur, A, allowed, step * 2.2)) mb.g1(A[0], A[1], z, o.feed);
+    else {
+      mb.approach(A[0], A[1], zTop, o.plunge);
+      const len = hyp(A, B), ent = o.entry;
+      if (ent === 'helix' && helixEntry(mb, A, z, o, allowed, null)) { }
+      else if ((ent === 'ramp' || ent === 'rampzz' || ent === 'helix') && len > 1) { const L = Math.min(Math.max(o.rampLen, 10), len), z0 = mb.z, E = [A[0] + (B[0] - A[0]) * L / len, A[1] + (B[1] - A[1]) * L / len]; mb.g1e(E[0], E[1], z, o.rf || o.feed); mb.g1(A[0], A[1], z, o.feed); }
+      else mb.g1(A[0], A[1], z, o.plunge);
+    }
+    mb.g1(B[0], B[1], z, o.feed);
+  }
+}
+function buildPocket(p, tool, shapes, M) {
+  const AL = allowOf(p), R = Math.max(1e-3, tool.dia / 2 + AL.surc), o = commonOpts(p, tool), warns = []; /* surépaisseur négative : parois creusées plus loin, comme avec une fraise plus petite */
+  if (!(+p.depth >= 0) || p.depth === '') throw new Error('Indiquez une profondeur.');
+  if (!(+p.depth > 0)) p = { ...p, depth: 0.001 }; // profondeur 0 : une passe à la profondeur de départ (surfaçage, ou fraise posée sur le relief projeté)
+  const rest = !!p.rest && +p.restDia > tool.dia + 1e-6, raster = (p.strategy === 'raster' || p.strategy === 'zigzag') && !rest, contour = p.strategy !== 'zigzag', inward = p.strategy === 'ringsIn', allow = raster && !contour ? 0 : AL.fin;
+  if (p.rest && !rest) warns.push('Reprise ignorée : les coins ne seront pas repris. Choisissez une fraise précédente plus grosse que celle-ci.');
+  const levels = depthLevels(+p.depth, +p.pass > 0 ? +p.pass : tool.pass), last = levels.length - 1;
+  const step = +p.stepPct > 0 ? stepBase(tool) * Math.max(5, Math.min(95, +p.stepPct)) / 100 : stepBase(tool) * Math.max(0.05, 1 - (+tool.over || 0) / 100); // pas latéral du parcours, sinon celui de l'outil
+  const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+  const fix = l => o.climb ? l : l.slice().reverse();
+  const ent = o.entry, oR0 = { ...o, entry: ent === 'rampzz' ? 'rampzz' : (ent === 'ramp' || ent === 'arcramp') ? 'ramp' : ent === 'helix' ? 'helix' : 'plunge' };
+  const oF = { ...o, entry: (ent === 'arc' || ent === 'arcramp') ? 'arc' : 'plunge' };
+  const mb = new MB(M); let nRest = 0; const crn = { n: 0 }, cmode = 'round';
+  for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
+    const loops = [cp.outer, ...cp.holes], region = offLoops(loops, -R);
+    if (!region.length) { warns.push('Une poche plus étroite que l’outil n’est pas usinée : prenez une fraise plus fine.'); continue; }
+    const oR = { ...oR0, region };
+    let work = offLoops(loops, -(R + allow));
+    if (rest) {
+      // la grosse fraise s'est arrêtée à la surépaisseur des parois : elle a balayé (contour − (Rb + surép.)) + Rb
+      const Rb = +p.restDia / 2, aB = p.restAllow == null ? allow : Math.max(0, +p.restAllow || 0), opened = offLoops(offLoops(loops, -(Rb + aB)), Rb), inner = allow > 0 ? offLoops(loops, -allow) : loops;
+      let left = opened.length ? cBool2(ClipperLib.ClipType.ctDifference, inner, opened) : inner;
+      left = offLoops(offLoops(left, -0.03), 0.03);
+      const wR = allow > 0 ? offLoops(loops, -(R + allow)) : region;
+      work = left.length && wR.length ? cBool2(ClipperLib.ClipType.ctIntersection, wR, offLoops(left, R * 0.98)) : [];
+      if (left.length && !work.length) warns.push('Reprise : certains coins restent trop étroits pour cette fraise et ne sont pas usinés. Ajoutez une reprise avec une fraise plus fine.');
+      if (work.length) nRest += left.length;
+      if (!work.length && !(allow > 0 && p.finish !== 'none')) continue; // sinon : rien à reprendre, mais la petite fraise finit les parois
+    }
+    if (!work.length && !rest) work = region;
+    const raw = []; if (!raster) for (let k = 0; k < 4000; k++) { const r = k ? offLoops(work, -k * step) : work; if (!r.length) break; raw.push(r); }
+    if (raw.length) { const res = ringResidual(work, raw, R); if (res.length) raw.push(res); } // matière restée entre le dernier anneau et le milieu (bande trop large pour un seul passage)
+    const rings = raw.map(r => r.map(fix));
+    const CR = (l, d, c) => cornerRelief(l, d, R, cmode, c);
+    if (cmode !== 'round' && rings.length) rings[0] = rings[0].map(l => CR(l, R + allow, allow > 0 ? null : crn));
+    const regionF = cmode !== 'round' ? region.map(l => fix(l)).map(l => CR(l, R, allow > 0 ? crn : null)) : region.map(fix), workF = cmode !== 'round' ? work.map(fix).map(l => CR(l, R + allow, raster && !(allow > 0) ? crn : null)) : work.map(fix);
+    levels.forEach((z, i) => {
+      const zTop = i ? levels[i - 1] : 0;
+      mb.lift = work.length ? liftIn(M, work, zTop) : null; /* entre deux passes de la même poche : retrait au-dessus du fond de la passe précédente, pas au Z de dégagement */
+      if (mb.x !== null && !mb.lift) mb.up(M.clearZ);
+      if (raster) {
+        emitRaster(mb, work, step, +p.rasterAng || 0, zTop, z, oR, region, tool.dia);
+        if (contour) for (const l of workF) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); }
+      } else emitRings(mb, rings, zTop, z, oR, region, tool.dia, inward);
+      if (allow > 0 && p.finish === 'last' && i === last) for (const l of regionF) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); }
+    });
+    mb.lift = null;
+    if (allow > 0 && p.finish === 'full') for (const l of regionF) emitLoop(mb, l, 0, levels[last], oF, false);
+  }
+  if (rest && !mb.m.length) warns.push('Aucune matière à reprendre : la fraise précédente atteint déjà tous les coins.');
+  mb.up(M.safeZ);
+  return { moves: mb.m, warns, info: levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (rest ? ' · reprise de ' + nRest + ' zone(s)' : raster ? ' · aller-retour ' + (+p.rasterAng || 0) + '°' + (contour ? ' + contour' : '') : inward ? ' · spirale ext. → int.' : ' · spirale int. → ext.') + ' · pas latéral ' + step.toFixed(2).replace('.', ',') + ' mm' + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
+}
+
+// ---------- V-CARVING (repli par décalages) ----------
+function buildVcarveRings(p, tool, shapes, M) {
+  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  const gR = coneGeom(tool), th = gR.th, vs = Math.max(0.02, +p.vstep || 0.1), warns = [];
+  const flute = gR.h(gR.R0);
+  let maxD = +p.depth > 0 ? +p.depth : Infinity; let flat = false;
+  if (maxD > flute) maxD = flute;
+  const S0 = Math.max(0, Math.min(+p.vstart || 0, maxD));
+  const o = commonOpts(p, tool), fix = l => o.climb ? l : l.slice().reverse();
+  const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+  const mb = new MB(M); let n = 0, deepest = 0;
+  for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
+    const loops = [cp.outer, ...cp.holes];
+    for (let k = S0 > 0 ? 0 : 1; k < 5000; k++) {
+      const d = k * vs; if (d < gR.rho - 1e-9) continue; const r = k ? offLoops(loops, -d) : loops; if (!r.length) break;
+      const zr = -Math.min(S0 + gR.h(d), maxD); if (S0 + gR.h(d) > maxD) flat = true; deepest = Math.min(deepest, zr);
+      for (const l of orderNN(r.map(fix), nearestPt, mb.x === null ? [0, 0] : [mb.x, mb.y])) {
+        let cont = false;
+        if (mb.x !== null && mb.z <= 1e-9) { const q = nearestPt(l, [mb.x, mb.y]); cont = hyp(q, [mb.x, mb.y]) <= Math.max(3 * vs, 0.6); }
+        emitLoop(mb, l, 0, zr, { ...o, entry: 'plunge' }, cont); n++;
+      }
+    }
+  }
+  if (!n) throw new Error('Formes trop fines pour ce pas : réduisez le pas entre passes.');
+  if (flat && maxD === flute && !(+p.depth > 0 && +p.depth <= flute)) warns.push('Fond plat imposé par la taille de la fraise (' + flute.toFixed(1).replace('.', ',') + ' mm max).');
+  mb.up(M.safeZ);
+  return { moves: mb.m, warns, info: n + ' contours · prof. max ' + (-deepest).toFixed(2).replace('.', ',') + ' mm' };
+}
+
+
+// ---------- V-CARVING par axe médian (comme Aspire) ----------
+function sharpCorners(loops) {
+  const out = [];
+  for (const l of loops) { const n = l.length; for (let i = 0; i < n; i++) { const P = l[(i - 1 + n) % n], V = l[i], N = l[(i + 1) % n]; const a = sub(V, P), b = sub(N, V); if (a[0] * b[1] - a[1] * b[0] > 1e-9 && cornerTh(l, true, i) < Math.PI * 0.94) out.push({ p: V, th: cornerTh(l, true, i) }); } }
+  return out;
+}
+function medialAxis(loops, h, Delaunay) {
+  const P = [], L = [], Sx = [], per = [];
+  loops.forEach((l, li) => {
+    const n = l.length; let s = 0, tot = 0; for (let i = 0; i < n; i++) tot += hyp(l[i], l[(i + 1) % n]); per[li] = tot;
+    for (let i = 0; i < n; i++) { const a = l[i], b = l[(i + 1) % n], len = hyp(a, b), k = Math.max(1, Math.ceil(len / h)); for (let j = 0; j < k; j++) { const t = j / k; P.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); L.push(li); Sx.push(s + len * t); } s += len; }
+  });
+  const N = L.length; if (N < 3) return [];
+  const D = new Delaunay(Float64Array.from(P)), T = D.triangles, HE = D.halfedges, nt = T.length / 3;
+  const cx = new Float64Array(nt), cy = new Float64Array(nt), rr = new Float64Array(nt), ok = new Uint8Array(nt), inside = pipIndex(loops);
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity; for (let i = 0; i < N; i++) { bx0 = Math.min(bx0, P[2 * i]); bx1 = Math.max(bx1, P[2 * i]); by0 = Math.min(by0, P[2 * i + 1]); by1 = Math.max(by1, P[2 * i + 1]); }
+  for (let t = 0; t < nt; t++) {
+    const a = T[3 * t], b = T[3 * t + 1], c = T[3 * t + 2]; const ax = P[2 * a], ay = P[2 * a + 1];
+    const bxr = P[2 * b] - ax, byr = P[2 * b + 1] - ay, cxr = P[2 * c] - ax, cyr = P[2 * c + 1] - ay;
+    const d = 2 * (bxr * cyr - byr * cxr); if (Math.abs(d) < 1e-12) continue;
+    const b2 = bxr * bxr + byr * byr, c2 = cxr * cxr + cyr * cyr; const ux = (cyr * b2 - byr * c2) / d, uy = (bxr * c2 - cxr * b2) / d;
+    const X = ax + ux, Y = ay + uy; if (X < bx0 || X > bx1 || Y < by0 || Y > by1) continue;
+    if (!inside(X, Y)) continue;
+    cx[t] = X; cy[t] = Y; rr[t] = Math.hypot(ux, uy); ok[t] = 1;
+  }
+  const adj = new Map(), link = (u, v) => { if (!adj.has(u)) adj.set(u, []); adj.get(u).push(v); };
+  for (let e = 0; e < HE.length; e++) {
+    const o = HE[e]; if (o < e) continue; const t1 = (e / 3) | 0, t2 = (o / 3) | 0; if (!ok[t1] || !ok[t2] || t1 === t2) continue;
+    const i = T[e], j = T[e % 3 === 2 ? e - 2 : e + 1];
+    let arc = Infinity; if (L[i] === L[j]) { const ds = Math.abs(Sx[i] - Sx[j]); arc = Math.min(ds, per[L[i]] - ds); }
+    const chord = Math.hypot(P[2 * i] - P[2 * j], P[2 * i + 1] - P[2 * j + 1]);
+    if (arc <= chord * 1.02 + 1e-9) continue;
+    link(t1, t2); link(t2, t1);
+  }
+  // chaînage du graphe en polylignes
+  const seen = new Set(), key = (u, v) => u < v ? u + ',' + v : v + ',' + u, deg = u => adj.get(u).length, chains = [];
+  const walk = (start, nb) => { const path = [start]; let prev = start, cur = nb; seen.add(key(start, nb)); while (deg(cur) === 2 && cur !== start) { path.push(cur); const nx = adj.get(cur).find(v => v !== prev && !seen.has(key(cur, v))); if (nx === undefined) { cur = null; break; } seen.add(key(cur, nx)); prev = cur; cur = nx; } if (cur !== null) path.push(cur); return path; };
+  for (const [u, ns] of adj) if (ns.length !== 2) for (const v of ns) if (!seen.has(key(u, v))) chains.push(walk(u, v));
+  for (const [u, ns] of adj) for (const v of ns) if (!seen.has(key(u, v))) chains.push(walk(u, v));
+  let out = chains.map(c => ({ pts: c.map(t => [cx[t], cy[t], rr[t]]), d0: deg(c[0]), d1: deg(c[c.length - 1]) }));
+  // prolonge les branches jusqu'à la pointe exacte des coins vifs
+  for (const k of sharpCorners(loops)) {
+    let best = null, bd = Infinity;
+    for (const ch of out) for (const end of [0, 1]) { if ((end ? ch.d1 : ch.d0) !== 1) continue; const q = end ? ch.pts[ch.pts.length - 1] : ch.pts[0]; const lim = q[2] / Math.sin(k.th / 2) * 1.6 + 3 * h; const dd = hyp(q, k.p); if (dd < lim && dd < bd) { bd = dd; best = [ch, end]; } }
+    if (best) { const [ch, end] = best; if (end) { ch.pts.push([k.p[0], k.p[1], 0]); ch.d1 = 0; } else { ch.pts.unshift([k.p[0], k.p[1], 0]); ch.d0 = 0; } }
+  }
+  return out.filter(c => c.pts.length > 1).map(c => c.pts);
+}
+function rdp3(pts, tol) {
+  if (pts.length < 3) return pts; const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; const st = [[0, pts.length - 1]];
+  const d3s = (p, a, b) => { const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [p[0] - a[0], p[1] - a[1], p[2] - a[2]]; const L = v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; let t = L ? (w[0] * v[0] + w[1] * v[1] + w[2] * v[2]) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(w[0] - t * v[0], w[1] - t * v[1], w[2] - t * v[2]); };
+  while (st.length) { const [a, b] = st.pop(); let md = 0, mi = -1; for (let i = a + 1; i < b; i++) { const d = d3s(pts[i], pts[a], pts[b]); if (d > md) { md = d; mi = i; } } if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); } }
+  return pts.filter((_, i) => keep[i]);
+}
+function vcSplit(c, prev, lvl) { // garde les parties plus profondes que le palier précédent, limitées au palier courant
+  const cl = q => [q[0], q[1], Math.max(q[2], -lvl)];
+  { const o = [c[0]]; for (let i = 1; i < c.length; i++) { const a = c[i - 1], q = c[i]; if ((a[2] < -lvl) !== (q[2] < -lvl)) { const t = (-lvl - a[2]) / (q[2] - a[2]); o.push([a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t, -lvl]); } o.push(q); } c = o; } // sommet ajouté là où le trait passe sous le palier
+  if (!(prev > 0)) return [c.map(cl)];
+  const deep = q => -q[2] > prev + 1e-9, out = []; let cur = null;
+  for (let i = 0; i < c.length; i++) {
+    const q = c[i];
+    if (i) { const a = c[i - 1]; if (deep(a) !== deep(q)) { const t = (-prev - a[2]) / (q[2] - a[2]), x = [a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t, -prev]; if (cur) { cur.push(cl(x)); if (cur.length > 1) out.push(cur); cur = null; } else cur = [cl(x)]; } }
+    if (deep(q)) { if (!cur) cur = []; cur.push(cl(q)); }
+  }
+  if (cur && cur.length > 1) out.push(cur); return out;
+}
+const fstepC = th => Math.max(0.1, 0.2 * th);
+// géométrie d'une fraise conique (outil du projet : type 'v', avec flat = Ø du plat, tipR = rayon du bout) :
+// r(h) = rayon de coupe à la hauteur h au-dessus de la pointe, h(r) = son inverse, rho = rayon minimal atteignable en surface
+/* diamètre de référence du pas latéral (comme Aspire) : la pointe pour une fraise de gravure (plat) ou conique à bout rond (2 × rayon), sinon le diamètre */
+function stepBase(t) { if (!t) return 1; const f = +t.flat || 0, r = +t.tipR || 0, ty = t.type; if ((ty === 'engrave' || ty === 'v') && f > 0) return Math.min(f, t.dia); if ((ty === 'taper' || ty === 'engball' || ty === 'v') && r > 0) return Math.min(2 * r, t.dia); return t.dia; }
+/* 1.574 : pas de la dernière passe (vidage d'un fond plat au V-carving), par défaut selon la pointe : V pointue 2 % du Ø (comme Aspire), javelot 80 % du plat, bout rond 30 % de 2 × rayon */
+function stepFDef(t) { const B = stepBase(t), f = +t.flat || 0, r = +t.tipR || 0; if ((t.type === 'v' || t.type === 'engrave') && f > 0) return B * 0.8; if ((t.type === 'taper' || t.type === 'engball' || t.type === 'v') && r > 0) return B * 0.3; if (t.type === 'v' || t.type === 'engrave') return Math.min(B * 0.02, Math.max(0.1, 0.2 * Math.tan((+t.angle || 90) * Math.PI / 360))); return B * 0.2; } // V pointue : 2 % du Ø, sans dépasser le pas déjà utilisé avant (grosses fraises en V)
+/* hauteur de crête laissée sur un fond plat entre deux passages écartés de s */
+function crestOf(t, s) { const A = (+t.angle || 90) * Math.PI / 360, f = +t.flat || 0, r = +t.tipR || 0, ty = t.type;
+  if (ty === 'flat') return s <= t.dia ? 0 : Infinity; if (ty === 'ball') { const R = t.dia / 2; return s / 2 >= R ? R : R - Math.sqrt(R * R - s * s / 4); }
+  if (f > 0) return s <= f ? 0 : (s - f) / 2 / Math.tan(A);
+  if (r > 0) { const hs = s / 2, rs = r * Math.cos(A); if (hs <= rs) return r - Math.sqrt(r * r - hs * hs); return (r - r * Math.sin(A)) + (hs - rs) / Math.tan(A); }
+  return s / 2 / Math.tan(A); }
+function coneGeom(tool) {
+  const R0 = (+tool.dia || 0) / 2, a = (+tool.angle || 90) * Math.PI / 360, th = Math.tan(a), Rb = Math.min(R0, Math.max(0, +tool.tipR || 0)), p = Math.min(R0, Math.max(0, +tool.flat || 0) / 2);
+  if (Rb > 0) { const hj = Rb * (1 - Math.sin(a)), rj = Rb * Math.cos(a); return { kind: 'ball', th, R0, rho: rj, Rb, r: h => Math.min(R0, h <= 0 ? 0 : h <= hj ? Math.sqrt(Math.max(0, Rb * Rb - (Rb - h) ** 2)) : rj + (h - hj) * th), h: r => r <= rj ? Rb - Math.sqrt(Math.max(0, Rb * Rb - r * r)) : hj + (r - rj) / th }; }
+  if (p > 0) return { kind: 'flat', th, R0, rho: p, r: h => Math.min(R0, p + Math.max(0, h) * th), h: r => r <= p ? 0 : (r - p) / th };
+  return { kind: 'v', th, R0, rho: 0, r: h => Math.min(R0, Math.max(0, h) * th), h: r => r / th };
+}
+// largeur du bout pour vider un fond plat (bout rond : largeur à la hauteur de crête admise)
+function coneFlatStep(g) { if (g.kind === 'ball') { const c = Math.min(0.05, g.Rb * 0.2); return Math.max(0.02, 2 * g.r(c) * 0.8); } return Math.max(0.02, 2 * g.rho * 0.8); }
+// garde les tronçons d'axe médian où la fraise entre (rayon inscrit >= rho)
+function vcRhoSplit(c, rho) { if (!(rho > 0)) return [c]; const out = []; let cur = null, ok = q => q[2] >= rho - 1e-9;
+  for (let i = 0; i < c.length; i++) { const q = c[i]; if (i) { const a = c[i - 1]; if (ok(a) !== ok(q)) { const t = (rho - a[2]) / ((q[2] - a[2]) || 1e-12), x = [a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t, rho]; if (cur) { cur.push(x); if (cur.length > 1) out.push(cur); cur = null; } else cur = [x]; } } if (ok(q)) { if (!cur) cur = []; cur.push(q); } }
+  if (cur && cur.length > 1) out.push(cur); return out; }
+function cInterEO(a, b) { const c = new ClipperLib.Clipper(); c.AddPaths(a.map(toCP), ClipperLib.PolyType.ptSubject, true); c.AddPaths(b.map(toCP), ClipperLib.PolyType.ptClip, true); const r = []; c.Execute(ClipperLib.ClipType.ctIntersection, r, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd); return loopsOf(r); }
+// reste laissé par la fraise de dégagement de rayon rc dans la zone Z (coins et passages trop étroits pour elle), élargi de ov vers la zone déjà vidée
+function clrLeft(Z, rc, ov, keep) { const e = Math.max(0.02, Math.min(0.1, rc * 0.05)); let U = cDiffEO(Z, offLoops(offLoops(Z, -rc), rc)).filter(l => Math.abs(area(l)) > 1e-4); if (U.length) U = offLoops(offLoops(U, -e), e).filter(l => Math.abs(area(l)) > 1e-4); /* sans les filets de quelques microns laissés par l'arrondi des décalages le long des bords droits : sinon, grossis du pas, ils donnaient des boucles inutiles au fond */ if (!U.length) return []; const K = keep ? cInterEO(U, keep) : U; return K.length ? cInterEO(offLoops(K, ov), Z) : []; }
+function ringsIn(Z, st, fix) { const out = []; let r = Z; for (let k = 0; k < 4000 && r.length; k++) { if (k) r = offLoops(r, -st); if (r.length) out.push(r.map(fix)); } return out; }
+function cDiffEO(a, b) { const c = new ClipperLib.Clipper(); c.AddPaths(a.map(toCP), ClipperLib.PolyType.ptSubject, true); c.AddPaths(b.map(toCP), ClipperLib.PolyType.ptClip, true); const r = []; c.Execute(ClipperLib.ClipType.ctDifference, r, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd); return loopsOf(r); }
+function vcMaxD(p, tool) { const g = coneGeom(tool), th = g.th, flute = g.h(g.R0); return { g, th, flute, maxD: +p.depth > 0 ? Math.min(+p.depth, flute) : flute }; }
+// ordre des branches de l'axe médian : plus proche voisin (chaque branche dans le sens le plus court), puis 2-opt (inverser une suite de branches quand cela raccourcit les déplacements)
+function vcOrder(rem, cur) {
+  const A = [], R = rem.slice(); let c0 = cur;
+  while (R.length) { let bi = 0, bd = Infinity, rv = false; R.forEach((c, i) => { const a = hyp(c[0], c0), b = hyp(c[c.length - 1], c0); if (a < bd) { bd = a; bi = i; rv = false; } if (b < bd) { bd = b; bi = i; rv = true; } });
+    let c = R.splice(bi, 1)[0]; if (rv) c = c.slice().reverse(); A.push(c); c0 = c[c.length - 1]; }
+  const n = A.length, E = c => c[c.length - 1], t0 = Date.now(); if (n < 3) return A;
+  for (let pass = 0, imp = true; imp && pass < 60 && Date.now() - t0 < 400; pass++) { imp = false;
+    for (let i = 0; i < n - 1; i++) { const a = i ? E(A[i - 1]) : cur, b = A[i][0];
+      for (let j = i + 1; j < n; j++) { const c = E(A[j]), d = j + 1 < n ? A[j + 1][0] : null, dl = hyp(a, c) - hyp(a, b) + (d ? hyp(b, d) - hyp(c, d) : 0);
+        if (dl < -1e-6) { const seg = A.slice(i, j + 1).reverse().map(q => q.slice().reverse()); A.splice(i, j - i + 1, ...seg); imp = true; break; } } } }
+  return A;
+}
+// contour simplifié à 0,01 mm avant le V-carving : les petits zigzags d'un contour décalé ou très découpé (points en double, allers-retours de quelques centièmes) créent des branches parasites de l'axe médian, donc des remontées et descentes inutiles
+function vcSimpShapes(shapes) { return shapes.map(s => { if (!s || !s.closed || !s.pts || s.pts.length < 5) return s; const q = s.pts.map(p => [p[0], p[1], 0]); q.push(q[0]); const r = rdp3(q, 0.01); r.pop(); return r.length >= 3 ? { ...s, pts: r.map(p => [p[0], p[1]]) } : s; }); }
+function buildVcarve(p, tool, shapes, M) {
+  shapes = vcSimpShapes(shapes);
+  const Del = (typeof d3 !== 'undefined' && d3.Delaunay) ? d3.Delaunay : (typeof globalThis !== 'undefined' && globalThis.TestDelaunay);
+  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  if (!Del) return buildVcarveRings(p, tool, shapes, M);
+  const h = Math.min(2, Math.max(0.05, +p.vstep || 0.1)), warns = [];
+  const { g, th, flute, maxD: mD } = vcMaxD(p, tool); let maxD = mD; const narrow = [];
+  const S0 = Math.max(0, Math.min(+p.vstart || 0, maxD));
+  const pass = +p.pass > 0 ? +p.pass : (+tool.pass || 0), lv = []; { const n = pass > 0 ? Math.max(1, Math.ceil((maxD - S0) / pass - 1e-6)) : 1; for (let k = 1; k < n; k++) lv.push(S0 + (maxD - S0) * k / n); lv.push(maxD); } // 1.574 : paliers de profondeur égale (4 mm en passes de 1,587 : 3 × 1,333 au lieu de 1,587 + 1,587 + 0,826)
+  const cts = typeof S !== 'undefined' ? vcClrTools(p) : [], ct = cts[cts.length - 1] || null, rc = ct ? ct.dia / 2 : 0;
+  const o = commonOpts(p, tool), fix = l => o.climb ? l : l.slice().reverse();
+  const fstepG = g.rho > 0 ? coneFlatStep(g) : Math.max(0.1, 0.2 * th);
+  /* 1.574 : réglages de l'outil (bibliothèque) : pas de la dernière passe pour le fond plat final, pas latéral pour les fonds des paliers intermédiaires */
+  const stTool = stepBase(tool) * Math.max(0.05, 1 - (+tool.over || 0) / 100), stF = Math.max(0.005, +tool.stepF > 0 ? +tool.stepF : stepFDef(tool));
+  if (p.vChamfer) { // mâle d'incrustation avec dégagement : la fraise en V ne suit que le motif (paroi en pente), à W = profondeur × tan du bord ; le cadre et le fond plat sont laissés au dégagement
+    const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+    const S1 = Math.max(0, +p.vS0 || 0), W = g.r(maxD), mbc = new MB(M), oc = { ...o, entry: 'plunge' }, ring = d => offLoops(base, d).map(fix);
+    const zs = depthLevels(S1 + maxD, pass > 0 ? pass : S1 + maxD); // paliers depuis la surface, en z réels (pas de décalage de départ ensuite)
+    /* passages étroits (pièces à moins de 2W l'une de l'autre) et coins rentrants : l'anneau à W n'y passe pas et la fraise de dégagement non plus ; on y suit l'axe médian de l'extérieur du motif, à la profondeur donnée par la largeur (comme le V-carve normal du mâle) */
+    const SGb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; SGb.push(a[0], a[1], b[0], b[1]); }
+    const dBb = (x, y) => { let m = Infinity; for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y, d = ex * ex + ey * ey; if (d < m) m = d; } return Math.sqrt(m); };
+    const VXb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], nu = Math.hypot(...u), nv = Math.hypot(...v); VXb.push([b[0], b[1], nu && nv ? Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (nu * nv)))) : Math.PI]); }
+    const gaps = []; if (Del && W > 0.05) { try { for (const cp of comps(cDiffEO(offLoops(base, 2 * W + 1), base))) { const ma = medialAxis([cp.outer, ...cp.holes], h, Del);
+      /* « poils » de l'axe médian : branches qui finissent sur un sommet presque plat du motif (courbe découpée en segments) ; ce n'est ni un passage étroit ni un coin, l'anneau à W suffit */
+      const hairM = c => { const e = [c[0], c[c.length - 1]].find(q => dBb(q[0], q[1]) < 0.05); if (!e) return false; let bd = Infinity, an = Math.PI; for (const v of VXb) { const d = Math.hypot(v[0] - e[0], v[1] - e[1]); if (d < bd) { bd = d; an = v[2]; } } if (!(bd < 0.15 && an > 150 * Math.PI / 180)) return false;
+        let L = 0, R = 0; for (let i = 0; i < c.length; i++) { if (i) L += hyp(c[i - 1], c[i]); R = Math.max(R, dBb(c[i][0], c[i][1])); } return L < 3 * Math.max(0.2, R); };
+      /* vrai passage étroit ou coin rentrant : le point est à égale distance de deux parties du bord qui se font face (pieds écartés de plus de 60°) ; sur une courbe découpée en segments, l'axe médian a des « poils » qui ne touchent qu'un côté */
+      const twoSided = (x, y, r) => { let a0 = null, sp = 0; const lim = r + Math.max(0.02, 0.03 * r); for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y; if (ex * ex + ey * ey > lim * lim) continue; const an = Math.atan2(ey, ex); if (a0 === null) a0 = an; else { let d = Math.abs(an - a0); if (d > Math.PI) d = 2 * Math.PI - d; if (d > sp) sp = d; } } return sp > Math.PI / 3; };
+      for (const c of ma) { if (hairM(c)) continue; let run = []; const flush = () => { if (run.length > 1) gaps.push(rdp3(run, 0.01)); run = []; };
+        for (let i = 0; i < c.length; i++) { const a = i ? c[i - 1] : c[0], b = c[i], n = i ? Math.max(1, Math.ceil(hyp(a, b) / 0.25)) : 1;
+          for (let j = i ? 1 : 0; j <= (i ? n : 0); j++) { const x = a[0] + (b[0] - a[0]) * (i ? j / n : 0), y = a[1] + (b[1] - a[1]) * (i ? j / n : 0), r = dBb(x, y); if (r < 0.97 * W && twoSided(x, y, r)) run.push([x, y, -(S1 + g.h(r))]); else flush(); } }
+        flush(); } } } catch (e) { console.warn('COPO : passages étroits du mâle', e); } }
+    for (const z of zs) { for (const l of orderNN(ring(W), nearestPt, mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) emitLoop(mbc, l, 0, z, oc, false);
+      for (const c of orderNN(gaps, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
+        mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); } }
+    if (rc > 0) { const st = g.rho > 0 ? Math.min(fstepG, Math.max(0.2, 0.4 * W)) : Math.max(fstepC(th), 0.4 * W, 0.2), bb = bbox([{ pts: base.flat() }]), m = W + 4 * rc + 2, box = [[bb.x0 - m, bb.y0 - m], [bb.x1 + m, bb.y0 - m], [bb.x1 + m, bb.y1 + m], [bb.x0 - m, bb.y1 + m]], C = cDiffEO([box], offLoops(base, W));
+      for (const rr of ringsIn(clrLeft(C, rc, st, offLoops(base, W + 2 * rc)), st, fix)) for (const l of rr) emitLoop(mbc, l, 0, -(S1 + maxD), oc, false); } // coins que la fraise de dégagement n'atteint pas
+    mbc.up(M.safeZ); if (!mbc.m.length) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.');
+    return { noShift: true, moves: mbc.m, warns: ct ? [trf('Fonds plats et cadre vidés à la fraise « {n} » (parcours de dégagement) ; la fraise en V ne fait que la paroi du motif.', { n: ct.name })] : [], info: tr('paroi du motif') + ' · ' + zs.length + ' ' + tr(zs.length > 1 ? 'paliers' : 'palier') };
+  }
+  const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+  const mb = new MB(M); let nCh = 0, deepest = 0, flat = false;
+  const fstep = Math.max(0.1, 0.2 * th);
+  for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
+    const loops = [cp.outer, ...cp.holes];
+    const ma = medialAxis(loops, h, Del); let maxR = 0; for (const c of ma) for (const q of c) if (q[2] > maxR) maxR = q[2];
+    const SG = []; for (const L of loops) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; SG.push(a[0], a[1], b[0], b[1]); }
+    const dB = (x, y) => { let m = Infinity; for (let i = 0; i < SG.length; i += 4) { const ax = SG[i], ay = SG[i + 1], dx = SG[i + 2] - ax, dy = SG[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y, d = ex * ex + ey * ey; if (d < m) m = d; } return Math.sqrt(m); };
+    /* axe médian redécoupé tous les 0,25 mm avec la vraie distance au bord : sans cela, un long segment entre un point du bord et un point profond donnait une rampe trop peu profonde (inutile là où la fraise de dégagement a déjà vidé) */
+    /* « poils » de l'axe médian : branches qui finissent sur un sommet presque plat du contour (courbe découpée en segments) ; le coin n'existe pas, l'anneau de la paroi suffit */
+    const VX = []; for (const L of loops) for (let i = 0; i < L.length; i++) { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], nu = Math.hypot(...u), nv = Math.hypot(...v); VX.push([b[0], b[1], nu && nv ? Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (nu * nv)))) : Math.PI]); }
+    const flatTip = q => { if (q[2] > 0.05) return false; let bd = Infinity, an = 0; for (const v of VX) { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d < bd) { bd = d; an = v[2]; } } return bd < 0.1 && an > 155 * Math.PI / 180; };
+    const cLen = c => { let L = 0, R = 0; for (let i = 0; i < c.length; i++) { if (i) L += hyp(c[i - 1], c[i]); R = Math.max(R, c[i][2] || 0); } return [L, R]; };
+    const hair = c => { if (!(flatTip(c[0]) || flatTip(c[c.length - 1]))) return false; if (ma.length < 2) return false; const [L, R] = cLen(c); return L < 3 * Math.max(0.2, R); }; // seulement les petits poils : une feuille fine à bouts arrondis n'a qu'une branche, qu'il faut garder
+    const dens = c => { const o = [c[0]]; for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], n = Math.ceil(hyp(a, b) / 0.25); for (let j = 1; j < n; j++) { const x = a[0] + (b[0] - a[0]) * j / n, y = a[1] + (b[1] - a[1]) * j / n; o.push([x, y, pipSet([x, y], loops) ? dB(x, y) : 0]); } /* hors du motif : profondeur 0 */ o.push(b); } return o; };
+    /* un « poil » n'est retiré que si les autres branches couvrent déjà sa zone (largeur à 0,05 mm près) : le bout arrondi d'une virgule finit aussi sur un sommet presque plat, mais sans sa branche il resterait de la matière */
+    const hairC = ma.map(hair), Wc = g.r(Math.max(0, maxD - S0)), keptP = ma.filter((c, i) => !hairC[i]).flatMap(dens);
+    const covered = c => dens(c).every(q => { const wq = Math.min(q[2] || 0, Wc); if (wq < 0.05) return true; let cv = -Infinity; for (const p of keptP) { const v = Math.min(p[2] || 0, Wc) - Math.hypot(p[0] - q[0], p[1] - q[1]); if (v > cv) { cv = v; if (cv >= wq - 0.05) return true; } } return false; });
+    const isHair = ma.map((c, i) => hairC[i] && covered(c));
+    const chains = (isHair.some(h => !h) ? ma.filter((c, i) => !isHair[i]) : ma).map(dens).flatMap(c => vcRhoSplit(c, g.rho)).map(c => rdp3(c.map(q => [q[0], q[1], -Math.min(S0 + g.h(q[2]), maxD)]), 0.01)); // profondeur h(w) ; là où w < rho la fraise n'entre pas
+    if (g.rho > 0) { const op = offLoops(offLoops(loops, -g.rho), g.rho); narrow.push(...cDiffEO(loops, op).filter(l => Math.abs(area(l)) > 12 * g.rho * g.rho)); }
+    /* rayon du plus grand cercle inscrit (axe médian) : inutile de décaler le contour (calcul lent) si aucune zone n'est assez large pour un fond plat */
+    const offC = new Map(), offAt = d => { if (d > maxR + 2 * h + 0.05) return []; const k = d.toFixed(6); if (!offC.has(k)) offC.set(k, offLoops(loops, -d)); return offC.get(k); };
+    const W = g.r(maxD - S0); if (offAt(W).length) { flat = true;
+      if (!ct && !(g.rho > 0) && stF / (2 * th) > 0.5) throw new Error(tr('Une fraise en V pointue ne peut pas vider un fond plat avec ce pas de dernière passe (crêtes de plus de 0,5 mm) : réduisez-le dans la bibliothèque d’outils, ajoutez une fraise de dégagement ou choisissez une fraise javelot ou à bout rond.'));
+      if (!ct && maxR / stF > 1500) throw new Error(trf('Fond plat trop large pour le bout de cette fraise ({n} passes) : ajoutez une fraise de dégagement.', { n: Math.round(maxR / fstepG) }));
+      if (!ct) { /* longueur de vidage des fonds plats par la pointe seule : au-delà de 400 m, refus (calcul de plusieurs minutes, mémoire saturée) */ let a = 0; for (const l of offAt(W)) { for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]) / 2; }
+        const len = Math.abs(a) / stF * lv.length; if (len > 4e5) throw new Error(trf('Fonds plats trop grands pour la pointe de cette fraise : environ {l} m de parcours. Ajoutez une fraise de dégagement (fraise droite) pour vider les fonds.', { l: Math.round(len / 1000) })); } }
+    /* liaison sans remonter : d'une fin de branche à la suivante, la fraise peut aller tout droit à une profondeur où son cône reste dans la gravure (distance au bord le long du trajet) ; sinon remontée au Z de dégagement */
+    const rapid = +M.rapid || 3000, cz = +M.clearZ || 2;
+    const inR = (x, y) => { let c = false; for (let i = 0; i < SG.length; i += 4) { const ay = SG[i + 1], by = SG[i + 3]; if ((ay > y) !== (by > y) && x < SG[i] + (y - ay) * (SG[i + 2] - SG[i]) / (by - ay)) c = !c; } return c; };
+    /* { z } : liaison en avance de travail à cette profondeur ; { hop } : petit saut à 0,5 mm au-dessus de la surface (trajet entièrement dans la gravure) ; null : remontée au Z de dégagement */
+    const linkZ = (A, B, zA, zB, lvl) => { const L = hyp(A, B); if (L > 20 * tool.dia) return null; const n = Math.max(2, Math.ceil(L / Math.min(0.25, Math.max(0.05, h)))); let need = -Infinity, ins = true;
+      for (let k = 1; k < n; k++) { const t = k / n, x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t; if (!inR(x, y)) { ins = false; break; } need = Math.max(need, -Math.min(maxD, lvl, S0 + g.h(Math.max(0, dB(x, y) - g.rho - 0.02)))); }
+      if (!ins) return L <= Math.max(5, tool.dia) ? { hop: true } : null; const zl = Math.max(zA, zB, need), tH = (0.5 - zA) / rapid + L / rapid + (0.5 - zB) / o.plunge, tR = (cz - zA) / rapid + L / rapid + (cz - 0.5) / rapid + (0.5 - zB) / o.plunge;
+      if (zl < -0.01) { const tL = (zl - zA) / o.feed + L / o.feed + (zl - zB) / o.plunge; if (tL <= tH) return { z: zl }; }
+      return tH < tR ? { hop: true } : null; };
+    /* 1) par palier : anneaux (paroi, fond plat) et morceaux de l'axe médian, chacun rattaché à sa branche */
+    const P = []; let prev = 0;
+    for (const lvl of lv) {
+      // fond plat à ce palier : zones plus larges que ce que la fraise couvre à cette profondeur (avec fraise de dégagement : seulement le bord qu'elle n'atteint pas)
+      /* projeté sur un relief : aux paliers intermédiaires, le fond plat commence au bord du fond final (décalage W) et non au bord du palier ; sinon chaque palier pose sa paroi
+         à un autre endroit de la pente, ses flancs ne se recouvrent plus et laissent une marche le long du contour */
+      const wl0 = g.r(lvl - S0), wl = p.proj && lvl < maxD - 1e-9 && wl0 > 1e-6 ? Math.max(wl0, W) : wl0, dmax = ct ? W + rc + fstep : Infinity, frg = wl > 1e-6 ? offAt(wl) : loops;
+      let ringed = null, rings = [];
+      if (frg.length) {
+        const last = lvl >= maxD - 1e-9, st = last ? (ct ? Math.max(stF, fstep) : stF) : Math.max(fstep, wl0 * 0.8, pass > 0 ? 1.8 * pass * th : 0, stTool); /* 1.576 : paliers intermédiaires au « pas latéral » de l'outil (comme le recouvrement d'Aspire, 20 % par défaut chez lui) quand il est plus grand ; le dernier palier au pas de la dernière passe */ /* avec fraise de dégagement, la V ne reprend que les coins : pas d'avant, sinon beaucoup de petits morceaux */ /* palier intermédiaire : crêtes de moins d'une passe, reprises au palier suivant (1.574) */ let r = frg; /* anneaux successifs : chacun décalé du précédent (même résultat, bien plus rapide) */ if (last && ct) rings.push(frg.map(fix), ...ringsIn(clrLeft(frg, rc, st), st, fix)); /* l'anneau du bord fait la paroi ; le reste seulement là où le dégagement n'est pas passé */ else for (let k = 0; k < 4000; k++) { const d = wl + k * st; if (d > (last ? dmax : ct ? W + st : Infinity)) break; if (k) r = offLoops(r, -st); if (!r.length) break; rings.push(r.map(fix)); }
+        if (rings.length) { const A = ct ? offLoops(offLoops(offAt(W), -rc), rc - 0.02) : null, Bd = ct && !last ? offAt(W + st) : null; /* zone déjà vidée : sans dégagement, toute la zone des anneaux ; avec dégagement, ce que sa fraise a vidé (et, aux paliers intermédiaires, la bande des anneaux) */
+          ringed = !ct ? (q => pipSet(q, frg)) : last ? (q => pipSet(q, A)) : (q => pipSet(q, A) || (pipSet(q, frg) && !pipSet(q, Bd))); }
+      }
+      // axe médian : la fraise remonte jusqu'à la pointe des coins
+      const fl = lvl - 1e-6, isIn = (a, q) => [0.25, 0.5, 0.75].every(t => ringed([a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t]));
+      const Lmin = 1; /* parties plates de l'axe médian (au palier) dans une zone vidée par les anneaux de ce palier ou par la fraise de dégagement : retirées, seulement les morceaux assez longs (couper une branche pour un court morceau coûte plus qu'il ne fait gagner) */
+      const trim = c0 => { if (!ringed) return [c0]; const c = [c0[0]]; for (let i = 1; i < c0.length; i++) { const a = c0[i - 1], b = c0[i], m = Math.ceil(hyp(a, b) / 0.5); for (let j = 1; j < m; j++) c.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m, a[2] + (b[2] - a[2]) * j / m]); c.push(b); } /* longs segments redécoupés : on ne garde que la partie hors de la zone vidée */ const n = c.length, dr = new Uint8Array(n); for (let i = 1; i < n; i++) if (-c[i - 1][2] >= fl && -c[i][2] >= fl && isIn(c[i - 1], c[i])) dr[i] = 1;
+        for (let i = 1; i < n;) { if (!dr[i]) { i++; continue; } let j = i, L = 0; while (j < n && dr[j]) { L += hyp(c[j - 1], c[j]); j++; } if (L < Lmin && i > 1 && j < n) for (let k = i; k < j; k++) dr[k] = 0; i = j; } /* au bout d'un morceau (ou le morceau entier), toujours retiré : cela ne coupe pas la branche */
+        const out = []; let cur = [c[0]]; for (let i = 1; i < n; i++) { if (dr[i]) { if (cur.length > 1) out.push(cur); cur = [c[i]]; } else cur.push(c[i]); } if (cur.length > 1) out.push(cur); return out.map(q => rdp3(q, 0.01)); };
+      const pcs = chains.map(c => vcSplit(c, prev, lvl).flatMap(trim));
+      P.push({ lvl, prev, rings, frg, pcs, ringed }); prev = lvl;
+    }
+    const emitChain = (c, lvl, prev) => {
+        const bd = mb.x === null ? Infinity : hyp(c[0], [mb.x, mb.y]), s0 = c[0];
+        let zl = null;
+        if (mb.x !== null && mb.z <= 1e-9 && bd < 3 * h) { mb.g1(s0[0], s0[1], Math.max(mb.z, s0[2]), o.feed); mb.g1(s0[0], s0[1], s0[2], o.plunge); }
+        else if (mb.x !== null && mb.z <= 1e-9 && (zl = linkZ([mb.x, mb.y], s0, mb.z, s0[2], lvl)) !== null) {
+          if (zl.hop) { mb.g0(mb.x, mb.y, 0.5); mb.g0(s0[0], s0[1], 0.5); if (prev > 0.6) mb.g0(s0[0], s0[1], -prev + 0.5); mb.g1(s0[0], s0[1], s0[2], o.plunge); } /* la matière y est déjà creusée au palier précédent : descente rapide jusqu'à 0,2 mm au-dessus */
+          else { if (zl.z > mb.z + 1e-9) mb.g1(mb.x, mb.y, zl.z, o.feed); { const k = mb.m.length; mb.g1(s0[0], s0[1], zl.z, o.feed); if (mb.m.length > k) mb.m[k].lk = 1; } /* liaison : tracée comme un déplacement */ if (s0[2] < zl.z - 1e-9) mb.g1(s0[0], s0[1], s0[2], o.plunge); } }
+        else { if (mb.x !== null && prev > 0.6) { mb.up(M.clearZ); mb.g0(s0[0], s0[1], mb.z); mb.g0(s0[0], s0[1], -prev + 0.5); } else mb.approach(s0[0], s0[1], 0, o.plunge); mb.g1(s0[0], s0[1], s0[2], o.plunge); }
+        for (let i = 1; i < c.length; i++) mb.g1(c[i][0], c[i][1], c[i][2], o.feed);
+        for (const q of c) deepest = Math.min(deepest, q[2]);
+        nCh++; };
+    const emitLvlRings = L => { if (!L.rings.length) return; mb.up(M.clearZ); emitRings(mb, L.rings, 0, -L.lvl, { ...o, entry: 'plunge' }, L.frg, tool.dia); deepest = Math.min(deepest, -L.lvl); };
+    /* 2) avec fraise de dégagement (ou sans fond plat) : chaque coin, chaque branche, nettoyé sur tous ses paliers d'un coup, puis les contours (parois) palier par palier ;
+          sinon, palier par palier : anneaux puis axe médian (les anneaux vident d'abord le fond plat) */
+    /* 2) palier par palier : avec fraise de dégagement (fond déjà vidé), d'abord les coins et les branches de l'axe médian, puis le contour (paroi) de ce palier ;
+          sans dégagement, d'abord les anneaux (ils vident le fond plat), puis l'axe médian */
+    /* 1.574 : la paroi de chaque palier (premier anneau) est faite en un seul tour avec les pointes des coins : chaque morceau d'axe médian qui part de la paroi
+       est parcouru en aller-retour depuis son point de départ sur la paroi (comme Aspire), au lieu d'être un morceau séparé avec sa remontée et sa plongée */
+    const spliceWalls = L => { const pcs = L.pcs.flat(); if (!L.rings.length) return { walls: [], rest: pcs, inner: L.rings }; const z0 = -L.lvl, tolS = Math.max(0.12, 2.5 * h), Lmax = o.feed * (L.lvl + 0.5 + (+M.clearZ || 2) * o.plunge / (+M.rapid || 3000)) / o.plunge; /* aller-retour seulement si le retour coûte moins qu'une remontée et une plongée */
+      const walls = L.rings[0].map(l => ({ l, ins: [] })), rest = [];
+      for (const c of pcs) { let best = null; for (const [e, c2] of [[c[0], c], [c[c.length - 1], c.slice().reverse()]]) { if (Math.abs(e[2] - z0) > 1e-3) continue;
+          for (const W2 of walls) { const l = W2.l; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / L2)) : 0, d = Math.hypot(a[0] + dx * t - e[0], a[1] + dy * t - e[1]);
+            if (d <= tolS && (!best || d < best.d)) best = { d, W2, i, t, c: c2 }; } } }
+        if (best && cumLen(c)[c.length - 1] <= Lmax) best.W2.ins.push(best); else rest.push(c); }
+      const used = walls.filter(w => w.ins.length), paths = used.map(({ l, ins }) => { ins.sort((u, v) => u.i - v.i || u.t - v.t); const out = []; let k = 0;
+        for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; out.push([a[0], a[1], z0]);
+          while (k < ins.length && ins[k].i === i) { const q = ins[k], px = a[0] + (b[0] - a[0]) * q.t, py = a[1] + (b[1] - a[1]) * q.t; out.push([px, py, z0], ...q.c, ...q.c.slice(0, -1).reverse(), [px, py, z0]); k++; } }
+        out.push([l[0][0], l[0][1], z0]); return out; });
+      if (!used.length) return { walls: [], rest: pcs, inner: L.rings }; const inner = [walls.filter(w => !w.ins.length).map(w => w.l), ...L.rings.slice(1)].filter(r => r.length); /* parois sans pointe : faites comme avant, avec les autres anneaux */
+      return { walls: paths, rest, inner }; };
+    for (const L of P) { const { walls, rest, inner } = spliceWalls(L), doW = () => { { const R = walls.slice(); while (R.length) { const cur = mb.x === null ? [0, 0] : [mb.x, mb.y]; let bi = 0, bd = Infinity; R.forEach((c, i) => { const d = hyp(c[0], cur); if (d < bd) { bd = d; bi = i; } }); emitChain(R.splice(bi, 1)[0], L.lvl, 0); } } /* parois dans leur sens (avalant / opposition) : jamais retournées */ if (inner.length) emitLvlRings({ ...L, rings: inner }); };
+      if (!ct) doW(); for (const c of vcOrder(rest, mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) doW(); }
+  }
+  if (!nCh && !mb.m.some(m => m.z < -1e-6)) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.'); // une forme ronde n'a pas d'axe médian (pas de coins) : seulement des anneaux
+  if (narrow.length) warns.push(trf('{n} zone(s) plus étroite(s) que le bout de la fraise (Ø {w} mm) : non usinée(s), en rouge dans la vue 2D.', { n: narrow.length, w: fr(2 * g.rho, 2) }));
+  if (flat) warns.push(ct ? trf('Fonds plats vidés à la fraise « {n} » (parcours de dégagement).', { n: ct.name }) : maxD < flute - 1e-9 ? 'Fond plat à ' + maxD.toFixed(2).replace('.', ',') + ' mm (profondeur max demandée).' : 'Fond plat imposé par la taille de la fraise (' + flute.toFixed(1).replace('.', ',') + ' mm max).');
+  mb.up(M.safeZ);
+  return { narrow, moves: mb.m, warns, info: 'axe médian' + (lv.length > 1 ? ' · ' + lv.length + ' paliers' : '') + (S0 > 0 ? ' · départ ' + S0.toFixed(2).replace('.', ',') + ' mm' : '') + ' · prof. max ' + (-deepest).toFixed(2).replace('.', ',') + ' mm' };
+}
+// parcours de dégagement lié à un V-carve : poche à la fraise droite dans les zones où le V atteint sa profondeur maximale
+function vcClrIds(p) { return (p.clrTools && p.clrTools.length ? p.clrTools.slice() : p.clrTool ? [p.clrTool] : []); }
+function vcClrTools(p) { const seen = new Set(); return vcClrIds(p).map(id => S.tools.find(t => t.id === id && t.type === 'flat')).filter(Boolean).sort((a, b) => b.dia - a.dia).filter(t => { const k = t.dia.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }); }
+function vclrShapes(par) {
+  const vt = S.tools.find(t => t.id === par.toolId); if (!vt || vt.type !== 'v') return { shapes: [], maxD: 0 };
+  const { g, maxD } = vcMaxD(par.p, vt), loops = baseLoops(par.shapeIds.map(shapeById).filter(Boolean));
+  return { shapes: offLoops(loops, -g.r(maxD)).map((l, i) => ({ id: 'vclr' + i, pts: l, closed: true })), maxD };
+}
+// reprise : « Après le parcours » ; « Faire un parcours… » ouvre la bibliothèque (grosse fraise) et créera une ébauche liée
+document.addEventListener('change', e => { if (e.target.id !== 'fRestFrom' || !S.form) return; e.stopImmediatePropagation(); const v = e.target.value;
+  if (v === '__pick') { e.target.value = S.form.restFrom || ''; $('#fRoughPick').click(); return; }
+  S.form.restFrom = v; if (v !== '__new' && !(S.editTp && (S.tps.find(x => x.vclrOf === S.editTp) || {}).id === v)) S.form.roughTool = ''; restCopy(S.form); renderForm(); }, true);
+// la reprise reprend d'abord la profondeur, la surépaisseur et son retrait du parcours de départ (modifiables ensuite)
+function restCopy(F) { const src = S.tps.find(t => t.id === F.restFrom); if (!src || F._restCopied === src.id) return; F._restCopied = src.id; F.depth = src.p.depth; F.vstart = src.p.vstart || 0; const sa = allowNorm({ surc: src.p.surc, allow: src.p.allow, finish: src.p.finish }); F.surc = sa.surc; F.allow = sa.allow || 0; F.finish = sa.finish || 'none'; }
+function restLink(tp) { const c = tp.p && tp.p.roughTool && S.tps.find(x => x.vclrOf === tp.id); if (c && tp.p.restFrom !== c.id) { tp.p.restFrom = c.id; if (S.form && S.editTp === tp.id) { S.form.restFrom = c.id; S.form._restCopied = c.id; } } }
+function vclrSync(tp) {
+  const kids = S.tps.filter(x => x.vclrOf === tp.id).sort((a, b) => (a.clrIdx || 0) - (b.clrIdx || 0));
+  const T = tp.type === 'vcarve' ? (tp.p.clrExt ? [] : vcClrTools(tp.p)) : tp.type === 'pocket' && tp.p.roughTool ? [S.tools.find(t => t.id === tp.p.roughTool)].filter(Boolean) : [];
+  for (const c of kids.slice(T.length)) S.tps = S.tps.filter(x => x !== c);
+  const cs = T.map((t, k) => { let c = kids[k]; if (!c) { c = { id: uid(), type: 'pocket', shapeIds: [], vclrOf: tp.id, toolId: t.id, p: { ...newForm(), type: 'pocket', allow: 0, zrel: 1 }, visible: true, face: tp.face }; const i = S.tps.indexOf(tp); S.tps.splice(i < 0 ? S.tps.length : i, 0, c); }
+    c.clrIdx = k; c.toolId = t.id; if (c.nameAuto !== false) c.name = tpAutoName(tp.type === 'pocket' ? 'rough' : 'clr', tpnLayer(tp.shapeIds, tp.relIds), t, tp.face, c); return c; });
+  cs.forEach(computeTP);
+}
+// garder les parcours liés comme parcours indépendants (suppression ou renommage du parcours principal) : vrais vecteurs, réglages figés
+function vclrDetach(par) {
+  const kids = S.tps.filter(x => x.vclrOf === par.id).sort((a, b) => (a.clrIdx || 0) - (b.clrIdx || 0)); if (!kids.length) return 0;
+  let ids = (par.shapeIds || []).slice();
+  if (par.type === 'vcarve') { const lay = (S.shapes.find(x => x.id === ids[0]) || {}).layer, sh = vclrShapes(par).shapes.map(v => mkShape(nodesFromPts(v.pts), true, lay ? { layer: lay } : undefined)).filter(Boolean); ids = sh.map(x => x.id); }
+  for (const c of kids) { c.shapeIds = ids.slice(); c.ownShapes = par.type === 'vcarve'; delete c.vclrOf; delete c.clrIdx; c.p = { ...c.p }; }
+  if (par.type === 'vcarve') par.p = { ...par.p, clrExt: true }; else par.p = { ...par.p, roughTool: '', restFrom: kids[kids.length - 1].id };
+  return kids.length;
+}
+
+// ---------- USINAGE DU RELIEF (ébauche par niveaux, finition en balayage) ----------
+// surface compensée : pour chaque nœud, Z le plus bas de la pointe sans entamer le relief (max sur l'empreinte de l'outil)
+// courbes de niveau d'une grille (marching squares) : cellules qui touchent le masque ; polylignes ouvertes ou fermées
+function isoLines(V, Mk, nx, ny, cx, cy, lev) {
+  const P = new Map(), A = new Map(), add = (k1, k2) => { (A.get(k1) || A.set(k1, []).get(k1)).push(k2); (A.get(k2) || A.set(k2, []).get(k2)).push(k1); };
+  const pt = (key, ia, ib) => { if (!P.has(key)) { const va = V[ia], vb = V[ib], t = Math.max(0, Math.min(1, (lev - va) / ((vb - va) || 1e-12))), xa = (ia % nx) * cx, ya = Math.floor(ia / nx) * cy, xb = (ib % nx) * cx, yb = Math.floor(ib / nx) * cy; P.set(key, [xa + (xb - xa) * t, ya + (yb - ya) * t]); } return key; };
+  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) { const c0 = j * nx + i, c1 = c0 + 1, c2 = c0 + nx + 1, c3 = c0 + nx; if (!(Mk[c0] || Mk[c1] || Mk[c2] || Mk[c3])) continue; // cellule touchant la limite : les nœuds hors limite valent le fond
+    const b0 = V[c0] > lev, b1 = V[c1] > lev, b2 = V[c2] > lev, b3 = V[c3] > lev; if (b0 === b1 && b1 === b2 && b2 === b3) continue;
+    const e = []; if (b0 !== b1) e[0] = pt('b' + c0, c0, c1); if (b1 !== b2) e[1] = pt('l' + c1, c1, c2); if (b2 !== b3) e[2] = pt('b' + c3, c3, c2); if (b3 !== b0) e[3] = pt('l' + c0, c0, c3);
+    const ks = [0, 1, 2, 3].filter(k => e[k] !== undefined);
+    if (ks.length === 2) add(e[ks[0]], e[ks[1]]);
+    else if (ks.length === 4) { const ctr = (V[c0] + V[c1] + V[c2] + V[c3]) / 4 > lev; if (b0 === ctr) { add(e[0], e[1]); add(e[2], e[3]); } else { add(e[3], e[0]); add(e[1], e[2]); } } }
+  const out = [], seen = new Set(), walk = s0 => { const pl = [s0]; seen.add(s0); let prev = null, cur = s0; while (true) { const nb = (A.get(cur) || []).find(k => k !== prev && !seen.has(k)); if (nb === undefined) { const back = (A.get(cur) || []).includes(s0) && pl.length > 2; if (back) pl.push(s0); break; } pl.push(nb); seen.add(nb); prev = cur; cur = nb; } return pl.map(k => P.get(k)); };
+  for (const [k, nb] of A) if (nb.length === 1 && !seen.has(k)) out.push(walk(k));
+  for (const k of A.keys()) if (!seen.has(k)) out.push(walk(k));
+  return out.filter(pl => pl.length > 1);
+}
+function buildRelief(p, tool, shapes, M) {
+  let warnsF = [];
+  if (!S.relief.items.some(i => i.visible && relGrid[i.id])) throw new Error(tr('Aucun relief : importez une image en niveaux de gris ou un STL dans l’onglet Relief.'));
+  if (!tool) throw new Error("L'outil de ce parcours n'existe plus.");
+  const fin = p.rlOp === 'finish', st = S.stock, D = tool.dia, step = Math.max(0.02, D * (+p.rlStep || (fin ? 10 : 40)) / 100);
+  let c = Math.max(0.05, Math.min(0.3, D / 16, step / 2)); while ((st.w / c + 1) * (st.h / c + 1) > 7e6) c *= 1.25;
+  const sel = Array.isArray(p.rlItems) ? p.rlItems.filter(id => S.relief.items.some(i => i.id === id && i.visible)) : null; if (sel && !sel.length) throw new Error(tr('Cochez au moins un relief à usiner.'));
+  /* reliefs : à usiner (rlItems, null = tous), ignorés (rlIgnore : absents du calcul) ; les autres sont évités : gardés dans la surface, la fraise ne passe jamais au-dessus */
+  const ign = Array.isArray(p.rlIgnore) ? p.rlIgnore.filter(id => !sel || !sel.includes(id)) : [];
+  const fc = p.f2 ? 2 : 1, its = S.relief.items.filter(i => i.visible && relGrid[i.id] && (!sel || sel.includes(i.id)));
+  const avo = sel ? S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === (p.f2 ? 2 : 1) && !sel.includes(i.id) && !ign.includes(i.id)).map(i => i.id) : []; if (!its.some(i => relFace(i) === fc)) throw new Error(trf('Aucun relief de la face {f} : changez la face du relief (bouton F1 / F2 dans l’onglet Relief).', { f: fc }));
+  if (its.some(i => relFace(i) !== fc)) warnsF = [trf('Les reliefs de l’autre face sont ignorés : ce parcours usine la face {f}.', { f: fc })];
+  const R = relWith(fc, fc === 2, () => reliefCompose(c, true, sel, undefined, undefined, ign.length ? ign : null)), { nx, ny, cx, cy } = R, H = R.H.slice();
+  const under = fin && p.rlUnder ? (p.rlUnderD === '' || p.rlUnderD == null ? D / 2 : Math.max(0, +p.rlUnderD)) : 0; // finition : descendre sous le brut (martyr) pour finir les bords
+  const floor = -st.t - under, warns = warnsF;
+  if (under > 0) for (let q = 0; q < H.length; q++) if (H[q] <= -st.t + 0.01) H[q] = floor; if (under > 0) warns.push(trf('Finition des bords : la fraise descend jusqu’à {d} mm sous le brut, dans le martyr.', { d: fr(under, 2) })); // fond du brut et autour du relief : la fraise peut descendre jusqu'à floor
+  if (-R.min > st.t + 1e-6) warns.push(trf('Le relief ({d} mm) est plus épais que le brut ({t} mm) : le bas sera coupé. Augmentez l’épaisseur du brut.', { d: fr(-R.min, 1), t: fr(st.t, 1) }));
+  const surf = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === fc && !ign.includes(i.id)); /* surface suivie : reliefs usinés et évités */
+  const Hf = fin && surf.every(i => i.mode === 'sub' || (i.kind === 'gen' && i.gen && i.gen.box && !i.clip && i.mode !== 'min')) ? relHeightFn(surf, fc === 2) : null; // reliefs générés : hauteur lue sans la grille du calcul
+  const alw0 = fin ? 0 : Math.max(0, +p.rlAllow || 0), TR = toolOnRelief(R, H, alw0 > 0 ? { ...tool, dia: D + 2 * alw0 } : tool, floor, Hf), hc = TR.hc, zAt = fin ? TR.zAtFine : TR.zAt; // finition : outil posé exactement (pas de festons sur les pentes)
+  // limite d'usinage : masque sur la grille (contour du modèle, du brut ou tracés sélectionnés), puis décalage
+  const bound = p.rlBound || (shapes.some(sh => sh.closed) ? 'sel' : 'model'), N = nx * ny; let Bm = new Uint8Array(N);
+  if (bound === 'stock') Bm.fill(1);
+  else if (bound === 'sel') { const loops = shapes.filter(sh => sh.closed && sh.pts.length > 2).map(sh => sh.pts); if (!loops.length) throw new Error(tr('Limite « Vecteurs sélectionnés » : sélectionnez des formes fermées.'));
+    for (let j = 0; j < ny; j++) { const y = j * cy, xs = []; for (const a of loops) for (let k = 0; k < a.length; k++) { const A = a[k], B = a[(k + 1) % a.length]; if ((A[1] <= y) !== (B[1] <= y)) xs.push(A[0] + (y - A[1]) * (B[0] - A[0]) / (B[1] - A[1])); } xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil(xs[k] / cx)), i1 = Math.min(nx - 1, Math.floor(xs[k + 1] / cx)); for (let i = i0; i <= i1; i++) Bm[j * nx + i] = 1; } } }
+  else Bm = R.M;
+  const off = (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0); // bord de l'outil dans la limite : on rentre d'un rayon ; à l'extérieur : on sort d'un rayon (bord du relief fini proprement)
+  const Bm0 = Bm; // limite avant le décalage du bord de l'outil (contours décalés : décalage appliqué à la distance, sans marches)
+  if (Math.abs(off) > 1e-6) { const f = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, edge = i === 0 || j === 0 || i === nx - 1 || j === ny - 1; f[q] = (off > 0 ? Bm[q] : (!Bm[q] || edge)) ? 0 : Infinity; } relEDT(f, nx, ny); const r = Math.abs(off) / cx, B2 = new Uint8Array(N); for (let i = 0; i < N; i++) B2[i] = off > 0 ? (Bm[i] || f[i] <= r ? 1 : 0) : (Bm[i] && f[i] > r ? 1 : 0); Bm = B2; }
+  const spans = (A, B) => { // intervalles [t0,t1] de la ligne A->B à l'intérieur de la limite
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.ceil(L / c)), out = []; let t0 = null;
+    for (let k = 0; k <= n; k++) { const t = L * k / n, x = A[0] + (B[0] - A[0]) * t / L, y = A[1] + (B[1] - A[1]) * t / L, i = Math.round(x / cx), j = Math.round(y / cy), on = i >= 0 && j >= 0 && i < nx && j < ny && Bm[j * nx + i] === 1; if (on && t0 === null) t0 = t; if ((!on || k === n) && t0 !== null) { out.push([t0, on ? t : Math.max(t0, t - L / n)]); t0 = null; } }
+    return out.filter(iv => iv[1] - iv[0] > 1e-6);
+  };
+  // lignes de balayage à l'angle donné, couvrant le brut
+  const lines = ang => { const a = ang * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]], cs = [[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]], pu = cs.map(q => q[0] * u[0] + q[1] * u[1]), pv = cs.map(q => q[0] * v[0] + q[1] * v[1]), u0 = Math.min(...pu) - 1, u1 = Math.max(...pu) + 1, v0 = Math.min(...pv), v1 = Math.max(...pv), L = [];
+    for (let w = v0 + step / 2; w < v1; w += step) { const A = [u[0] * u0 + v[0] * w, u[1] * u0 + v[1] * w], B = [u[0] * u1 + v[0] * w, u[1] * u1 + v[1] * w], sp = spans(A, B); if (sp.length) L.push({ A, B, u, sp }); } return L; };
+  // échantillonnage d'un intervalle (pas c) -> points [x, y, zSurface]
+  const sample = (ln, t0, t1) => { const n = Math.max(1, Math.ceil(Math.abs(t1 - t0) / c)), P = []; for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n, x = ln.A[0] + ln.u[0] * t, y = ln.A[1] + ln.u[1] * t; P.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } return P; };
+  // simplification (Douglas-Peucker en 3D, tolérance 0,005 mm)
+  const simp = P => { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st2 = [[0, P.length - 1]]; while (st2.length) { const [a, b] = st2.pop(); let md = 0, mi = -1; const A = P[a], B = P[b], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-12; for (let i = a + 1; i < b; i++) { const q = P[i], t = Math.max(0, Math.min(1, ((q[0] - A[0]) * d[0] + (q[1] - A[1]) * d[1] + (q[2] - A[2]) * d[2]) / dd)), e = Math.hypot(q[0] - A[0] - d[0] * t, q[1] - A[1] - d[1] * t, q[2] - A[2] - d[2] * t); if (e > md) { md = e; mi = i; } } if (md > 0.005) { keep[mi] = 1; st2.push([a, mi], [mi, b]); } } return P.filter((q, i) => keep[i]); };
+  const mb = new MB(M), feed = tool.feed, plunge = tool.plunge; let nl = 0, nlev = 0, nlift = 0;
+  // liaison entre deux passes : si le trajet direct reste dans la limite et n'est pas trop long, on suit la surface (zf) ; sinon on remonte
+  const inB = (x, y) => { const i = Math.round(x / cx), j = Math.round(y / cy); return i >= 0 && j >= 0 && i < nx && j < ny && Bm[j * nx + i] === 1; };
+  const Lmax = Math.max(4 * D, 12 * step, 8);
+  const rlEnt0 = p.rlOp !== 'finish' ? (p.rlEntry || 'plunge') : 'plunge', rlEnt = rlEnt0 === 'plunge' && tool.noCenter && p.rlOp !== 'finish' ? 'rampzz' : rlEnt0, rampL = rlEnt === 'rampzz' || rlEnt === 'helix' ? rampLenOf(p, tool) : 0;
+  // entrée en hélice : alésage de 1,5 × Ø (centre de l'outil sur un cercle de 0,25 × Ø) près du début de la passe ; l'outil ne descend jamais sous
+  // la profondeur permise (surface du relief + surépaisseur, forme de l'outil comprise) ; hors de la limite d'usinage, rampe à la place
+  const hxR = p.helixD === undefined ? 0.25 * D : helixROf(p, tool), hxP = helixPitchOf(p, hxR), hxCW = p.rlDir === 'conv', rfE = Math.max(1, Math.round(feed * 0.6));
+  const helixIn = (path, z0, zf) => { const N = 36, pt = (c, k) => { const a = (hxCW ? -1 : 1) * 2 * Math.PI * k / N; return [c[0] + hxR * Math.cos(a), c[1] + hxR * Math.sin(a)]; };
+    // centre : le premier point de la passe où tout le cercle reste dans la limite et descend jusqu'au niveau de la passe
+    let jc = -1, sd = 0; for (let j = 0; j < path.length && sd <= 6 * D; j++) { if (j) sd += Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1]); const c = path[j]; let ok = true; for (let k = 0; k < N && ok; k++) { const q = pt(c, k); ok = inB(q[0], q[1]) && zf(q[0], q[1]) <= c[2] + 0.01; } if (ok) { jc = j; break; } }
+    if (jc < 0) return false; const to = path[jc], zE = to[2], drop = z0 - zE, K = Math.max(N, Math.ceil(drop / hxP * N)), s0 = pt(to, 0); mb.approach(s0[0], s0[1], z0, plunge);
+    for (let k = 1; k <= K + N; k++) { const q = pt(to, k), zl = k >= K ? zE : z0 - drop * k / K; if (k <= K) mb.g1e(q[0], q[1], Math.max(zl, zf(q[0], q[1])), rfE); else mb.g1(q[0], q[1], Math.max(zl, zf(q[0], q[1])), feed); } // descente puis un tour à plat
+    mb.g1(to[0], to[1], zE, feed); for (let k = jc - 1; k >= 0; k--) mb.g1(path[k][0], path[k][1], path[k][2], feed); return true; }; // retour au début de la passe, à sa profondeur
+  // entrée en rampe aller-retour : l'outil descend en suivant le début de la passe, puis revient à son départ à pleine profondeur
+  const rampIn = (path, z0) => { const fw = [[path[0][0], path[0][1], 0, path[0][2]]]; let s0 = 0;
+    for (let i = 1; i < path.length && s0 < rampL; i++) { const a = path[i - 1], b = path[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s0 + d >= rampL) { const u = (rampL - s0) / (d || 1); fw.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, rampL, a[2] + (b[2] - a[2]) * u]); s0 = rampL; break; } s0 += d; fw.push([b[0], b[1], s0, b[2]]); }
+    if (s0 < Math.max(0.5, D * 0.25)) return false; const zE = path[0][2]; mb.approach(path[0][0], path[0][1], z0, plunge);
+    for (let k = 1; k < fw.length; k++) mb.g1e(fw[k][0], fw[k][1], Math.max(fw[k][3], z0 + (zE - z0) * fw[k][2] / s0), rfE);
+    for (let k = fw.length - 2; k >= 0; k--) mb.g1(fw[k][0], fw[k][1], fw[k][3], feed); return true; };
+  const link = (from, to, zf, zStart, path) => { const L = from ? Math.hypot(to[0] - from[0], to[1] - from[1]) : Infinity;
+    if (from && L <= Lmax) { const n = Math.max(1, Math.ceil(L / c)), tol = Math.max(2, Math.ceil(step / c)); let outN = 0; for (let i = 1; i < n && outN <= tol; i++) if (!inB(from[0] + (to[0] - from[0]) * i / n, from[1] + (to[1] - from[1]) * i / n)) outN++; const ok = outN <= tol; // quelques points hors limite tolérés (bord en biais)
+      if (ok) { for (let i = 1; i <= n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; mb.g1(x, y, i === n ? to[2] : zf(x, y), feed); } return; } }
+    if (zStart !== undefined && zStart < to[2]) zStart = to[2]; // jamais de descente sous le début de la passe (passe remontée sur le relief : trou sinon)
+    if (from) { mb.up(M.clearZ); nlift++; } if (rampL > 0 && zStart !== undefined && zStart > to[2] + 1e-6 && path && path.length > 1 && ((rlEnt === 'helix' && helixIn(path, zStart, zf)) || rampIn(path, zStart))) return; mb.approach(to[0], to[1], zStart ?? to[2], plunge); if (zStart !== undefined && zStart !== to[2]) mb.g1(to[0], to[1], to[2], plunge); };
+  const zSurf = (x, y) => Math.max(floor, Math.min(0, zAt(x, y)));
+  // ordre des tronçons de balayage : chaînes en zigzag qui restent dans une même zone (comme Aspire), au lieu de traverser toute la ligne
+  const chainOrder = L => { const used = L.map(ln => ln.sp.map(() => false)), out = [];
+    for (let k0 = 0; k0 < L.length; k0++) for (let j0 = 0; j0 < L[k0].sp.length; j0++) { if (used[k0][j0]) continue; let k = k0, j = j0, fwd = true;
+      while (true) { used[k][j] = true; const [a, b] = L[k].sp[j]; out.push(fwd ? [L[k], a, b] : [L[k], b, a]); if (k + 1 >= L.length) break; let bj = -1, bo = 0;
+        L[k + 1].sp.forEach(([c0, c1], jj) => { if (used[k + 1][jj]) return; const o = Math.min(b, c1) - Math.max(a, c0); if (o > bo) { bo = o; bj = jj; } }); if (bj < 0) break; k++; j = bj; fwd = !fwd; } }
+    return out; };
+  // finition en contours décalés : Z lissé le long de la passe sans jamais descendre sous la surface (maximum glissant puis moyenne glissante, ~1 mm) :
+  // la fraise ne suit plus les petites marches de la grille (vagues, machine qui freine) ; au pire elle laisse quelques centièmes
+  const zSmooth = P => { const n = P.length; if (n < 5) return P; const ds = []; for (let i = 1; i < n; i++) ds.push(Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const mean = ds.reduce((a, b) => a + b, 0) / ds.length || 1, k = Math.max(1, Math.min(12, Math.round(1.5 / mean)));
+    const mx = P.map((_, i) => { let m = -Infinity; for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) if (P[j][2] > m) m = P[j][2]; return m; });
+    return P.map((q, i) => { let s2 = 0, c2 = 0; for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) { s2 += mx[j]; c2++; } return [q[0], q[1], Math.max(q[2], Math.min(0, s2 / c2))]; }); };
+  // lissage d'une courbe de niveau : moyenne glissante (fenêtre ~4 mailles), plusieurs fois, puis points espacés régulièrement
+  const isoSmooth = (pl, closed) => { const n = pl.length; if (n < 5) return pl; let P = pl.map(q => [q[0], q[1]]); if (closed && Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 1e-9) P.pop();
+    const m = P.length, it = 6;
+    for (let r = 0; r < it; r++) { const Q = P.map(q => q.slice()); for (let i = 0; i < m; i++) { if (!closed && (i === 0 || i === m - 1)) continue; const a = P[(i - 1 + m) % m], b = P[(i + 1) % m]; Q[i][0] = (a[0] + 2 * P[i][0] + b[0]) / 4; Q[i][1] = (a[1] + 2 * P[i][1] + b[1]) / 4; } P = Q; }
+    if (closed) P.push(P[0].slice()); return P; };
+  if (fin && p.rlFStrat === 'offset') {
+    // courbes de niveau de la distance au bord de la limite (pas = pas latéral), suivies sur la surface
+    const f = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; f[q] = Bm0[q] && i > 0 && j > 0 && i < nx - 1 && j < ny - 1 ? Infinity : 0; } relEDT(f, nx, ny);
+    { // distance signée (aussi à l'extérieur) puis floutée : le bord en marches de la grille ne laisse plus de festons sur les contours
+      const g2 = new Float64Array(N); for (let q = 0; q < N; q++) g2[q] = f[q] > 0 ? 0 : Infinity; relEDT(g2, nx, ny); for (let q = 0; q < N; q++) f[q] = f[q] > 0 ? f[q] : 1 - g2[q];
+      const tmp = new Float64Array(N), R2 = 2; for (let it = 0; it < 2; it++) { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const ii = i + k; if (ii < 0 || ii >= nx) continue; sm += f[j * nx + ii]; c2++; } tmp[j * nx + i] = sm / c2; }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const jj = j + k; if (jj < 0 || jj >= ny) continue; sm += tmp[jj * nx + i]; c2++; } f[j * nx + i] = sm / c2; } }
+      const so = off / cx; if (so) for (let q = 0; q < N; q++) f[q] += so; // bord de l'outil : décalage de la distance
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) f[j * nx + i] = Math.min(f[j * nx + i], 0); }
+    let dmax = 0; for (let i = 0; i < N; i++) if (f[i] !== Infinity && f[i] > dmax) dmax = f[i];
+    const lv = []; for (let v = 0.5; v < dmax; v += step / cx) lv.push(v);
+    const v0 = 0.5, dv = step / cx, buckets = lv.map(() => []); // segments par niveau, en une passe sur la grille
+    const Pt = (e, v) => { const [t, i, j] = e; const a = f[j * nx + i], b = t === 'h' ? f[j * nx + i + 1] : f[(j + 1) * nx + i], u = (v - a) / ((b - a) || 1e-9); return t === 'h' ? [(i + u) * cx, j * cy] : [i * cx, (j + u) * cy]; };
+    for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+      const a = f[j * nx + i], b = f[j * nx + i + 1], c2 = f[(j + 1) * nx + i + 1], d = f[(j + 1) * nx + i], lo = Math.min(a, b, c2, d), hi = Math.max(a, b, c2, d); if (hi < v0) continue;
+      for (let k = Math.max(0, Math.ceil((lo - v0) / dv)); k < lv.length && v0 + k * dv <= hi; k++) { const v = lv[k], cs = (a > v ? 1 : 0) | (b > v ? 2 : 0) | (c2 > v ? 4 : 0) | (d > v ? 8 : 0); if (cs === 0 || cs === 15) continue;
+        const ctr = (a + b + c2 + d) / 4 > v, tab = { 1: ['LB'], 2: ['BR'], 3: ['LR'], 4: ['RT'], 5: ctr ? ['LT', 'BR'] : ['LB', 'RT'], 6: ['BT'], 7: ['LT'], 8: ['TL'], 9: ['BT'], 10: ctr ? ['BL', 'TR'] : ['BR', 'TL'], 11: ['RT'], 12: ['LR'], 13: ['BR'], 14: ['LB'] }[cs];
+        for (const pr of tab) { const E = c => c === 'B' ? ['h', i, j] : c === 'R' ? ['v', i + 1, j] : c === 'T' ? ['h', i, j + 1] : ['v', i, j]; buckets[k].push([E(pr[0]), E(pr[1])]); } }
+    }
+    const iso = k => { const v = lv[k], segs = buckets[k].map(([e1, e2]) => [e1.join(','), e2.join(','), e1, e2]), key = new Map();
+      segs.forEach((sg, id) => { for (const kk of [sg[0], sg[1]]) { if (!key.has(kk)) key.set(kk, []); key.get(kk).push(id); } });
+      const used = new Uint8Array(segs.length), out = [];
+      for (let s0 = 0; s0 < segs.length; s0++) { if (used[s0]) continue; used[s0] = 1; const ch = [segs[s0][2], segs[s0][3]], ks = [segs[s0][0], segs[s0][1]];
+        for (const dir of [1, 0]) { let kk = dir ? ks[1] : ks[0]; while (true) { const nxt = (key.get(kk) || []).find(id => !used[id]); if (nxt === undefined) break; used[nxt] = 1; const sg = segs[nxt], fwd = sg[0] === kk; const e = fwd ? sg[3] : sg[2]; kk = fwd ? sg[1] : sg[0]; if (dir) ch.push(e); else ch.unshift(e); } }
+        out.push(ch.map(e => Pt(e, v))); }
+      return out; };
+    // contour exact connu (vecteurs, brut, relief généré) : décalages géométriques (cercle = cercles parfaits), sinon courbes de niveau de la grille
+    const EXP = bound === 'sel' ? shapes.filter(sh => sh.closed && sh.pts.length > 2).map(sh => sh.pts) : bound === 'stock' ? [[[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]]] : relOutlines(its.filter(i => relFace(i) === fc), fc === 2);
+    let exact = null; if (EXP && window.ClipperLib) { try { const base = cUnion(EXP.map(toCP)), ds = Math.max(0.05, Math.min(0.3, cx)); exact = [];
+      const offAt = d => { const co = new ClipperLib.ClipperOffset(2, 0.002 * SC); co.AddPaths(base, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon); const sol = []; co.Execute(sol, -d * SC); return sol.map(fromCP).filter(l => l.length > 2); };
+      const rs = L => L.map(l => { const o = []; const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds)); for (let t = 0; t < n; t++) o.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } o.push(o[0].slice()); return o; });
+      // pas latéral mesuré sur la surface (en 3D) : sur les flancs raides (bas d'un dôme, d'une sphère), les contours se resserrent, sinon la fraise y laisse de grosses crêtes (pièce trop grosse)
+      const smp = L => { const o = []; for (const l of L) { let per = 0; for (let q = 1; q < l.length; q++) per += Math.hypot(l[q][0] - l[q - 1][0], l[q][1] - l[q - 1][1]); const m = Math.max(8, Math.min(40, Math.ceil(per / Math.max(step, 1)))); for (let q = 0; q < m; q++) { const P = l[Math.floor(q * l.length / m)]; o.push([P[0], P[1], Math.max(floor, Math.min(0, zAt(P[0], P[1])))]); } } return o; };
+      const gap = (A, B) => { let mx = 0; for (const a of A) { let mn = Infinity; for (const b of B) { const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < mn) mn = d; } if (mn > mx) mx = mn; } return mx; };
+      // contour précédent échantillonné finement (pas/4) : l'écart se mesure jusqu'à la courbe, pas jusqu'à quelques points espacés
+      // (avant : au plus 40 points par contour, l'écart paraissait toujours trop grand sur un grand contour → centaines de contours très serrés, calcul très long)
+      const smpD = L => { const o = [], ds2 = Math.max(0.05, step / 4); for (const l of L) { const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds2)); for (let t = 0; t < n; t++) { const x = A[0] + (B[0] - A[0]) * t / n, y = A[1] + (B[1] - A[1]) * t / n; o.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } } } return o; };
+      let d = -off - (under > 0 ? 0.05 : 0), L = offAt(d); /* contour exact : premier contour exactement au rayon de l'outil (avant : un demi-pas de grille en dedans, la fraise ne descendait pas au pied d'un flanc vertical : sphère trop grosse) */
+      if (L.length) { exact.push(rs(L)); let prev = smpD(L);
+        for (let k = 0; k < 4000; k++) { let hi = d + step, Lh = offAt(hi); if (!Lh.length) break; let Sh = smp(Lh);
+          if (gap(Sh, prev) > step * 1.15) { let lo = d; const dmin = Math.max(0.01, step / 40); for (let it = 0; it < 8 && hi - lo > dmin; it++) { const md = (lo + hi) / 2, Lm = offAt(md), Sm = Lm.length ? smp(Lm) : null; if (Sm && gap(Sm, prev) <= step * 1.15) { lo = md; } else { hi = md; Lh = Lm; Sh = Sm; } }
+            if (lo - d >= dmin) { hi = lo; Lh = offAt(lo); Sh = smp(Lh); } else { hi = d + dmin; Lh = offAt(hi); if (!Lh.length) break; Sh = smp(Lh); } }
+          d = hi; exact.push(rs(Lh)); prev = smpD(Lh); } } } catch (e) { exact = null; } }
+    let last = null; const nK = exact ? exact.length : lv.length;
+    for (let kk = 0; kk < nK; kk++) { const k = p.rlFrom === 'in' ? nK - 1 - kk : kk, loops = exact ? exact[k] : iso(k); // départ du centre : contours du plus petit (le haut) au plus grand
+      for (let pl of loops) { if (pl.length < 2) continue; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < cx * 1.5; let ar = 0; for (let k = 0; k + 1 < pl.length; k++) ar += pl[k][0] * pl[k + 1][1] - pl[k + 1][0] * pl[k][1];
+        if (closed && ((p.rlDir !== 'conv') === (ar > 0))) pl = pl.reverse(); // avalant : sens horaire
+        if (closed && last) { let bi = 0, bd = Infinity; for (let k = 0; k < pl.length; k++) { const d = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (d < bd) { bd = d; bi = k; } } pl = [...pl.slice(bi), ...pl.slice(1, bi + 1)]; }
+        if (!exact) pl = isoSmooth(pl, closed); // courbe de niveau lissée (sinon marches de la grille : micro-vagues, fraise freinée)
+        const Pz = simp(zSmooth(pl.map(q => [q[0], q[1], Math.max(floor, Math.min(0, zAt(q[0], q[1])))]))); nl++;
+        link(last, Pz[0], zSurf); for (let k = 1; k < Pz.length; k++) mb.g1(Pz[k][0], Pz[k][1], Pz[k][2], feed); last = Pz[Pz.length - 1]; }
+    }
+  } else if (fin && p.rlFStrat === 'waterline') {
+    // finition à niveau Z constant (waterline) : courbes de niveau de la hauteur de l'outil posé (hc), de haut en bas ; la fraise tourne à Z fixe
+    // et ne descend jamais sous la surface (Z relevé au point exact si besoin) ; liaisons : remontée juste au-dessus du relief
+    const V = new Float32Array(N).fill(floor); let vmax = floor; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; V[q] = Math.max(floor, Math.min(0, hc(i, j))); if (V[q] > vmax) vmax = V[q]; }
+    // niveaux adaptés : écart vertical = pas latéral, resserré là où deux courbes voisines s'écartent trop à plat (dessus arrondi, pentes douces)
+    const dz = step, isoAt = new Map(), iso = z => { if (!isoAt.has(z)) isoAt.set(z, isoLines(V, Bm, nx, ny, cx, cy, z)); return isoAt.get(z); };
+    const smp = (pl, z) => { const o = []; for (const l of pl) { const st2 = Math.max(1, Math.floor(l.length / 60)); for (let k = 0; k < l.length; k += st2) o.push([l[k][0], l[k][1], z]); } return o; };
+    const gap = (A, pl, z0) => { if (!A.length || !pl.length) return 0; let mx = 0; for (const a of A) { let mn = Infinity; for (const l of pl) for (let k = 1; k < l.length; k++) { const p = l[k - 1], q = l[k], ux = q[0] - p[0], uy = q[1] - p[1], L2 = ux * ux + uy * uy; let t = L2 > 1e-12 ? ((a[0] - p[0]) * ux + (a[1] - p[1]) * uy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = (p[0] + t * ux - a[0]) ** 2 + (p[1] + t * uy - a[1]) ** 2; if (d < mn) mn = d; } if (mn < (2 * D) ** 2 && mn > mx) mx = mn; } return Math.sqrt(mx + (A[0][2] - z0) ** 2); }; // les formes qui apparaissent (sans voisine) ne comptent pas
+    const levs = []; { let z = vmax - Math.min(dz / 2, 0.05), prev = null; const zEnd = floor + 0.02; const nMax = Math.ceil((z - zEnd) / dz * 6) + 2; while (z > zEnd - 1e-9 && levs.length < nMax) { levs.push(z); let nz = Math.max(zEnd, z - dz); const P0 = iso(z);
+        { const ok = t => { const S1 = smp(iso(t), t); return !S1.length || gap(S1, P0, z) <= step * 1.1; };
+          if (!ok(nz)) { let a = z - dz / 32, b = nz; for (let it = 0; it < 6; it++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } nz = a; } }
+        if (nz >= z - 1e-6) break; if (z <= zEnd + 1e-9) break; z = nz; } if (levs[levs.length - 1] > zEnd + 1e-6) levs.push(zEnd); }
+    const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, Math.min(0, zc(x, y))); } return m; };
+    let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
+    const inBt = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); // dans la limite (à une maille près)
+    for (const lev of levs) {
+      let polys = iso(lev).slice(); if (!polys.length) continue; nlev++;
+      polys = polys.filter(pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L > Math.max(0.3, D * 0.15); });
+      while (polys.length) { const cur = last || [0, 0]; let bi = 0, bd = Infinity, rev = false;
+        polys.forEach((pl, k) => { const d0 = Math.hypot(pl[0][0] - cur[0], pl[0][1] - cur[1]), d1 = Math.hypot(pl[pl.length - 1][0] - cur[0], pl[pl.length - 1][1] - cur[1]); if (d0 < bd) { bd = d0; bi = k; rev = false; } if (d1 < bd) { bd = d1; bi = k; rev = true; } });
+        let pl = polys.splice(bi, 1)[0]; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < 1e-6;
+        { // sens : avalant = matière à droite de l'outil
+          let m = 0; while (m + 1 < pl.length && Math.hypot(pl[m + 1][0] - pl[m][0], pl[m + 1][1] - pl[m][1]) < 1e-6) m++; const A = pl[m], B = pl[Math.min(pl.length - 1, m + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = Math.max(cx, 0.1);
+          const left = zc((A[0] + B[0]) / 2 - (B[1] - A[1]) / L * e, (A[1] + B[1]) / 2 + (B[0] - A[0]) / L * e) > lev; if (left === (p.rlDir !== 'conv')) pl = pl.slice().reverse(); else if (!closed && rev) { /* sens imposé : on garde */ } }
+        if (closed && last) { let bj = 0, bd2 = Infinity; for (let k = 0; k < pl.length - 1; k++) { const dd = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (dd < bd2) { bd2 = dd; bj = k; } } pl = [...pl.slice(bj, pl.length - 1), ...pl.slice(0, bj + 1)]; }
+        // le contour vient de la grille grossière : on le recale à plat sur la surface fine, en déplaçant chaque point le long de la pente (vers le bas)
+        // jusqu'à ce que la fraise ne touche plus au-dessus du niveau ; la fraise reste ainsi toujours au même Z (pas de montée ni de descente)
+        const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), tolZ = 0.005, levC = Math.max(lev, floor) /* sous le fond (fraise qui déborde) : on compare au fond */, slide = q => { const r = slide0(q); return r && inBt(r[0], r[1]) ? r : null; } /* un point poussé hors de la limite coupe le contour */, slide0 = q => { const x = q[0], y = q[1], z0 = zF(x, y); if (z0 <= levC + tolZ) return [x, y, lev];
+            const e = Math.max(cx, cy); let gx = zc(x + e, y) - zc(x - e, y), gy = zc(x, y + e) - zc(x, y - e), gl = Math.hypot(gx, gy); if (gl < 1e-6) { gx = zF(x + e, y) - zF(x - e, y); gy = zF(x, y + e) - zF(x, y - e); gl = Math.hypot(gx, gy); } /* grille grossière à plat (pied du relief) : pente lue sur la surface fine */ if (gl < 1e-9) return null;
+            const ux = -gx / gl, uy = -gy / gl, sl = Math.max(0.05, gl / (2 * e)), tMax = D * 1.5; let lo = 0, flo = z0 - levC, hi = 0, t = Math.min(tMax, Math.max(0.01, flo / sl * 1.2));
+            for (let k = 0; k < 8 && t <= tMax; k++) { const f = zF(x + ux * t, y + uy * t) - levC; if (f <= tolZ) { hi = t; break; } lo = t; flo = f; t = Math.min(tMax * 1.0001, t * 1.8 + 0.02); }
+            if (!hi) return null; for (let it = 0; it < 5 && hi - lo > 0.004; it++) { const m = (lo + hi) / 2; if (zF(x + ux * m, y + uy * m) - levC <= tolZ) hi = m; else lo = m; } return [x + ux * hi, y + uy * hi, lev]; };
+        // contour simplifié d'abord (à plat), puis chaque point recalé ; un point impossible à recaler (creux) coupe le contour : la fraise se dégage et reprend après
+        const pcs = []; { const Q0 = simp(pl.map(q => [q[0], q[1], lev])).map(slide), Q = []; if (closed && Q0.length > 2 && Q0[0] && Q0[Q0.length - 1] && Math.hypot(Q0[0][0] - Q0[Q0.length - 1][0], Q0[0][1] - Q0[Q0.length - 1][1]) > 1e-6) Q0.push(Q0[0]); /* boucle : on la referme (la corde de fermeture est vérifiée comme les autres) */ /* entre deux points recalés, la corde peut mordre (contour bombé) : point milieu recalé ajouté si besoin */
+          const sub = (a, b, d) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) return; const ns = Math.max(2, Math.ceil(L / 0.05)); let wt = -1, wv = levC + 0.015; for (let k = 1; k < ns; k++) { const t = k / ns, v = zF(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (v > wv) { wv = v; wt = t; } } if (wt < 0) return; /* le point le plus haut de la corde touche : on le recale ; s'il ne peut pas l'être, le contour est coupé là (la fraise se dégage) */ const r = d > 6 ? null : slide([a[0] + (b[0] - a[0]) * wt, a[1] + (b[1] - a[1]) * wt]); if (!r) { Q.push(null); return; } sub(a, r, d + 1); Q.push(r); sub(r, b, d + 1); };
+          for (let k = 0; k < Q0.length; k++) { if (k && Q0[k] && Q0[k - 1]) sub(Q0[k - 1], Q0[k], 0); Q.push(Q0[k]); } let cur = []; for (const r of Q) { if (r) cur.push(r); else { if (cur.length >= 2) pcs.push(cur); cur = []; } } if (cur.length >= 2) pcs.push(cur);
+          if (closed && pcs.length > 1 && Q[0] && Q[Q.length - 1]) { const A = pcs[0], B = pcs[pcs.length - 1], e2 = B[B.length - 1], s2 = A[0]; if (Math.hypot(e2[0] - s2[0], e2[1] - s2[1]) < 1e-6) { pcs.pop(); pcs[0] = B.concat(A.slice(1)); } } } /* boucle coupée : on ne rejoint la fin au début que s'ils se touchent (sinon la fraise traverserait le relief) */
+        for (const P of pcs) { let L = 0; for (let k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (L < D * 0.5) continue; /* bouts trop courts (face verticale, coin) : rien à finir */
+          items.push({ lev, li: nlev, P, cl: closed && pcs.length === 1 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6 }); } }
+    }
+    if (items.length) { // par zone : on descend sur la même zone (morceau voisin du niveau suivant) ; zone finie : on reprend au plus haut. Par niveau : tout un niveau, puis le suivant
+      const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), thr = Math.max(D, 4 * step), used = new Uint8Array(items.length);
+      const free = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(L / 0.05)); for (let k = 1; k < n; k++) { const t = k / n, z = a[2] + (b[2] - a[2]) * t, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!inBt(x, y) || zF(x, y) > Math.max(z, floor) + 0.015) return false; } return true; };
+      const near = (it, E) => { const P = it.P; if (it.cl) { let bj = 0, bd = Infinity; for (let k = 0; k < P.length - 1; k++) { const d = Math.hypot(P[k][0] - E[0], P[k][1] - E[1]); if (d < bd) { bd = d; bj = k; } } return { d: bd, pts: () => [...P.slice(bj, P.length - 1), ...P.slice(0, bj + 1)] }; }
+        const d0 = Math.hypot(P[0][0] - E[0], P[0][1] - E[1]), d1 = Math.hypot(P[P.length - 1][0] - E[0], P[P.length - 1][1] - E[1]); return bothW && d1 < d0 ? { d: d1, pts: () => P.slice().reverse() } : { d: d0, pts: () => P }; };
+      let cur = null;
+      for (let left = items.length; left > 0; left--) {
+        let pick = -1, how = null;
+        if (cur && zoneO) { for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li < cur.li || it.li > cur.li + 2) continue; const r = near(it, last), sc = r.d + (it.li - cur.li === 1 ? 0 : step); if (r.d <= thr && (!how || sc < how.d)) { pick = k; how = { d: sc, pts: r.pts }; } } }
+        if (pick < 0) { let bl = Infinity, bd = Infinity; for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li > bl) continue; const d = last ? near(it, last).d : 0; if (it.li < bl || d < bd) { bl = it.li; bd = d; pick = k; } } how = last ? near(items[pick], last) : { pts: () => items[pick].P }; }
+        used[pick] = 1; const it = items[pick], P = how.pts(); cur = it;
+        if (last && Math.hypot(P[0][0] - last[0], P[0][1] - last[1]) <= thr && free(last, P[0])) mb.g1(P[0][0], P[0][1], P[0][2], feed);
+        else { if (last) { const h = Math.min(M.clearZ, Math.max(segMax(last, P[0]), last[2], P[0][2]) + 1); mb.lift = () => h; } mb.approach(P[0][0], P[0][1], P[0][2], plunge); mb.lift = null; }
+        for (let k = 1; k < P.length; k++) mb.g1(P[k][0], P[k][1], P[k][2], feed); last = P[P.length - 1]; nl++; nloop++;
+      }
+    }
+    if (!nloop) throw new Error(tr('Aucune courbe de niveau dans la limite choisie.'));
+    warns.push(tr('Niveaux Z : les replats horizontaux (fond, plateaux) ne sont pas usinés. Complétez par une finition en balayage si besoin.'));
+  } else if (fin && p.rlAlong) {
+    // balayage le long du relief (extrusion, lissage) : chaque passe garde la même place sur le profil et suit le rail ; écart entre passes = pas mesuré sur la surface
+    const exA = bound === 'model' ? (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0) : null; /* limite « modèle » : bornes des passes calculées exactement sur le profil (pas de coupure en escalier par la grille) */
+    const PL = relAlongPasses(its.filter(i => relFace(i) === fc), fc === 2, (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), step, D, exA);
+    if (!PL.length) throw new Error(tr('« Le long du relief » : aucun relief fait par extrusion ou lissage parmi les reliefs usinés. Choisissez « Angle ».'));
+    const runs = [];
+    for (const pl of PL) { let cur = []; const put = () => { if (cur.length >= 2) runs.push(simp(cur)); cur = []; };
+      for (let k = 0; k + 1 < pl.length; k++) { const A = pl[k], B = pl[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / c)); for (let s2 = k ? 1 : 0; s2 <= n; s2++) { const x = A[0] + (B[0] - A[0]) * s2 / n, y = A[1] + (B[1] - A[1]) * s2 / n; if (exA !== null || inB(x, y)) cur.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); else put(); } } put(); }
+    const used = new Uint8Array(runs.length); let last = null;
+    for (let left = runs.length; left > 0; left--) { let bi = -1, bd = Infinity, rv = false; const at = last || [0, 0];
+      for (let k = 0; k < runs.length; k++) { if (used[k]) continue; const P = runs[k], d0 = Math.hypot(P[0][0] - at[0], P[0][1] - at[1]), d1 = Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]); if (d0 < bd) { bd = d0; bi = k; rv = false; } if (d1 < bd) { bd = d1; bi = k; rv = true; } }
+      used[bi] = 1; const P = rv ? runs[bi].slice().reverse() : runs[bi]; nl++; if (last && exA !== null && bd <= Math.max(3 * step, D)) { const n = Math.max(1, Math.ceil(bd / c)); for (let i = 1; i <= n; i++) { const x = last[0] + (P[0][0] - last[0]) * i / n, y = last[1] + (P[0][1] - last[1]) * i / n; mb.g1(x, y, i === n ? P[0][2] : zSurf(x, y), feed); } } /* passe voisine au bout de la moulure : on y glisse sur la surface, sans remonter */ else link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
+  } else if (fin) {
+    for (const ang of p.rlCross ? [+p.rlAng || 0, (+p.rlAng || 0) + 90] : [+p.rlAng || 0]) {
+      const L = lines(ang); let last = null;
+      for (const [ln, t0, t1] of chainOrder(L)) { const P = simp(sample(ln, t0, t1)); nl++; link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
+      if (p.rlCross) { mb.up(M.clearZ); last = null; }
+    }
+  } else {
+    const allow = Math.max(0, +p.rlAllow || 0), pass = Math.max(0.05, +p.pass > 0 ? +p.pass : (+tool.pass || D / 2)), L = lines(+p.rlAng || 0);
+    const rows = [chainOrder(L).map(([ln, t0, t1]) => sample(ln, t0, t1).map(q => [q[0], q[1], Math.min(0, q[2] + allow)]))];
+    let zmin = 0; for (const r of rows) for (const P of r) for (const q of P) if (q[2] < zmin) zmin = q[2];
+    for (let z = -pass; z > zmin - pass + 1e-6; z -= pass) {
+      const zk = Math.max(z, zmin), zPrev = zk + pass; nlev++;
+      if (p.rlRStrat === 'raster') { // balayage 3D : chaque ligne suit la surface (plus surépaisseur) sans descendre sous le niveau
+        const zr = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let last = null;
+        for (const r of rows) for (const P of r) { if (!P.some(q => q[2] < zk - 1e-6)) continue; nl++; const f0 = [P[0][0], P[0][1], Math.max(zk, P[0][2])]; link(last, f0, zr, Math.min(0, zPrev), rampL > 0 ? P.map(q => [q[0], q[1], Math.max(zk, q[2])]) : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], Math.max(zk, P[i][2]), feed); last = [P[P.length - 1][0], P[P.length - 1][1], Math.max(zk, P[P.length - 1][2])]; }
+        mb.up(M.clearZ);
+        if (zk <= zmin) break; continue;
+      }
+      // niveaux Z : la fraise reste à plat au niveau ; là où le relief (plus surépaisseur) dépasse, elle s'arrête, remonte juste au-dessus de la matière et redescend plus loin
+      const zrz = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let lastR = null;
+      const topAt = (x, y) => { const s2 = Math.min(0, zAt(x, y) + allow); if (s2 < zk - 1e-6) return zPrev; return Math.min(0, Math.max(zPrev, -pass * Math.floor(-s2 / pass + 1e-9))); }; // haut de la matière restante (déjà vidé jusqu'au niveau précédent)
+      const zlink = (from, to, run) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(1, Math.ceil(L / c)); let ok = L <= Lmax, hm = Math.max(zPrev, from[2]);
+        for (let i = 1; i < n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; if (ok && (!inB(x, y) || zAt(x, y) + allow > zk + Math.max(0.02, allow * 0.5))) ok = false; hm = Math.max(hm, topAt(x, y)); }
+        if (ok) { mb.g1(to[0], to[1], to[2], feed); return; } const h = Math.min(M.clearZ, hm + 1); mb.up(h); mb.lift = () => h; link(null, to, zrz, Math.min(0, zPrev), run); mb.lift = null; nlift++; };
+      // tronçons où la surface (plus surépaisseur) est sous le niveau, coupés dès qu'elle dépasse ; puis enchaînés au plus proche (zigzag sur le même niveau, sans remonter)
+      const runs = []; for (const r of rows) for (const P of r) { let run = null; for (const q of P) { if (q[2] < zk - 1e-6) (run = run || []).push([q[0], q[1], zk]); else { if (run && run.length >= 2) runs.push(run); run = null; } } if (run && run.length >= 2) runs.push(run); }
+      const tolZ = Math.max(0.02, allow * 0.5), direct = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > Lmax) return false; const n = Math.max(1, Math.ceil(L / c)); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (!inB(x, y) || zAt(x, y) + allow > zk + tolZ) return false; } return true; };
+      const used = new Uint8Array(runs.length);
+      for (let left = runs.length; left > 0; left--) {
+        let pick = -1, rev = false;
+        if (lastR) { const cand = []; for (let k = 0; k < runs.length; k++) if (!used[k]) { const A = runs[k][0], B = runs[k][runs[k].length - 1], da = Math.hypot(A[0] - lastR[0], A[1] - lastR[1]), db = Math.hypot(B[0] - lastR[0], B[1] - lastR[1]); cand.push([Math.min(da, db), k, db < da]); }
+          cand.sort((u, v) => u[0] - v[0]); for (let t = 0; t < Math.min(10, cand.length) && cand[t][0] <= Lmax; t++) { const rr = runs[cand[t][1]], q0 = cand[t][2] ? rr[rr.length - 1] : rr[0]; if (direct(lastR, q0)) { pick = cand[t][1]; rev = cand[t][2]; break; } }
+          if (pick < 0) { pick = cand[0][1]; rev = cand[0][2]; } }
+        else pick = used.indexOf(0);
+        used[pick] = 1; const run = rev ? runs[pick].slice().reverse() : runs[pick]; nl++;
+        if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
+        for (let i = 1; i < run.length; i++) mb.g1(run[i][0], run[i][1], run[i][2], feed); lastR = run[run.length - 1];
+      }
+      if (zk <= zmin) break;
+    }
+  }
+  mb.up(M.safeZ);
+  if (avo.length) { /* reliefs évités : zone interdite (empreinte, plus la marge), la fraise remonte et passe au-dessus en rapide */
+    const A = relWith(fc, fc === 2, () => reliefCompose(c, true, avo, undefined, undefined, ign.length ? ign : null)).M; let Az = A;
+    const mg = Math.max(0, +p.rlAvoidM || 0); if (mg > 0) { const f = new Float64Array(N); for (let q = 0; q < N; q++) f[q] = A[q] ? 0 : Infinity; relEDT(f, nx, ny); const r = mg / cx; Az = new Uint8Array(N); for (let q = 0; q < N; q++) Az[q] = f[q] <= r ? 1 : 0; }
+    mb.m = relKeepOut(mb.m, (x, y) => { const i = Math.round(x / cx), j = Math.round(y / cy); return i >= 0 && j >= 0 && i < nx && j < ny && Az[j * nx + i] === 1; }, M.clearZ, plunge, c);
+    if (!mb.m.some(m => m.g === 1)) throw new Error(tr('Rien à usiner : tout est dans les reliefs évités.')); }
+  if (!mb.m.length) throw new Error(tr('Rien à usiner dans la limite choisie.'));
+  if (-R.min > st.t + 1e-6) warns.push(tr('Le relief dépasse l’épaisseur du brut : il est coupé au fond. Augmentez l’épaisseur du brut ou réduisez la hauteur du relief.'));
+  if (R.max > 1e-6) warns.push(tr('Une partie du relief dépasse le dessus du brut : elle n’est pas usinée. Abaissez le relief ou augmentez l’épaisseur du brut.'));
+  if (fin && tool.type === 'flat') warns.push(tr('Finition avec une fraise droite : la surface sortira en marches. Préférez une fraise hémisphérique ou conique à bout sphérique.'));
+  return { moves: mb.m, warns, info: (fin ? tr('finition') + ' · ' + (p.rlFStrat === 'waterline' ? nlev + ' ' + tr('niveaux Z') + ' · ' + nl + ' ' + tr('contours') : p.rlFStrat === 'offset' ? nl + ' ' + tr('contours décalés') : nl + ' ' + tr('lignes') + (p.rlCross ? ' ' + tr('croisées') : '')) : tr('ébauche') + ' · ' + (p.rlRStrat === 'raster' ? tr('balayage 3D') + ' · ' : '') + nlev + ' ' + tr('niveaux')) + ' · ' + tr('pas latéral') + ' ' + fr(step, 2) + ' mm' };
+}
+
+/* zone interdite (reliefs évités) : chaque mouvement est découpé ; dans la zone, la fraise remonte à zc et passe au-dessus en rapide, puis redescend en plongée */
+function relKeepOut(mv, inZ, zc, plunge, c) {
+  const out = [], st = Math.max(0.02, c / 2); let px = null, py = 0, pz = 0, up = false, ax = null, ay = 0, az = 0;
+  const put = m => { if (ax !== null && Math.abs(m.x - ax) < 1e-9 && Math.abs(m.y - ay) < 1e-9 && Math.abs(m.z - az) < 1e-9) return; out.push(m); ax = m.x; ay = m.y; az = m.z; };
+  for (const m of mv) {
+    if (px === null || (pz >= zc - 1e-6 && m.z >= zc - 1e-6)) { if (up && ax !== null && az < zc) put({ g: 0, x: ax, y: ay, z: zc }); put(m.g === 1 ? { g: 1, x: m.x, y: m.y, z: m.z, f: m.f } : m); up = false; px = m.x; py = m.y; pz = m.z; continue; }
+    const L = Math.hypot(m.x - px, m.y - py), n = Math.max(1, Math.ceil(L / st)); let prev = [px, py, pz];
+    for (let k = 1; k <= n; k++) { const t = k / n, q = [px + (m.x - px) * t, py + (m.y - py) * t, pz + (m.z - pz) * t], ins = q[2] < zc - 1e-6 && inZ(q[0], q[1]);
+      if (!up && ins) { put(m.g === 1 ? { g: 1, x: prev[0], y: prev[1], z: prev[2], f: m.f } : { g: 0, x: prev[0], y: prev[1], z: prev[2] }); put({ g: 0, x: prev[0], y: prev[1], z: zc }); up = true; }
+      else if (up && !ins) { put({ g: 0, x: q[0], y: q[1], z: zc }); if (q[2] + 0.5 < zc) put({ g: 0, x: q[0], y: q[1], z: q[2] + 0.5 }); put({ g: 1, x: q[0], y: q[1], z: q[2], f: plunge }); up = false; }
+      prev = q; }
+    if (!up) put(m.g === 1 ? { g: 1, x: m.x, y: m.y, z: m.z, f: m.f } : m);
+    px = m.x; py = m.y; pz = m.z; }
+  if (up && ax !== null && az < zc) put({ g: 0, x: ax, y: ay, z: zc });
+  return out;
+}
+
+// ---------- FILETAGE (fraise à fileter monodent, interpolation hélicoïdale) ----------
+// filet ISO à 60° : intérieur jusqu'au Ø nominal, extérieur jusqu'au Ø de fond d = D − 1,2269·P ; toujours en avalant :
+// intérieur = G3 (vers le haut à droite, vers le bas à gauche), extérieur = G2 (vers le bas à droite, vers le haut à gauche)
+function threadGeo(p, tool, d0) {
+  const P = Math.max(0.2, +p.thPitch || 1.25), D = +p.thD > 0 ? +p.thD : d0, rt = tool.dia / 2, inner = p.thSide !== 'out';
+  const D1 = D - 1.0825 * P, d3 = D - 1.2269 * P;
+  const j = Math.max(0, Math.min(P, +p.thClear || 0)); // jeu radial (bois, impression) : taraudage plus profond, vis plus maigre
+  return { P, D, rt, inner, D1, d3, j, tap: D - P, r0: inner ? D1 / 2 - rt : D / 2 + rt, rf: inner ? D / 2 - rt + j : d3 / 2 + rt - j };
+}
+function buildThread(p, tool, shapes, M) {
+  if (!tool || tool.type !== 'thread') throw new Error('Choisissez une fraise à fileter (type « Fraise à fileter » dans la bibliothèque).');
+  const depth = +p.depth; if (!(depth > 0)) throw new Error('Indiquez la longueur filetée (profondeur de coupe).');
+  const holes = shapes.filter(s => s.closed && s.pts.length > 2).map(s => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of s.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { c: [(x0 + x1) / 2, (y0 + y1) / 2], d: Math.max(x1 - x0, y1 - y0) }; });
+  if (!holes.length) throw new Error('Sélectionnez des cercles : chaque filetage est centré sur un cercle.');
+  const mb = new MB(M), warns = [], n = Math.max(1, Math.min(10, Math.round(+p.thPasses || 1))), RH = p.thHand !== 'L';
+  const nSeg = (R, sweep) => Math.max(Math.ceil(sweep / (Math.PI / 18)), Math.ceil(sweep / (2 * Math.acos(Math.max(-1, 1 - 0.01 / Math.max(R, 0.02))))));
+  let g0 = null; const threads = [];
+  for (const h of orderNN(holes, o => o.c)) {
+    const G = threadGeo(p, tool, h.d); g0 = g0 || G; const [x, y] = h.c, P = G.P, sg = G.inner ? 1 : -1, up = G.inner === RH;
+    if (G.inner && G.r0 < 0.05) throw new Error(trf('Fraise trop grosse : Ø{t} pour un taraudage Ø{d} au pas de {p} (perçage préalable Ø{a}).', { t: fr(tool.dia).replace(/,?0+$/, ''), d: fr(G.D).replace(/,?0+$/, ''), p: fr(P).replace(/,?0+$/, ''), a: fr(G.D1) }));
+    if (!G.inner && G.rf <= G.rt + 0.05) throw new Error('Diamètre de vis trop petit pour ce pas.');
+    const NS = Math.max(1, Math.min(8, Math.round(+p.thStarts || 1))), Ld = P * NS; // plusieurs filets : avance du pas × nombre de filets par tour (le pas reste la distance entre deux filets voisins)
+    const turns = Math.ceil(depth / Ld) + 1, zLo = -depth, zHi = zLo + turns * Ld, zS = up ? zLo : zHi, zE = up ? zHi : zLo;
+    const radii = []; for (let k = 1; k <= n; k++) radii.push(G.r0 + (G.rf - G.r0) * k / n);
+    const out = G.r0 + 2; // extérieur : départ à 2 mm du Ø nominal
+    for (let st = 0; st < NS; st++) { const ph = 2 * Math.PI * st / NS, cR = Math.cos(ph), sR = Math.sin(ph), g1 = (px, py, z, f) => { const dx = px - x, dy = py - y; mb.g1(x + dx * cR - dy * sR, y + dx * sR + dy * cR, z, f); }, ap = (px, py, z, f) => { const dx = px - x, dy = py - y; mb.approach(x + dx * cR - dy * sR, y + dx * sR + dy * cR, z, f); }; // chaque filet : même trajet tourné de 360°/n (= décalé d'un pas)
+    radii.forEach((r, ri) => {
+      const fc = Math.max(10, Math.round(tool.feed * r / (G.inner ? r + G.rt : Math.max(0.1, r - G.rt)))); // avance au centre de l'outil, tranchant à l'avance de l'outil
+      const zT = zS > 0 ? zS : 0;
+      if (G.inner) { ap(x, y, zT, tool.plunge); g1(x, y, zS, tool.plunge); }
+      else { ap(x + out, y, zT, tool.plunge); g1(x + out, y, zS, tool.plunge); }
+      // entrée tangente en demi-cercle
+      const rr = G.inner ? r / 2 : (out - r) / 2;
+      const NL = nSeg(rr, Math.PI), N = nSeg(r, 2 * Math.PI);
+      if (G.inner) for (let i = 1; i <= NL; i++) { const t = Math.PI + Math.PI * i / NL; g1(x + r / 2 + rr * Math.cos(t), y + rr * Math.sin(t), zS, fc); }
+      else for (let i = 1; i <= NL; i++) { const t = Math.PI * i / NL; g1(x + (r + out) / 2 + rr * Math.cos(t), y + rr * Math.sin(t), zS, fc); }
+      // hélice (la dernière passe porte les repères de temps de l'aperçu 3D)
+      const last = ri === radii.length - 1 && st === NS - 1, k = threads.length;
+      for (let i = 1; i <= turns * N; i++) { const a = sg * 2 * Math.PI * i / N; g1(x + r * Math.cos(a), y + r * Math.sin(a), zS + (zE - zS) * i / (turns * N), fc); if (last && i === 1) mb.m[mb.m.length - 1].thS = k + 1; if (last && i === turns * N) mb.m[mb.m.length - 1].thE = k + 1; }
+      // sortie tangente
+      if (G.inner) for (let i = 1; i <= NL; i++) { const t = Math.PI * i / NL; g1(x + r / 2 + rr * Math.cos(t), y + rr * Math.sin(t), zE, fc); }
+      else for (let i = 1; i <= NL; i++) { const t = Math.PI + Math.PI * i / NL; g1(x + (r + out) / 2 + rr * Math.cos(t), y + rr * Math.sin(t), zE, fc); }
+      mb.up(M.clearZ);
+    });
+    }
+    threads.push({ c: [x, y], inner: G.inner, D: G.D, Dm: G.inner ? G.D1 : G.d3, P, ns: NS, zS, zE, zLo, sg, turns });
+  }
+  mb.up(M.safeZ);
+  if (+tool.flen > 0 && depth > +tool.flen) warns.push(trf('Risque de casse : la longueur filetée ({l} mm) dépasse la longueur utile de la fraise ({f} mm). Réduisez la longueur filetée ou prenez une fraise plus longue.', { l: fr(depth, 1), f: fr(+tool.flen, 1) }));
+  if (!g0.inner) warns.push(tr('Filetage extérieur : l’outil descend à côté du cylindre et casse s’il rencontre la matière. Videz d’abord le tour de la vis (poche).'));
+  const nm = (g0.D % 1 ? fr(g0.D, 1) : String(g0.D)) + ' × ' + String(+g0.P.toFixed(3)).replace('.', ',');
+  return { moves: mb.m, warns, threads, info: holes.length + ' × ' + (g0.inner ? 'M' : 'vis M') + nm + (RH ? '' : ' ' + tr('à gauche')) + (g0.inner ? ' · ' + tr('perçage préalable') + ' Ø' + fr(g0.tap, 2).replace(/,?0+$/, '') : '') + (n > 1 ? ' · ' + n + ' ' + tr('passes') : '') + (+p.thStarts > 1 ? ' · ' + Math.round(+p.thStarts) + ' ' + tr('filets') : '') };
+}
+
+// ---------- PERÇAGE ----------
+// un trou au centre de chaque forme fermée ; débourrage écrit en G0/G1 (GRBL n'a pas de G83) ; chaque trou porte m.cy pour les cycles G81/G83
+function buildDrill(p, tool, shapes, M) {
+  const depth = +p.depth; if (!(depth > 0)) throw new Error('Indiquez une profondeur.');
+  const holes = shapes.filter(s => s.closed && s.pts.length > 2).map(s => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of s.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { c: [(x0 + x1) / 2, (y0 + y1) / 2], d: Math.max(x1 - x0, y1 - y0) }; });
+  if (!holes.length) throw new Error('Sélectionnez des cercles ou des formes fermées : chaque trou est percé en leur centre.');
+  const peck = +p.peck > 0 ? +p.peck : depth, dwell = Math.max(0, +p.dwell || 0), up = Math.max(0.5, Math.min(M.clearZ, 2)), warns = [];
+  const mb = new MB(M);
+  const R = tool.dia / 2, climb = p.dir !== 'conv', stepH = tool.dia * Math.max(0.05, 1 - (+tool.over || 0) / 100); let nHel = 0;
+  const helOK = h => p.helixHoles !== false && tool.type === 'flat' && h.d > tool.dia * 1.05;
+  for (const h of orderNN(holes, o => o.c)) {
+    const [x, y] = h.c;
+    if (helOK(h)) {
+      nHel++; const rF = h.d / 2 - R, radii = []; for (let r = rF; r > 1e-6; r -= stepH) radii.unshift(r); if (radii[0] > R * 0.9) radii.unshift(Math.min(R * 0.5, radii[0] / 2));
+      const sg = climb ? 1 : -1, disk = []; for (let k = 0; k < 48; k++) { const a = 2 * Math.PI * k / 48; disk.push([x + (rF + 0.01) * Math.cos(a), y + (rF + 0.01) * Math.sin(a)]); } mb.lift = liftIn(M, [disk], 0); /* d'un rayon au suivant dans le même trou : retrait juste au-dessus du brut */
+      for (const r of radii) {
+        mb.approach(x + r, y, 0, tool.plunge); const pitch = helixPitchOf(p, r), turns = Math.max(1, Math.ceil(depth / pitch)), n = turns * 36;
+        for (let i = 1; i <= n; i++) { const a = sg * 2 * Math.PI * i / 36; mb.g1(x + r * Math.cos(a), y + r * Math.sin(a), -depth * i / n, tool.feed); }
+        for (let i = 1; i <= 36; i++) { const a = sg * 2 * Math.PI * i / 36; mb.g1(x + r * Math.cos(a), y + r * Math.sin(a), -depth, tool.feed); }
+        mb.g1(x + r * 0.5, y, -depth, tool.feed);
+      }
+      mb.lift = null; mb.up(M.clearZ); continue;
+    }
+    const s0 = mb.m.length; mb.approach(x, y, 0, tool.plunge); let cur = 0;
+    while (cur > -depth + 1e-9) {
+      const nz = Math.max(-depth, cur - peck);
+      if (cur < 0) mb.g0(x, y, cur + 0.5);
+      mb.g1(x, y, nz, tool.plunge); cur = nz;
+      if (cur > -depth + 1e-9) mb.g0(x, y, up);
+    }
+    if (dwell > 0) mb.m.push({ g: 4, x, y, z: mb.z, p: dwell });
+    mb.up(M.clearZ);
+    // cycle : G81 simple, G82 avec temporisation, G83 avec débourrage (G83 n'a pas de temporisation : ce cas reste écrit en G0/G1)
+    if (!(+p.peck > 0 && dwell > 0)) { const cy = { x, y, zb: -depth, r: up, q: +p.peck > 0 ? +p.peck : 0, p: dwell, f: tool.plunge }; for (let i = s0; i < mb.m.length; i++) mb.m[i].cy = cy; }
+  }
+  mb.up(M.safeZ);
+  const big = holes.filter(h => h.d > tool.dia * 1.05 && !helOK(h)).length, small = holes.filter(h => h.d < tool.dia * 0.95).length;
+  if (big && tool.type === 'flat') warns.push(trf('{n} trou(s) plus grand(s) que la fraise : percé(s) à Ø{d} au lieu du diamètre dessiné (cochez l’usinage en hélice).', { n: big, d: String(+(+tool.dia).toFixed(3)).replace('.', ',') }));
+  if (small) warns.push(trf('{n} trou(s) dessiné(s) plus petit(s) que l’outil : ils sortent au diamètre de l’outil. Prenez un foret ou une fraise plus fine.', { n: small }));
+  return { moves: mb.m, warns, holes: holes.map(h => h.c), info: holes.length + ' trou' + (holes.length > 1 ? 's' : '') + (nHel ? ' · ' + nHel + ' en hélice' : '') + (+p.peck > 0 ? ' · débourrage ' + String(+p.peck).replace('.', ',') + ' mm' : '') };
+}
+
+// ---------- coins (chanfrein / congé) ----------
+function cornerTh(pts, closed, i) {
+  const n = pts.length; if (!closed && (i === 0 || i === n - 1)) return Math.PI;
+  const P = pts[(i - 1 + n) % n], V = pts[i], N = pts[(i + 1) % n];
+  const a = sub(P, V), b = sub(N, V), la = Math.hypot(...a), lb = Math.hypot(...b); if (la < 1e-6 || lb < 1e-6) return Math.PI;
+  return Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (la * lb))));
+}
+
+// ---------- PONTS D'ATTACHE ----------
+function placeTabs(loop, n) {
+  const P = loop.concat([loop[0]]), c = cumLen(P), per = c[c.length - 1], out = []; if (per < 1e-6) return out;
+  for (let k = 0; k < n; k++) {
+    const s = per * (k + 0.5) / n; let i = 1; while (i < c.length - 1 && c[i] < s) i++;
+    const a = P[i - 1], b = P[i], t = (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1);
+    out.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, a: Math.atan2(b[1] - a[1], b[0] - a[0]) });
+  }
+  return out;
+}
+function projectOnLoops(loops, q) {
+  let best = null;
+  for (const l of loops) { const n = l.length; for (let i = 0; i < n; i++) { const a = l[i], b = l[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (L2 < 1e-12) continue; let t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2; t = Math.max(0, Math.min(1, t)); const x = a[0] + dx * t, y = a[1] + dy * t, d = Math.hypot(q[0] - x, q[1] - y); if (!best || d < best.d) best = { x, y, a: Math.atan2(dy, dx), d }; } }
+  return best;
+}
+// relève les passes sous le dessus des ponts : forme plate (marche) ou triangulaire (rampe)
+function applyTabs(mv, tabs, rad, zBot, tabH, tri, plungeF) {
+  if (!tabs.length || !(tabH > 0)) return mv;
+  const zTop = zBot + tabH, lim = (x, y) => { let z = -Infinity; for (const c of tabs) { const d = Math.hypot(x - c.x, y - c.y); if (d < rad) z = Math.max(z, zBot + (tri ? tabH * (1 - d / rad) : tabH)); } return z; };
+  const out = []; let prev = null;
+  for (const m of mv) {
+    if (m.g !== 1 || !prev || Math.min(prev.z, m.z) >= zTop - 1e-9) { out.push(m); prev = m; continue; }
+    const dx = m.x - prev.x, dy = m.y - prev.y, L2 = dx * dx + dy * dy, ts = [];
+    if (L2 > 1e-12) for (const c of tabs) {
+      const fx = prev.x - c.x, fy = prev.y - c.y, bq = 2 * (fx * dx + fy * dy), cq = fx * fx + fy * fy - rad * rad, D = bq * bq - 4 * L2 * cq; if (D <= 0) continue;
+      const sq = Math.sqrt(D), t1 = (-bq - sq) / (2 * L2), t2 = (-bq + sq) / (2 * L2);
+      for (const t of [t1, t2]) if (t > 1e-9 && t < 1 - 1e-9) ts.push(t);
+      if (tri) { const n = Math.ceil(Math.sqrt(L2) / 0.5); for (let k = 1; k < n; k++) { const t = k / n, X = prev.x + dx * t, Y = prev.y + dy * t; if (Math.hypot(X - c.x, Y - c.y) < rad) ts.push(t); } }
+    }
+    ts.sort((a, b) => a - b);
+    const Z = t => { const X = prev.x + dx * t, Y = prev.y + dy * t, zc = prev.z + (m.z - prev.z) * t; return Math.max(zc, lim(X, Y)); };
+    let lastZ = Z(0);
+    for (const t of ts) {
+      const X = prev.x + dx * t, Y = prev.y + dy * t, z0 = Z(Math.max(0, t - 1e-7)), z1 = Z(Math.min(1, t + 1e-7));
+      out.push({ g: 1, x: X, y: Y, z: z0, f: z0 < lastZ - 1e-9 ? plungeF : m.f });
+      if (Math.abs(z1 - z0) > 1e-6) out.push({ g: 1, x: X, y: Y, z: z1, f: z1 < z0 ? plungeF : m.f });
+      lastZ = z1;
+    }
+    const zf = Z(1); out.push({ ...m, z: zf, f: zf < lastZ - 1e-6 && ts.length ? m.f : m.f });
+    prev = m;
+  }
+  return out;
+}
+
+// ---------- ARCS G2/G3 ----------
+function circ3(a, b, c) { const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])); if (Math.abs(d) < 1e-12) return null; const A = a[0] * a[0] + a[1] * a[1], B = b[0] * b[0] + b[1] * b[1], C = c[0] * c[0] + c[1] * c[1]; const x = (A * (b[1] - c[1]) + B * (c[1] - a[1]) + C * (a[1] - b[1])) / d, y = (A * (c[0] - b[0]) + B * (a[0] - c[0]) + C * (b[0] - a[0])) / d; return { x, y, r: Math.hypot(a[0] - x, a[1] - y) }; }
+function arcFit(pts, tol) {
+  const k = pts.length - 1, c = circ3(pts[0], pts[k >> 1], pts[k]); if (!c || c.r > 2000 || c.r < 0.05) return null;
+  let sweep = 0, sg = 0;
+  for (let i = 0; i <= k; i++) {
+    if (Math.abs(Math.hypot(pts[i][0] - c.x, pts[i][1] - c.y) - c.r) > tol) return null;
+    if (i) { let d = Math.atan2(pts[i][1] - c.y, pts[i][0] - c.x) - Math.atan2(pts[i - 1][1] - c.y, pts[i - 1][0] - c.x); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) > 0.45 || Math.abs(d) < 1e-9) return null; const s = Math.sign(d); if (sg && s !== sg) return null; sg = s; sweep += d; }
+    if (i > 0 && i < k) { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; if (Math.abs(Math.hypot(mx - c.x, my - c.y) - c.r) > tol * 3) return null; }
+  }
+  if (Math.abs(sweep) > 5.9) return null;
+  if (pts[0].length > 2 && Math.abs(pts[k][2] - pts[0][2]) > 1e-9) { let cum = 0; for (let i = 1; i <= k; i++) { let d = Math.atan2(pts[i][1] - c.y, pts[i][0] - c.x) - Math.atan2(pts[i - 1][1] - c.y, pts[i - 1][0] - c.x); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; cum += d; if (Math.abs(pts[i][2] - (pts[0][2] + (pts[k][2] - pts[0][2]) * cum / sweep)) > 0.005) return null; } }
+  return { cx: c.x, cy: c.y, dir: sweep > 0 ? 3 : 2 };
+}
+// regroupe les suites de G1 à Z et avance constants posées sur un cercle
+/* 1.586 : segments alignés fusionnés à l'écriture du G-code. Suite de G1 de même avance (sans arc ni cycle) : on ne garde que les points qui s'écartent de plus de tol de la droite (Douglas-Peucker en 3D). tol 0,002 mm : seuls les points alignés partent, la trajectoire ne change pas ; tol plus grand (« Lissage » de la machine) : retire aussi les points presque alignés */
+function mergeLines(mv, tol) {
+  if (!(tol > 0) || !mv || mv.length < 3) return mv; const out = []; let i = 0; const plain = m => m.g === 1 && m.i == null && !m.cy && m.x != null;
+  const dseg = (P, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l2 = dx * dx + dy * dy + dz * dz; let t = l2 ? ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy + (P[2] - A[2]) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = A[0] + dx * t - P[0], ey = A[1] + dy * t - P[1], ez = A[2] + dz * t - P[2]; return Math.sqrt(ex * ex + ey * ey + ez * ez); };
+  while (i < mv.length) {
+    const m = mv[i], p = out.length ? out[out.length - 1] : null;
+    if (!p || p.x == null || !plain(m)) { out.push(m); i++; continue; }
+    let j = i; while (j + 1 < mv.length && plain(mv[j + 1]) && mv[j + 1].f === m.f) j++;
+    if (j - i < 1) { out.push(m); i++; continue; }
+    const P = [[p.x, p.y, p.z]]; for (let q = i; q <= j; q++) P.push([mv[q].x, mv[q].y, mv[q].z]);
+    const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let md = -1, mk = -1; for (let k = a + 1; k < b; k++) { const d = dseg(P[k], P[a], P[b]); if (d > md) { md = d; mk = k; } } if (md > tol) { keep[mk] = 1; st.push([a, mk], [mk, b]); } }
+    for (let k = 1; k < P.length; k++) if (keep[k]) out.push(mv[i + k - 1]);
+    i = j + 1;
+  }
+  return out;
+}
+const gcTol = M => +M.smooth > 0 ? Math.min(0.5, +M.smooth) : 0.002;
+function fitArcs(mv, tol) {
+  const out = []; let i = 0;
+  while (i < mv.length) {
+    const m = mv[i], p = i ? mv[i - 1] : null;
+    if (!p || m.g !== 1 || p.g === 4) { out.push(m); i++; continue; }
+    let best = -1, bc = null, j = i;
+    while (j + 1 < mv.length && mv[j + 1].g === 1 && mv[j + 1].f === m.f) {
+      j++; if (j - i + 2 < 5) continue;
+      const pts = [[p.x, p.y, p.z]]; for (let q = i; q <= j; q++) pts.push([mv[q].x, mv[q].y, mv[q].z]);
+      const f = arcFit(pts, tol); if (f) { best = j; bc = f; } else if (best >= 0 ? j - best > 2 : j - i > 6) break;
+    }
+    if (best >= 0) { const e = mv[best]; out.push({ g: bc.dir, x: e.x, y: e.y, z: e.z, f: m.f, i: bc.cx - p.x, j: bc.cy - p.y }); i = best + 1; }
+    else { out.push(m); i++; }
+  }
+  return arcTanSnap(out);
+}
+// raccord ligne / arc au point de tangence exact : quand la ligne voisine est tangente au cercle (à 2 µm près), l'arc commence ou finit là où la ligne le touche (X-88 et non X-88,033 pour un coin de rayon 15), comme un arc dessiné
+function arcTanSnap(out) {
+  const plan = (a, b) => a && b && a.g === 1 && Math.abs(a.z - b.z) < 1e-9, tan = (A, B, cx, cy, r) => {
+    const dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy; if (l2 < 0.01) return null;
+    const t = ((cx - A.x) * dx + (cy - A.y) * dy) / l2, tx = A.x + dx * t, ty = A.y + dy * t;
+    return t >= 0 && t <= 1 && Math.abs(Math.hypot(cx - tx, cy - ty) - r) < 2e-3 ? { x: tx, y: ty } : null; };
+  for (let k = 2; k < out.length; k++) {
+    const a = out[k]; if (a.g !== 2 && a.g !== 3) continue; const p = out[k - 1]; if (p.x === undefined || Math.abs(p.z - a.z) > 1e-9) continue;
+    const cx = p.x + a.i, cy = p.y + a.j, r = Math.hypot(a.i, a.j);
+    if (plan(p, out[k - 2])) { const T = tan(out[k - 2], p, cx, cy, r); if (T && Math.hypot(T.x - p.x, T.y - p.y) < 0.2) { out[k - 1] = { ...p, x: T.x, y: T.y }; a.i = cx - T.x; a.j = cy - T.y; } } // copie : les mouvements du parcours restent intacts
+    const n = out[k + 1]; if (plan(n, a)) { const T = tan(a, n, cx, cy, r); if (T && Math.hypot(T.x - a.x, T.y - a.y) < 0.2) { a.x = T.x; a.y = T.y; } }
+  }
+  return out;
+}
+
+// ---------- IMBRICATION (forme réelle, grille + placement bas-gauche) ----------
+function nestRaster(loops, lines, ang, cell) {
+  const co = Math.cos(ang), si = Math.sin(ang), R = q => [q[0] * co - q[1] * si, q[0] * si + q[1] * co];
+  const L = loops.map(l => l.map(R)), PL = lines.map(l => l.map(R)), P = PL.flat(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of P) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+  for (const l of L) for (const q of l) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+  const w = Math.max(1, Math.floor((x1 - x0) / cell) + 1), h = Math.max(1, Math.floor((y1 - y0) / cell) + 1), bm = new Uint8Array(w * h);
+  const mark = (x, y) => { const i = Math.min(w - 1, Math.max(0, Math.floor((x - x0) / cell))), j = Math.min(h - 1, Math.max(0, Math.floor((y - y0) / cell))); bm[j * w + i] = 1; };
+  for (let j = 0; j < h; j++) {
+    const y = y0 + (j + 0.5) * cell, xs = [];
+    for (const l of L) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length]; if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.floor((xs[k] - x0) / cell)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell)); for (let i = i0; i <= i1; i++) bm[j * w + i] = 1; }
+  }
+  const seg = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (cell * 0.5))); for (let k = 0; k <= n; k++) mark(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); };
+  for (const l of L) for (let k = 0; k < l.length; k++) seg(l[k], l[(k + 1) % l.length]);
+  for (const l of PL) { for (let k = 1; k < l.length; k++) seg(l[k - 1], l[k]); if (l.length === 1) mark(l[0][0], l[0][1]); }
+  const rows = []; for (let j = 0; j < h; j++) { const r = []; let st = -1; for (let i = 0; i <= w; i++) { const v = i < w && bm[j * w + i]; if (v && st < 0) st = i; if (!v && st >= 0) { r.push([st, i - 1]); st = -1; } } rows.push(r); }
+  return { w, h, rows, ox: x0, oy: y0, area: bm.reduce((a, b) => a + b, 0) };
+}
+function mergeIv(iv) { iv.sort((a, b) => a[0] - b[0]); const o = []; for (const v of iv) { if (o.length && v[0] <= o[o.length - 1][1] + 1) o[o.length - 1][1] = Math.max(o[o.length - 1][1], v[1]); else o.push([v[0], v[1]]); } return o; }
+function nestDilate(m, rs) {
+  const rows = [];
+  for (let j = -rs; j < m.h + rs; j++) { const iv = []; for (let dy = -rs; dy <= rs; dy++) { const r = m.rows[j + dy]; if (!r) continue; const e = Math.floor(Math.sqrt(Math.max(0, rs * rs - dy * dy))); for (const [a, b] of r) iv.push([a - e, b + e]); } rows.push(mergeIv(iv)); }
+  return { rows, off: -rs };
+}
+// parts : [{ id, loops, pts }] ; sheet : { x0, y0, w, h } ; renvoie les placements et les pièces non placées
+function nestParts(parts, sheet, o) {
+  const cell = o.cell, rs = Math.max(0, Math.ceil(o.spacing / cell)), mg = Math.max(0, Math.ceil(o.margin / cell));
+  const Gw = Math.floor(sheet.w / cell), Gh = Math.floor(sheet.h / cell), occ = Array.from({ length: Gh }, () => []);
+  const prep = parts.map(p => ({ p, var: o.angles.map(a => { const m = nestRaster(p.loops, p.lines || (p.pts ? [p.pts] : []), a, cell); return { a, m, d: nestDilate(m, rs) }; }) }));
+  prep.sort((A, B) => B.var[0].m.area - A.var[0].m.area);
+  const placed = [], failed = []; let used = 0;
+  for (const it of prep) {
+    let best = null;
+    for (const v of it.var) {
+      const m = v.m, xmin = mg, xmax = Gw - mg - m.w, ymin = mg, ymax = Gh - mg - m.h; if (xmax < xmin || ymax < ymin) continue;
+      for (let Y = ymin; Y <= ymax; Y++) {
+        if (best && Y > best.Y) break;
+        const forb = [];
+        for (let k = 0; k < v.d.rows.length; k++) { const r = Y + k + v.d.off; if (r < 0 || r >= Gh) continue; const oc = occ[r]; if (!oc.length) continue; for (const [a, b] of v.d.rows[k]) for (const [pp, qq] of oc) forb.push([pp - b, qq - a]); }
+        const fm = mergeIv(forb); let X = xmin;
+        for (const [a, b] of fm) { if (b < X) continue; if (a > X) break; X = b + 1; }
+        if (X <= xmax) { if (!best || Y < best.Y || (Y === best.Y && X < best.X)) best = { Y, X, v }; break; }
+      }
+    }
+    if (!best) { failed.push(it.p.id); continue; }
+    const m = best.v.m; for (let j = 0; j < m.h; j++) { const r = best.Y + j; occ[r] = mergeIv(occ[r].concat(m.rows[j].map(([a, b]) => [a + best.X, b + best.X]))); }
+    used += m.area;
+    placed.push({ id: it.p.id, ang: best.v.a, tx: sheet.x0 + best.X * cell - m.ox, ty: sheet.y0 + best.Y * cell - m.oy });
+  }
+  return { placed, failed, usage: used / Math.max(1, Gw * Gh) };
+}
+
+// ---------- incrustation en V sur relief : mâle calculé d'après la cavité réelle de la femelle ----------
+// femelle : gravure en V projetée sur le relief. Cavité F = min(relief, enveloppe des cônes de la fraise le long du parcours femelle).
+// Surface que le mâle doit épouser : Fm = max(min(relief + E, enveloppe), relief − D + J) (E : écart au support, D : profondeur, J : jeu au fond).
+// Cible du mâle : −Fm en miroir (axe de l'extension), le haut de la cible au dessus de la planche, puis pente limitée à celle du flanc de la fraise
+// (une fraise en V ne creuse pas plus raide) ; usinage en balayage avec la même fraise, posée sur la cible (paliers, puis passe finale).
+var IL_RSTEP = 0.4, IL_RINGS = true; // pas du dégagement du mâle sur relief, en fraction du diamètre
+function ilRelMale(tp, tool, M) {
+  const P = tp.p, warns = [];
+  const fem = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'fem');
+  if (!fem) throw new Error(tr('Incrustation sur relief : le parcours femelle n’existe plus.'));
+  const rough = P.ilRole === 'maleRough'; if (!rough && tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  const fc = { ...JSON.parse(JSON.stringify({ ...fem, moves: null, dmoves: null, loops: null, holes: null, tabs: null, threads: null, stats: null })) }; computeTP(fc);
+  if (fc.err) throw new Error(trf('Incrustation sur relief : le parcours femelle a une erreur ({e}).', { e: fc.err }));
+  const fm = fc.dmoves || fc.moves; if (!fm || !fm.length) throw new Error(tr('Incrustation sur relief : le parcours femelle est vide.'));
+  const face = fem.face === 2 ? 2 : 1, items = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === face);
+  if (!items.length) throw new Error(face === 2 ? tr('Projection sur le relief : aucun relief visible sur la face 2.') : tr('Projection sur le relief : aucun relief visible.'));
+  let mxA = +P.ilMx; const D = Math.max(0.01, +P.ilD || 4), E = Math.max(0, +P.ilE || 0), J = Math.max(0, +P.ilJ || 0); // la femelle et la pente se calculent avec la fraise en V de l'incrustation
+  const vt = rough ? (S.tools.find(t => t.id === fem.toolId) || tool) : tool, pf = toolProf(vt), g = coneGeom(vt), th = g.th, R = Math.max(vt.dia, tool.dia) / 2;
+  const frames = (P.ilFrames || []).map(shapeById).filter(Boolean), mot = tp.shapeIds.map(shapeById).filter(s => s && !frames.includes(s));
+  const reg = frames.length ? frames : mot; if (!reg.length) throw new Error('Les vecteurs de ce parcours ont été supprimés.');
+  const bb = bbox(reg), regL = baseLoops(reg);
+  // correspondance mâle → femelle d'après la position actuelle des deux motifs (le mâle a pu être déplacé) : x_f = mxA − x, y_f = y − dyA
+  let dyA = 0; { const fs = fem.shapeIds.map(shapeById).filter(Boolean); if (fs.length && mot.length) { const bf = bbox(fs), bm = bbox(mot); mxA = (bf.x0 + bf.x1) / 2 + (bm.x0 + bm.x1) / 2; dyA = (bm.y0 + bm.y1) / 2 - (bf.y0 + bf.y1) / 2; } }
+  // grille dans le repère du mâle, pas ≤ 0,1 mm ; la case (i, j) du mâle correspond au point (mxA − x, y) de la femelle
+  const pad = R + 1, X0 = bb.x0 - pad, Y0 = bb.y0 - pad, W = bb.x1 - bb.x0 + 2 * pad, Hh = bb.y1 - bb.y0 + 2 * pad;
+  let c = 0.1; while ((W / c + 1) * (Hh / c + 1) > 3.5e6) c *= 1.15;
+  const nx = Math.ceil(W / c) + 1, ny = Math.ceil(Hh / c) + 1, N = nx * ny, XM = i => X0 + i * c, YM = j => Y0 + j * c, XF = i => mxA - XM(i);
+  const hz = relHeightFn(items, false), ZR = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = hz(XF(i), YM(j) - dyA); ZR[j * nx + i] = v === v ? v : 0; }
+  // enveloppe des cônes de la fraise femelle (le bord de la fraise compte jusqu'à la hauteur utile : D + E + marge)
+  const ENV = new Float32Array(N).fill(Infinity), rK = Math.min(R, g.r(D + E + 2) + c), nk = Math.ceil(rK / c) + 1, fx0 = mxA - XM(nx - 1); // x femelle de la case i = nx − 1
+  let PF = pf, RK = rK, NK = nk; // fraise en cours d'empreinte (fraise en V, puis fraises de dégagement de la femelle)
+  const stamp = (x, y, z) => { const pf = PF, rK = RK, nk = NK, ci = (mxA - x - X0) / c, cj = (y + dyA - Y0) / c; if (ci < -nk || cj < -nk || ci > nx + nk || cj > ny + nk) return;
+    const i0 = Math.max(0, Math.ceil(ci - nk)), i1 = Math.min(nx - 1, Math.floor(ci + nk)), j0 = Math.max(0, Math.ceil(cj - nk)), j1 = Math.min(ny - 1, Math.floor(cj + nk));
+    for (let j = j0; j <= j1; j++) { const dy = (j - cj) * c, dy2 = dy * dy, row = j * nx; for (let i = i0; i <= i1; i++) { const dx = (i - ci) * c, d2 = dx * dx + dy2; if (d2 > rK * rK) continue; const v = z + pf(Math.sqrt(d2)); if (v < ENV[row + i]) ENV[row + i] = v; } } };
+  let nst = 0; const walk = mv => { let px = null, py = 0, pz = 0;
+  for (const m of mv) { if ((m.g !== 0 && m.g !== 1) || typeof m.x !== 'number') continue;
+    if (m.g === 1 && px !== null && (m.z < 0.5 || pz < 0.5)) { const L = Math.hypot(m.x - px, m.y - py), n = Math.max(1, Math.ceil(L / c)); for (let k = 1; k <= n; k++) { const t = k / n; stamp(px + (m.x - px) * t, py + (m.y - py) * t, pz + (m.z - pz) * t); } nst += n; }
+    else if (m.g === 1 && m.z < 0.5) stamp(m.x, m.y, m.z);
+    px = m.x; py = m.y; pz = m.z; } };
+  walk(fm);
+  /* poches de dégagement de la femelle (fraise droite au milieu du motif) : sans elles, le milieu de la cavité comptait comme non creusé et le mâle y était creusé d'autant.
+     Ce sont les poches projetées de la même face, placées avant la femelle, dont les vecteurs sont dans le motif femelle (ou marquées ilRole 'femClr') */
+  { const fs = fem.shapeIds.map(shapeById).filter(Boolean), bf = fs.length ? bbox(fs) : null, kF = S.tps.indexOf(fem);
+    const inF = t => { if (t.p && t.p.ilId === P.ilId && t.p.ilRole === 'femClr') return true; if (t.p && t.p.ilId || !bf || !t.p || !t.p.proj || (t.face === 2 ? 2 : 1) !== face) return false; const ss = t.shapeIds.map(shapeById).filter(Boolean); if (!ss.length) return false; const b2 = bbox(ss); return b2.x0 >= bf.x0 - 0.01 && b2.x1 <= bf.x1 + 0.01 && b2.y0 >= bf.y0 - 0.01 && b2.y1 <= bf.y1 + 0.01; };
+    for (const t of S.tps) { if (t === fem || t.type !== 'pocket' || t.visible === false || !inF(t) || (S.tps.indexOf(t) > kF && !(t.p.ilRole === 'femClr'))) continue; const tl = S.tools.find(x => x.id === t.toolId); if (!tl) continue;
+      const cc = { ...JSON.parse(JSON.stringify({ ...t, moves: null, dmoves: null, loops: null, holes: null, tabs: null, threads: null, stats: null })) }; computeTP(cc); const mv = cc.dmoves || cc.moves; if (cc.err || !mv || !mv.length) continue;
+      PF = toolProf(tl); RK = tl.dia / 2; NK = Math.ceil(RK / c) + 1; walk(mv); } }
+  // surface que le mâle doit épouser, puis cible (retournée) : le haut de la cible au dessus de la planche
+  const T = new Float32Array(N); let top = -Infinity; const inReg = new Uint8Array(N);
+  // cases dans des contours (règle pair-impair), ligne par ligne
+  const scan = (L, msk, v) => { for (let j = 0; j < ny; j++) { const y = YM(j), xs = []; for (const l of L) for (let k = 0; k < l.length; k++) { const a = l[k], b2 = l[(k + 1) % l.length]; if ((a[1] <= y) !== (b2[1] <= y)) xs.push(a[0] + (y - a[1]) * (b2[0] - a[0]) / (b2[1] - a[1])); } xs.sort((u, w) => u - w);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil((xs[k] - X0) / c)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - X0) / c)); for (let i = i0; i <= i1; i++) msk[j * nx + i] = v; } } };
+  scan(regL, inReg, 1); const inMot = new Uint8Array(N); scan(baseLoops(mot), inMot, 1);
+  /* le dessus de la planche du mâle = le point le plus haut du motif et de ses flancs (là où la fraise femelle a creusé), pas du cadre : sur un relief bombé, le cadre descend loin sous le motif et creusait tout le mâle d'autant ; dans le cadre, la cible peut passer au-dessus de la planche (rien à couper) */
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, zr = ZR[q], fmv = Math.max(Math.min(zr + E, ENV[q]), zr - D + J); T[q] = -fmv; if (inReg[q] && (inMot[q] || ENV[q] < zr + E) && T[q] > top) top = T[q]; }
+  if (!(top > -Infinity)) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
+  for (let q = 0; q < N; q++) T[q] -= top;
+  // pente limitée à celle du flanc : L(p) = min_q (T(q) + |p − q| / tan(demi-angle)), voisinage de 16 cases (écart < 2 % à la distance vraie)
+  const k1 = c / th, OF = [[1, 0], [0, 1], [1, 1], [-1, 1], [2, 1], [1, 2], [-1, 2], [-2, 1]].map(([a, b]) => [a, b, Math.hypot(a, b) * k1]);
+  for (let it = 0; it < 2; it++) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i - a, j2 = j - b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; }
+    for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const q = j * nx + i; let v = T[q]; for (const [a, b, w] of OF) { const i2 = i + a, j2 = j + b; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue; const u = T[j2 * nx + i2] + w; if (u < v) v = u; } T[q] = v; } }
+  // fraise posée sur la cible (pointe la plus basse sans entrer dans la cible)
+  const drop = (tl, add) => { const K = toolKernel(tl, c, c, Math.min(0.05, c * 0.5)), memo = new Float32Array(N).fill(NaN); return (i, j) => { const q = j * nx + i; let v = memo[q]; if (v === v) return v; v = -Infinity; const { di, dj, dz, n } = K; for (let k = 0; k < n; k++) { const a = i + di[k], b = j + dj[k]; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const h = T[b * nx + a] - dz[k]; if (h > v) v = h; } return memo[q] = v + (typeof add === 'function' ? add(q) : add); }; };
+  // dégagement du mâle (fraise droite) : la cible plus une surépaisseur, que la fraise en V finit ; mâle en V : ce qui reste après le dégagement
+  // balayage en X, lignes espacées du pas ; seulement dans le cadre
+  // pas fin (0,15 mm) dans la bande des parois du motif, où l'ajustement se joue ; pas large ailleurs (fond et support : jeu J et écart E)
+  const band = new Uint8Array(N), mb0 = baseLoops(mot); if (mb0.length) { scan(offLoops(mb0, g.r(E) + 0.6), band, 1); scan(offLoops(mb0, -(g.r(D) + 0.6)), band, 0); }
+  /* 1.572 : le fond du mâle autour du motif (scié après collage, il doit seulement rester à l'écart E de la femelle) est fini par le dégagement, sans surépaisseur ;
+     la surépaisseur ne reste que sur le motif et la bande de ses parois (KEEP), que la fraise en V finit. Le mâle en V ne repasse que là où il reste de la matière. */
+  const KEEP = new Uint8Array(N); for (let q = 0; q < N; q++) KEEP[q] = band[q] ? 1 : 0; /* 1.578 : surépaisseur seulement sur la bande des parois ; le dessus du motif aussi est fini par le dégagement (il doit seulement rester sous le fond de la femelle, au jeu J près) */
+  const allow = Math.max(0.2, +P.ilAllow || 0.3), hc = drop(tool, rough ? (q => KEEP[q] ? allow : 0) : 0);
+  /* dégagements du mâle placés avant ce parcours (1.573 : plusieurs fraises, de la plus grosse à la plus petite ; un dégagement plus petit ne reprend que ce que les précédents ont laissé) */
+  const rtps = S.tps.filter(x => x !== tp && x.visible !== false && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'maleRough' && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x, S.tools.find(t => t.id === x.toolId)]).filter(a => a[1]);
+  const tolF = rough ? 0.05 : Math.max(0.08, 0.5 * E), tolM = Math.max(0.05, 0.5 * J); // dessus du motif : au plus J/2 de matière laissée par le dégagement (il reste J/2 de jeu) // fond du mâle : la matière laissée par le dégagement peut dépasser la cible de la moitié de l'écart E (il reste E/2 de jeu avec la femelle)
+  let hR = null; if (rtps.length) { const mods = rtps.map(([rtp, rTool]) => { const aR = Math.max(0.2, +rtp.p.ilAllow || 0.3) + 0.2; return { dR: drop(rTool, q => KEEP[q] ? aR : 0.05), sjR: Math.max(1, Math.round(Math.max(c, rTool.dia * IL_RSTEP) / c)), nR: Math.floor(rTool.dia / 2 / c) }; });
+    // dessus de la matière laissée par les dégagements : sous la fraise droite de la ligne de dégagement la plus basse qui passe sur la case (lignes tous les sjR, comme le dégagement)
+    hR = (i, j) => { let v = 0; for (const { dR, sjR, nR } of mods) for (let jr = Math.ceil((j - nR) / sjR) * sjR; jr <= j + nR; jr += sjR) { if (jr < 0 || jr >= ny || !inReg[jr * nx + i]) continue; const z = Math.min(0, dR(i, jr)); if (z < v) v = z; } return v; }; }
+  const st = rough ? Math.max(c, tool.dia * IL_RSTEP) : Math.max(0.1, +P.ilStep || 0.6), stF = rough ? st : Math.min(st, Math.max(c, +P.ilStepF || 0.15)), sj = Math.max(1, Math.round(stF / c)), kc = Math.max(1, Math.round(st / (sj * c))), rows = []; let zmin = 0;
+  for (let j = 0, r = 0, rr = 0; j < ny; j += sj, rr++) { const full = rough || rr % kc === 0, spans = []; let a = -1; for (let i = 0; i <= nx; i++) { const q = j * nx + i, ins = i < nx && inReg[q] && (full || band[q]); if (ins && a < 0) a = i; if (!ins && a >= 0) { spans.push([a, i - 1]); a = -1; } } r++;
+    if (!spans.length) continue; const pts = spans.map(([a0, a1]) => { const L = []; for (let i = a0; i <= a1; i++) { const z = Math.min(0, hc(i, j)); if (z < zmin) zmin = z; const zr = hR ? hR(i, j) : 0; L.push([XM(i), YM(j), z, zr, !hR || (!rough && KEEP[j * nx + i]) || zr > z + (!rough && inMot[j * nx + i] ? tolM : tolF)]); } return L; }); const R2 = r % 2 ? pts.reverse().map(L => L.reverse()) : pts; R2.rr = rr; rows.push(R2); }
+  if (!rows.length) throw new Error(tr('Incrustation sur relief : le cadre du mâle est vide.'));
+  const mb = new MB(M), feed = tool.feed, plunge = tool.plunge, ps = +tool.pass > 0 ? +tool.pass : 2;
+  // liaison directe vers le début de la ligne suivante quand elle est proche : à la hauteur de la fraise la plus haute sur le trajet (pas de remontée à chaque ligne)
+  const zLine = (a, b) => { const n = Math.max(1, Math.ceil(hyp(a, b) / c)); let z = -Infinity; for (let k = 0; k <= n; k++) { const t = k / n, i = Math.round((a[0] + (b[0] - a[0]) * t - X0) / c), j = Math.round((a[1] + (b[1] - a[1]) * t - Y0) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) z = Math.max(z, hc(i, j)); } return Math.min(0, z); };
+  const run = (L, zf, link, ztop) => { let on = false; for (const p of L) { const z = zf(p); if (!on) { if (link && mb.x !== null && mb.z < 0 && Math.hypot(p[0] - mb.x, p[1] - mb.y) <= 2.5 * st) { const zl = Math.max(zLine([mb.x, mb.y], p), z, mb.z); mb.g1(mb.x, mb.y, zl, feed); mb.g1(p[0], p[1], zl, feed); mb.g1(p[0], p[1], z, plunge); } else { const zs = ztop ? Math.max(z, Math.min(0, ztop(p))) : Math.max(z, 0); mb.approach(p[0], p[1], zs, plunge); if (z < zs) mb.g1(p[0], p[1], z, plunge); } on = true; } else mb.g1(p[0], p[1], z, feed); } };
+  const lv = depthLevels(-zmin, ps); lv.pop(); // paliers, la passe finale suit la cible
+  // ligne droite entre deux points : la plus haute des hauteurs données par f(i, j) sur le trajet
+  const lineMax = (a, b, f) => { const n = Math.max(1, Math.ceil(hyp(a, b) / c)); let z = -Infinity; for (let k = 0; k <= n; k++) { const t = k / n, i = Math.round((a[0] + (b[0] - a[0]) * t - X0) / c), j = Math.round((a[1] + (b[1] - a[1]) * t - Y0) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) z = Math.max(z, f(i, j)); } return z; };
+  /* paliers : seulement là où il reste de la matière au-dessus du palier (p[3] : dessus après le dégagement) ; d'un morceau au suivant tout proche, la fraise passe juste au-dessus
+     de la matière (au plus haut le palier précédent) au lieu de remonter à la hauteur de dégagement (1.572) */
+  /* 1.572 : paliers ligne par ligne (tous les paliers d'une ligne avant la suivante, en aller-retour) au lieu de palier par palier sur tout le cadre :
+     d'un morceau au suivant de la même ligne, la fraise passe juste au-dessus de la matière déjà enlevée au lieu de remonter et redescendre à chaque morceau */
+  const emit = (seg, zl) => { const p0 = seg[0];
+    if (mb.x !== null && mb.z < 0) { const same = Math.abs(p0[1] - mb.y) < c / 2, d = Math.hypot(p0[0] - mb.x, p0[1] - mb.y);
+      if ((same && d <= 15) || d <= 6) { const zt = (hR ? lineMax([mb.x, mb.y], p0, same ? (i, j) => Math.max(hc(i, j), Math.min(hR(i, j), Math.max(zl + ps, hc(i, j) + ps))) : (i, j) => Math.max(hc(i, j), hR(i, j))) : 0) + 0.2; /* la pointe ne descend jamais sous la hauteur où la fraise en V touche la cible (hc) */ // même ligne : matière au plus au palier précédent ; d'une ligne à l'autre : crêtes jusqu'au dessus du dégagement
+        if (zt < 0) { const zu = Math.max(mb.z, zt); if (zu > mb.z) mb.g1(mb.x, mb.y, zu, plunge); mb.g1(p0[0], p0[1], zu, feed); mb.g1(p0[0], p0[1], zl, plunge); for (const p of seg.slice(1)) mb.g1(p[0], p[1], zl, feed); return; } } }
+    const ij = q => [Math.round((q[0] - X0) / c), Math.round((q[1] - Y0) / c)]; mb.up(M.clearZ); run(seg, p => zl, false, q => { const [i, j] = ij(q); return (hR ? Math.min(hR(i, j), Math.max(zl + ps, hc(i, j) + ps)) : Math.max(zl + ps, hc(i, j) + ps)) + 0.2; }); }; // descente rapide jusqu'au-dessus de la matière restante
+  /* morceaux d'un palier : là où la cible est sous le palier ; les trous sans matière (déjà vidés) de moins de 3 mm sont traversés au palier, dans le vide, plutôt que de remonter et replonger */
+  const lvSegs = (L, zl, out) => { let run0 = [], gap = 0; const end = () => { while (run0.length && !(run0[run0.length - 1][3] > zl + 1e-3)) run0.pop(); if (run0.length) out.push(run0); run0 = []; gap = 0; };
+    for (let k = 0; k < L.length; k++) { const p = L[k]; if (!(p[2] < zl - 1e-3)) { end(); continue; } const mat = p[3] > zl + 1e-3;
+      if (!run0.length) { if (mat) run0.push(p); continue; } if (mat) { gap = 0; run0.push(p); } else { gap += hyp(p, L[k - 1]); if (gap > 3) end(); else run0.push(p); } }
+    end(); };
+  /* 1.578 : paliers sur une ligne fine sur kLv : les crêtes laissées entre deux lignes (écart s, hauteur s / 2 / tan du demi-angle) restent sous une profondeur de passe, la passe finale les enlève ; fraise en V ouverte (90°) : bien moins de lignes, fraise pointue : toutes */
+  const thV = Math.max(1e-3, (g.r(ps) - g.r(0)) / ps), kLv = rough ? 1 : Math.max(1, Math.min(kc, Math.floor(1.6 * ps * thV / (sj * c))));
+  /* 1.579 : dégagement (ébauche) niveau par niveau en anneaux, comme une poche : à chaque niveau, la zone où la fraise peut descendre (et où il reste de la matière)
+     est vidée par des anneaux décalés reliés dans la zone, sans remonter ; remontée seulement d'une zone à l'autre */
+  const stLv = rough ? st : Math.max(sj * c, Math.min(st, 1.6 * ps * thV)); /* fraise en V : écart des anneaux d'un niveau tel que les crêtes restent sous une passe */
+  if (rough || IL_RINGS) { let zPrev = 0; const ones = new Uint8Array(N).fill(1);
+    for (const zl of lv) { const Vb = new Float32Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (inReg[q] && hc(i, j) < zl - 1e-3 && (!hR || hR(i, j) > zl + 0.05)) Vb[q] = 1; }
+      const pl = isoLines(Vb, ones, nx, ny, c, c, 0.5).map(l => l.map(q => [q[0] + X0, q[1] + Y0])).filter(l => l.length > 3 && hyp(l[0], l[l.length - 1]) < c * 1.5);
+      let reg = pl.length ? loopsOf(cUnion(pl.map(toCP))) : []; reg = offLoops(reg, -0.5 * c);
+      if (reg.length) { const rings = []; let r = reg; for (let k = 0; k < 4000 && r.length; k++) { rings.push(r); r = offLoops(r, -stLv); }
+        emitRings(mb, rings, Math.min(0, zPrev), zl, { feed, plunge, entry: 'ramp', rampLen: 10, arcR: 0, side: 1, region: reg }, reg, Math.min(tool.dia, 2)); } /* liaisons dans la zone d'au plus 5 mm (vérifiées finement) : au-delà, remontée */
+      zPrev = zl; } }
+  else for (const R2 of rows) { if (kLv > 1 && R2.rr % kLv) continue; lv.forEach((zl, li) => { const segs = []; for (const L of R2) lvSegs(L, zl, segs);
+      if (li % 2) { segs.reverse(); segs.forEach(sg => sg.reverse()); } for (const sg of segs) emit(sg, zl); }); }
+  // passe finale : la cible, seulement sur le motif, la bande des parois et là où le dégagement a laissé de la matière (p[4])
+  const IJ = q => [Math.max(0, Math.min(nx - 1, Math.round((q[0] - X0) / c))), Math.max(0, Math.min(ny - 1, Math.round((q[1] - Y0) / c)))];
+  const wallW = !rough && mb0.length; /* 1.579 : parois du motif suivies en tours (comme sans projection) au lieu d'être balayées en lignes */
+  for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) run(seg, p => p[2], true, q => { const [i, j] = IJ(q); return (lv.length ? Math.min(hR ? hR(i, j) : 0, q[2] + ps) : (hR ? hR(i, j) : 0)) + 0.2; }); seg = []; }; for (const p of L) { if (p[4] && !(wallW && band[IJ(p)[1] * nx + IJ(p)[0]])) seg.push(p); else flush(); } flush(); }
+  if (wallW) {
+    /* tours décalés du contour du motif, de l'intérieur (haut de la paroi) vers l'extérieur (pied), écartés d'une profondeur de passe (écart = passe × tan du demi-angle) ;
+       la pointe suit la cible hc le long du tour : la paroi a la pente du flanc de la fraise, chaque tour la finit d'un coup. Seulement là où il reste de la matière
+       (sans dégagement : partout dans la bande). Liaison d'un tour au suivant (ou d'un morceau au suivant) juste au-dessus de la matière, sinon remontée. */
+    const rIn = g.r(D) + 0.6, rOut = g.r(E) + 0.6, dr = Math.max(c, Math.min(ps * th, 0.25)), nR = Math.max(1, Math.ceil((rIn + rOut) / dr)), ds = Math.max(c, 0.2);
+    const zAt3 = q => { const [i, j] = IJ(q); return Math.min(0, hc(i, j)); }, mat = q => { const [i, j] = IJ(q); return !hR || hR(i, j) > hc(i, j) + 0.03; };
+    const fLink = (i, j) => Math.max(hc(i, j), hR ? hR(i, j) : 0), wlink = (a, b) => (hR ? lineMax(a, b, fLink) : 0) + 0.3;
+    // un groupe par motif (boucles extérieures du motif, trous compris) : tours de ce motif du haut vers le bas, puis le motif suivant le plus proche
+    const groups = mb0.map(l => ({ l, bb: bbox([{ pts: l }]) })).filter(G => { let ar = 0; for (let k = 0; k < G.l.length; k++) { const P0 = G.l[k], P1 = G.l[(k + 1) % G.l.length]; ar += P0[0] * P1[1] - P1[0] * P0[1]; } return ar > 0; });
+    const tours = groups.map(() => []); for (let k = 0; k <= nR; k++) { const r = -rIn + k * dr; for (const lp of offLoops(mb0, r)) { const bl = bbox([{ pts: lp }]), cxl = (bl.x0 + bl.x1) / 2, cyl = (bl.y0 + bl.y1) / 2; let gi = 0, gd = Infinity; groups.forEach((G, k2) => { const dx = Math.max(G.bb.x0 - cxl, 0, cxl - G.bb.x1), dy = Math.max(G.bb.y0 - cyl, 0, cyl - G.bb.y1), d = Math.hypot(dx, dy); if (d < gd) { gd = d; gi = k2; } });
+        const P = []; for (let m = 0; m < lp.length; m++) { const A = lp[m], B = lp[(m + 1) % lp.length], n = Math.max(1, Math.ceil(hyp(A, B) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } P.push(P[0]); if (tours[gi]) tours[gi].push(P); } } /* trous du motif compris : décalages de tout le motif, chaque tour rangé avec le motif le plus proche */
+    const done = new Uint8Array(groups.length); let cur = mb.x === null ? [0, 0] : [mb.x, mb.y];
+    if (!groups.length) groups.push({ l: mb0[0], bb: bbox([{ pts: mb0.flat() }]) }), tours.push([]);
+    for (let gk = 0; gk < groups.length; gk++) { let bi = -1, bd = Infinity; groups.forEach((G, k) => { if (done[k]) return; const d = Math.hypot((G.bb.x0 + G.bb.x1) / 2 - cur[0], (G.bb.y0 + G.bb.y1) / 2 - cur[1]); if (d < bd) { bd = d; bi = k; } }); done[bi] = 1;
+      for (const P of tours[bi]) { let seg = []; const emitW = () => { if (seg.length < 2) { seg = []; return; } const p0 = seg[0];
+          if (mb.x !== null && mb.z < 0 && Math.hypot(p0[0] - mb.x, p0[1] - mb.y) <= 8) { const zt = wlink([mb.x, mb.y], p0); if (zt < 0) { const zu = Math.max(mb.z, zt); if (zu > mb.z) mb.g1(mb.x, mb.y, zu, plunge); mb.g1(p0[0], p0[1], zu, feed); mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; return; } }
+          mb.up(M.clearZ); const [i0, j0] = IJ(p0), zs = Math.max(p0[2], Math.min(0, (hR ? hR(i0, j0) : 0))); mb.approach(p0[0], p0[1], zs, plunge); if (p0[2] < zs) mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; };
+        for (const q of P) { if (mat(q)) seg.push([q[0], q[1], zAt3(q)]); else emitW(); } emitW(); cur = mb.x === null ? cur : [mb.x, mb.y]; } }
+  }
+  mb.up(M.safeZ);
+  // contrôles : pente du relief sous le contour, épaisseur de planche
+  const half = Math.atan(th) * 180 / Math.PI; let smax = 0; const fl = baseLoops(mot);
+  for (const l of fl) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], n = Math.max(1, Math.ceil(hyp(a, b) / 1)); for (let s = 0; s < n; s++) { const x = mxA - (a[0] + (b[0] - a[0]) * s / n), y = a[1] + (b[1] - a[1]) * s / n - dyA, e = 0.5, zx = (hz(x + e, y) - hz(x - e, y)) / (2 * e), zy = (hz(x, y + e) - hz(x, y - e)) / (2 * e); if (zx === zx && zy === zy) smax = Math.max(smax, Math.atan(Math.hypot(zx, zy)) * 180 / Math.PI); } }
+  if (smax > half - 1) warns.push(trf('Incrustation sur relief : la pente du relief sous le motif atteint {a}°, plus que le demi-angle de la fraise ({h}°). L’ajustement sera moins bon : prenez une fraise plus pointue.', { a: Math.round(smax), h: Math.round(half) }));
+  const need = -zmin; if (need > S.stock.t - 0.5) warns.push(trf('Incrustation sur relief : le mâle demande une planche d’au moins {e} mm d’épaisseur (brut : {t} mm).', { e: fr(need + 1, 1), t: fr(S.stock.t, 1) }));
+  if (rough) return { moves: mb.m, warns, info: trf('dégagement du mâle · prof. max {d} mm · surépaisseur {a} mm laissée à la fraise en V', { d: LANG === 'fr' ? fr(-zmin, 2) : (-zmin).toFixed(2), a: LANG === 'fr' ? fr(allow, 2) : allow.toFixed(2) }) };
+  const F2 = v => LANG === 'fr' ? fr(v, 2) : v.toFixed(2), info = trf('mâle calculé d’après la cavité de la femelle · prof. max {d} mm · pas {s} mm ({f} mm le long des parois) · après collage, refaites la finition du relief pour araser le mâle', { d: F2(need), s: F2(st), f: F2(sj * c) });
+  return { moves: mb.m, warns, info };
+}

@@ -10,17 +10,63 @@
   "background_color": "#262626",
   "theme_color": "#262626",
   "icons": [
-    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "file_handlers": [
     {
       "action": "./",
       "name": "Projet COPO",
-      "accept": { "application/x-copo": [".copo"] },
-      "icons": [{ "src": "img/doc-copo-256.png", "sizes": "256x256", "type": "image/png" }],
+      "accept": {
+        "application/x-copo": [
+          ".copo"
+        ]
+      },
+      "icons": [
+        {
+          "src": "img/doc-copo-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        }
+      ],
+      "launch_type": "single-client"
+    },
+    {
+      "action": "./",
+      "name": "Modèle COPO",
+      "accept": {
+        "application/x-copo-template": [
+          ".copotpl"
+        ]
+      },
+      "icons": [
+        {
+          "src": "img/doc-copo-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        }
+      ],
       "launch_type": "single-client"
     }
-  ]
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  }
 }

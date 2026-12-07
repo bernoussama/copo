@@ -1,0 +1,121 @@
+[
+ {
+  "nom": "Calque-1_poche_6mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "6 passes · spirale int. → ext. · pas latéral 2,40 mm",
+  "mouvements": 822,
+  "longueur": 56184,
+  "encombrement": [
+   38,
+   28,
+   -12,
+   212,
+   152,
+   0
+  ],
+  "empreinte": "abb8fe59"
+ },
+ {
+  "nom": "Calque-1_profil-int_6mm",
+  "type": "profile",
+  "erreur": "",
+  "resume": "6 passes",
+  "mouvements": 1150,
+  "longueur": 3837,
+  "encombrement": [
+   35,
+   25,
+   -12,
+   215,
+   155,
+   0
+  ],
+  "empreinte": "2a5d4184"
+ },
+ {
+  "nom": "Calque-1_degagement_3,175mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "6 passes · spirale int. → ext. · pas latéral 1,27 mm · départ à 12,00 mm",
+  "mouvements": 20595,
+  "longueur": 7686,
+  "encombrement": [
+   74.13,
+   38.39,
+   -16,
+   173.69,
+   139.7,
+   -12
+  ],
+  "empreinte": "f366a922"
+ },
+ {
+  "nom": "Calque-1_vcarve_30deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · 3 paliers · prof. max 16,00 mm · départ à 12,00 mm",
+  "mouvements": 25372,
+  "longueur": 13264,
+  "encombrement": [
+   65,
+   29.39,
+   -16,
+   184.92,
+   150.72,
+   -12
+  ],
+  "empreinte": "cdd0f89c"
+ },
+ {
+  "nom": "Calque-1_profil-ext_6mm",
+  "type": "profile",
+  "erreur": "",
+  "resume": "9 passes · 4 ponts",
+  "mouvements": 5006,
+  "longueur": 6506,
+  "encombrement": [
+   22,
+   12,
+   -18,
+   228,
+   168,
+   0
+  ],
+  "empreinte": "46a959cc"
+ },
+ {
+  "nom": "mâle_degagement_3,175mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "7 passes · spirale int. → ext. · pas latéral 1,27 mm",
+  "mouvements": 115532,
+  "longueur": 58927,
+  "encombrement": [
+   199.83,
+   27.52,
+   -5,
+   323.14,
+   152.48,
+   0
+  ],
+  "empreinte": "2257e105"
+ },
+ {
+  "nom": "mâle_vcarve_30deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "paroi du motif · 4 paliers · mâle : paroi calée pour s’enfoncer de 3,50 mm",
+  "mouvements": 12951,
+  "longueur": 7502,
+  "encombrement": [
+   201.08,
+   28.77,
+   -5,
+   321.88,
+   151.22,
+   0
+  ],
+  "empreinte": "41c0639b"
+ }
+]

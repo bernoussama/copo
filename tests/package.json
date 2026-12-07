@@ -1,0 +1,12 @@
+{
+  "name": "copo-tests",
+  "private": true,
+  "description": "Tests de non-régression de COPO (G-code, parcours, simulation)",
+  "scripts": {
+    "test": "node verifier-gcode.js && node verifier-parcours.js",
+    "maj": "node verifier-gcode.js --maj && node verifier-parcours.js --maj"
+  },
+  "devDependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}

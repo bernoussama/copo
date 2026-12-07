@@ -1,0 +1,87 @@
+[
+ {
+  "nom": "Extérieur, ponts",
+  "type": "profile",
+  "erreur": "",
+  "resume": "4 passes · 4 ponts",
+  "mouvements": 200,
+  "longueur": 1464,
+  "encombrement": [
+   17,
+   17,
+   -12,
+   123,
+   93,
+   0
+  ],
+  "empreinte": "812018d0"
+ },
+ {
+  "nom": "Intérieur, entrée en arc",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 1947,
+  "longueur": 450,
+  "encombrement": [
+   168,
+   23,
+   -6,
+   235.62,
+   87,
+   0
+  ],
+  "empreinte": "4e8599c7"
+ },
+ {
+  "nom": "Sur la ligne, rampe continue",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 17,
+  "longueur": 701,
+  "encombrement": [
+   20,
+   120,
+   -3,
+   120,
+   180,
+   0
+  ],
+  "empreinte": "e317881f"
+ },
+ {
+  "nom": "Extérieur, surépaisseur et finition",
+  "type": "profile",
+  "erreur": "",
+  "resume": "3 passes",
+  "mouvements": 4152,
+  "longueur": 637,
+  "encombrement": [
+   166.5,
+   116.5,
+   -8,
+   233.5,
+   183.5,
+   0
+  ],
+  "empreinte": "754fb61b"
+ },
+ {
+  "nom": "Ligne ouverte, à gauche",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 46,
+  "longueur": 302,
+  "encombrement": [
+   248.41,
+   20.95,
+   -2,
+   278.73,
+   140.95,
+   0
+  ],
+  "empreinte": "8b2133a9"
+ }
+]

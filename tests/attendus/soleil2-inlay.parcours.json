@@ -1,0 +1,70 @@
+[
+ {
+  "nom": "Calque-1_degagement_5mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 2,00 mm",
+  "mouvements": 1402,
+  "longueur": 346,
+  "encombrement": [
+   87.61,
+   55.72,
+   -4,
+   158.05,
+   126.12,
+   0
+  ],
+  "empreinte": "20923da8"
+ },
+ {
+  "nom": "Calque-1_vcarve_90deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "axe médian · 2 paliers · prof. max 4,00 mm",
+  "mouvements": 8246,
+  "longueur": 5333,
+  "encombrement": [
+   58.2,
+   22.52,
+   -4,
+   191.61,
+   157.61,
+   0
+  ],
+  "empreinte": "df073b9d"
+ },
+ {
+  "nom": "mâle_degagement_5mm",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 2,00 mm",
+  "mouvements": 23531,
+  "longueur": 14338,
+  "encombrement": [
+   212.3,
+   16.78,
+   -5,
+   356.9,
+   163.22,
+   0
+  ],
+  "empreinte": "0bef389d"
+ },
+ {
+  "nom": "mâle_vcarve_90deg",
+  "type": "vcarve",
+  "erreur": "",
+  "resume": "paroi du motif · 2 paliers · mâle : paroi calée pour s’enfoncer de 3,50 mm",
+  "mouvements": 9768,
+  "longueur": 5517,
+  "encombrement": [
+   216.31,
+   20.78,
+   -5,
+   352.9,
+   159.22,
+   0
+  ],
+  "empreinte": "0f687c71"
+ }
+]

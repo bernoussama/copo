@@ -1,0 +1,87 @@
+[
+ {
+  "nom": "Rectangle arrondi, extérieur, rampe et ponts",
+  "type": "profile",
+  "erreur": "",
+  "resume": "4 passes · 4 ponts",
+  "mouvements": 2239,
+  "longueur": 1610,
+  "encombrement": [
+   17,
+   17,
+   -12,
+   133,
+   103,
+   0
+  ],
+  "empreinte": "86f9cff6"
+ },
+ {
+  "nom": "Cercle, poche en balayage",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · aller-retour 0° + contour · pas latéral 3,60 mm",
+  "mouvements": 659,
+  "longueur": 1289,
+  "encombrement": [
+   168,
+   38,
+   -4,
+   212,
+   82,
+   0
+  ],
+  "empreinte": "5e4953de"
+ },
+ {
+  "nom": "Arc ouvert, sur la ligne",
+  "type": "profile",
+  "erreur": "",
+  "resume": "1 passe",
+  "mouvements": 285,
+  "longueur": 80,
+  "encombrement": [
+   11.73,
+   145.96,
+   -1.5,
+   69.4,
+   170,
+   0
+  ],
+  "empreinte": "dc47960e"
+ },
+ {
+  "nom": "Ellipse, intérieur",
+  "type": "profile",
+  "erreur": "",
+  "resume": "2 passes",
+  "mouvements": 1574,
+  "longueur": 371,
+  "encombrement": [
+   151.59,
+   121.59,
+   -3,
+   228.41,
+   158.41,
+   0
+  ],
+  "empreinte": "9ca0d8b4"
+ },
+ {
+  "nom": "Coins creusés, poche",
+  "type": "pocket",
+  "erreur": "",
+  "resume": "2 passes · spirale int. → ext. · pas latéral 1,90 mm",
+  "mouvements": 1456,
+  "longueur": 2094,
+  "encombrement": [
+   91.59,
+   116.59,
+   -3,
+   138.41,
+   158.41,
+   0
+  ],
+  "empreinte": "01c66545"
+ }
+]
