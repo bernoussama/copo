@@ -107,6 +107,9 @@ cv.addEventListener('pointerdown', e => {
   }
   draw();
 });
+/* 1.581 : poignée de coin en proportions gardées : l'axe qui s'est aimanté (bord du brut, repère, point) donne l'échelle, sinon le plus grand des deux (avant : toujours le plus grand, l'accroche était perdue en diagonale) */
+function sclPick(kx, ky, p, q, dxw, dyw, ax, ay) { const sx = Math.abs(q[0] - p[0]) > 1e-9, sy = Math.abs(q[1] - p[1]) > 1e-9, big = Math.abs(kx) > Math.abs(ky) ? kx : ky;
+  if (sx && !sy) return kx; if (sy && !sx) return ky; if (sx && sy) { const rx = Math.abs(dxw) > 1e-9 ? (p[0] - ax) / dxw : kx, ry = Math.abs(dyw) > 1e-9 ? (p[1] - ay) / dyw : ky, r = Math.abs(rx) > Math.abs(ry) ? rx : ry; return Math.abs(kx - r) <= Math.abs(ky - r) ? kx : ky; } return big; }
 // nœuds sélectionnés (plusieurs avec Maj ou un cadre)
 function neSel() { const ne = S.ne; if (!ne) return []; if (ne.ms && ne.ms.size > 1) return [...ne.ms]; return ne.ni !== null && ne.ni !== undefined ? [ne.ni] : []; }
 function neSetSel(list, primary) { const ne = S.ne; if (!ne) return; ne.h = null; ne.ms = new Set(list); ne.ni = list.length ? (primary !== undefined && list.includes(primary) ? primary : list[list.length - 1]) : null; ne.seg = null; }
@@ -152,7 +155,7 @@ cv.addEventListener('pointermove', e => {
     const f = rotPts(D.c, ang); for (const [s, o] of D.orig) { s.nodes = o.map(cloneNode); transformShape(s, f); } D.ang = ang; D.moved = D.moved || Math.abs(ang) > 1e-9; setCoords(p, tr('Angle') + ' ' + fDeg(normDeg(r0 + ang))); draw(); return; }
     if (D.mode === 'sscale' && D.h.deg) { const h = D.h, a = h.deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), L = v => [v[0] * c + v[1] * sn, -v[0] * sn + v[1] * c], Wf = v => [v[0] * c - v[1] * sn, v[0] * sn + v[1] * c], q = L(snap(p, S.sel)), ax = h.la[0], ay = h.la[1], dxw = h.lw[0] - ax, dyw = h.lw[1] - ay;
       let kx = h.cx && Math.abs(dxw) > 1e-9 ? (q[0] - ax) / dxw : 1, ky = h.cy && Math.abs(dyw) > 1e-9 ? (q[1] - ay) / dyw : 1;
-      if (h.cx && h.cy && ($('#selLock').checked !== e.shiftKey)) { const m = Math.abs(kx) > Math.abs(ky) ? kx : ky; kx = ky = m; }
+      if (h.cx && h.cy && ($('#selLock').checked !== e.shiftKey)) { const pl = L(p); kx = ky = sclPick(kx, ky, pl, q, dxw, dyw, ax, ay); }
       if (e.ctrlKey || e.metaKey) { const rd = (k, d) => Math.abs(d) > 1e-9 ? Math.sign(k || 1) * Math.max(1, Math.round(Math.abs(k * d))) / Math.abs(d) : k; if (h.cx) kx = rd(kx, dxw); if (h.cy) ky = rd(ky, dyw); }
       const cl = v => Math.abs(v) < 1e-3 ? (v < 0 ? -1e-3 : 1e-3) : v; kx = cl(kx); ky = cl(ky);
       const f = v => { const u = L(v); return Wf([ax + (u[0] - ax) * kx, ay + (u[1] - ay) * ky]); };
@@ -162,7 +165,7 @@ cv.addEventListener('pointermove', e => {
     if (D.mode === 'sscale') {
       const h = D.h, q = snap(p, S.sel), ax = h.a[0], ay = h.a[1], dxw = h.w[0] - ax, dyw = h.w[1] - ay;
       let kx = h.cx && Math.abs(dxw) > 1e-9 ? (q[0] - ax) / dxw : 1, ky = h.cy && Math.abs(dyw) > 1e-9 ? (q[1] - ay) / dyw : 1;
-      if (h.cx && h.cy && ($('#selLock').checked !== e.shiftKey)) { const m = Math.abs(kx) > Math.abs(ky) ? kx : ky; kx = ky = m; }
+      if (h.cx && h.cy && ($('#selLock').checked !== e.shiftKey)) { kx = ky = sclPick(kx, ky, p, q, dxw, dyw, ax, ay); }
       if (e.ctrlKey || e.metaKey) { const rd = (k, d) => Math.abs(d) > 1e-9 ? Math.sign(k || 1) * Math.max(1, Math.round(Math.abs(k * d))) / Math.abs(d) : k; if (h.cx && h.cy && kx === ky) kx = ky = rd(kx, Math.max(Math.abs(dxw), Math.abs(dyw))); else { if (h.cx) kx = rd(kx, dxw); if (h.cy) ky = rd(ky, dyw); } }
       const cl = v => Math.abs(v) < 1e-3 ? (v < 0 ? -1e-3 : 1e-3) : v; kx = cl(kx); ky = cl(ky);
       const f = v => [ax + (v[0] - ax) * kx, ay + (v[1] - ay) * ky];
