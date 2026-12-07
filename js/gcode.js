@@ -176,11 +176,11 @@ function makeGcode(tps, tools, stock, M, faceMode) {
   const tpl = (t, tool) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => { const v = { UNITS: M.g20 ? 'G20' : 'G21', SAFEZ: nx(M.safeZ + oz), TCZ: nx(M.tcZ === undefined || M.tcZ === '' ? -10 : +M.tcZ), T: tool ? (tool.num || 1) : '', S: tool ? rpmClamp(tool.rpm || 0) : '', D: tool && tool.dia ? nx(tool.dia) : '', TOOL: tool ? String(tool.name).replace(/[()]/g, '') : '' }[k]; return v === undefined ? m : v; }).split('\n').filter(x => x.trim() !== '' && (M.tcOn || !/G53/i.test(x))); // sans G53 activé, les lignes G53 des modèles sont retirées
   if (MAN) cm('Changement manuel : remontee en ' + G53 + ' puis pause M0 avant chaque outil');
   const PS = { m: 'stay', ...(M.posS || {}) }, PE = { m: 'stay', ...(M.posE || {}) }, PF = { m: M.endHome !== false ? 'zero' : 'stay', ...(M.posF || {}) };
-  const posL = P => { const n = k => P[k] === '' || P[k] == null || isNaN(+P[k]) ? null : +P[k], x = n('x'), y = n('y'), z = n('z'), sz = M.safeZ + oz, o = [];
+  const posL = P => { const n = k => P[k] === '' || P[k] == null || isNaN(+P[k]) ? null : +P[k], x = n('x'), y = n('y'); let z = n('z'); const sz = M.safeZ + oz, o = [];
     if (P.m === 'zero') o.push('G0 ' + cX(0) + ' ' + cY(0));
     else if (P.m === 'g28' || P.m === 'g30') { const g = P.m === 'g28' ? 'G28' : 'G30'; o.push('G91 ' + g + ' Z0', 'G90', g); }
     else if (P.m === 'mach') { if (z !== null) o.push('G53 G0 Z' + nx(z)); const xy = (x !== null ? ' X' + nx(x) : '') + (y !== null ? ' Y' + nx(y) : ''); if (xy) o.push('G53 G0' + xy); }
-    else if (P.m === 'work') { const xy = (x !== null ? ' ' + cX(x) : '') + (y !== null ? ' ' + cY(y) : ''); if (z !== null && z > sz) o.push('G0 Z' + nx(z)); if (xy) o.push('G0' + xy); if (z !== null && z < sz) o.push('G0 Z' + nx(z)); } // Z = Z de sécurité : la fraise y est déjà
+    else if (P.m === 'work') { if (z !== null) z += oz; /* 1.584 : Z compté au-dessus du dessus du brut, comme le Z de sécurité (avant : Z pièce brut, Z10 dans le brut avec l'origine Z sur la table) */ const xy = (x !== null ? ' ' + cX(x) : '') + (y !== null ? ' ' + cY(y) : ''); if (z !== null && z > sz) o.push('G0 Z' + nx(z)); if (xy) o.push('G0' + xy); if (z !== null && z < sz) o.push('G0 Z' + nx(z)); } // Z = Z de sécurité : la fraise y est déjà
     return o; };
   const posGo = (P, t) => { const o = posL(P); if (!o.length) return; if (P.m !== 'work' && P.m !== 'zero') cm(t); L.push(...o); st = { g: null, x: null, y: null, z: null, f: null }; };
   if (ISO) { L.push('G90 G94 G17 G40 G49 G80'); L.push(M.g20 ? 'G20' : 'G21'); L.push(...RET()); } else if (CUS) L.push(...tpl(CP.head)); else { L.push((M.g20 ? 'G20' : 'G21') + ' G90 G17 G94' + (PP.head ? ' ' + PP.head : '')); }

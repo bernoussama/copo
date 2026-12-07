@@ -12,6 +12,7 @@
       row.querySelector('select').value = P.m;
       const xyz = P.m === 'work' || P.m === 'mach'; row.querySelector('.mpos-xyz').hidden = !xyz;
       ['x', 'y', 'z'].forEach(a => { const i = row.querySelector('[data-a="' + a + '"]'); i.value = P[a] ?? ''; });
+      { const i = row.querySelector('[data-a="z"]'), lb = i && i.parentNode, tn = lb && [...lb.childNodes].find(n => n.nodeType === 3); if (tn) tn.textContent = tr(P.m === 'work' ? 'Z au-dessus du brut (mm)' : 'Z (mm)'); if (i) i.title = P.m === 'work' ? tr('Hauteur au-dessus du dessus du brut, quelle que soit l’origine Z du projet (table ou dessus du brut).') : ''; } // 1.584
     });
     const P = postOf(S.machine), lim = P.vp || P.tc === 'iso' || P.tc === 'heid'; box.querySelectorAll('[data-pos="posS"],[data-pos="posE"]').forEach(r => r.classList.toggle('mpos-off', !!lim));
     document.getElementById('mPosLim').hidden = !lim;
