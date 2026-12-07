@@ -34,7 +34,7 @@ function vpSpindle(B) { return Object.keys(B).some(k => !/^JET_/.test(k) && (B[k
 /* .pp en G-code (et non ShopBot, HPGL…) : on peut y écrire M5 / M0 */
 function vpGcodeLike(B) { return Object.values(B).some(b => (b || []).some(t => /(^|[\s\]N0-9])G0?[01](?![0-9])/i.test(t))); }
 function makeGcodeVP(tps, tools, stock, M, d) {
-  const [ox, oy] = originOf(stock), oz = stock.originZ === 'bottom' ? stock.t : 0, U = v => d.inch ? v / 25.4 : v, p = d.inch ? 4 : 3;
+  const [ox, oy] = originOf(stock), oz = !(stock.rotary && stock.rotary.on) && stock.originZ === 'bottom' ? +stock.t : 0, U = v => d.inch ? v / 25.4 : v, p = d.inch ? 4 : 3; // 1.585 : rotatif → le Z vient de zA seul (comme le post interne)
   const D0 = (pre, dec, mode) => ({ mode: mode || 'A', pre, dec, pad: 0, mul: 1 });
   const DEF = { N: D0('N', 0), S: D0('S', 0), F: D0('F', 1, 'C'), FC: D0('F', 1, 'C'), FP: D0('F', 1, 'C'), X: D0('X', p, 'C'), Y: D0('Y', p, 'C'), Z: D0('Z', p, 'C'), XH: D0('X', p), YH: D0('Y', p), ZH: D0('Z', p), I: D0('I', p), J: D0('J', p), RADIUS: D0('R', p), SAFEZ: D0('Z', p), DWELL: D0('P', 2), POWER: D0('', 0), TOOL_DIA: D0('', p), TDIA: D0('', p), XMIN: D0('', p), XMAX: D0('', p), YMIN: D0('', p), YMAX: D0('', p), ZMIN: D0('', p), ZMAX: D0('', p), XLENGTH: D0('', p), YLENGTH: D0('', p), ZLENGTH: D0('', p), WRAP_DIA: D0('', p), X_ORIGIN_POS: D0('', p), Y_ORIGIN_POS: D0('', p) };
   const V = k => d.vars[k] || DEF[k], B = d.blocks, L = [], last = {}; let ln = d.ln.start, ctx = {};

@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.584">
-<link rel="stylesheet" href="css/copo.css?v=1.584">
+<link rel="stylesheet" href="css/machine.css?v=1.585">
+<link rel="stylesheet" href="css/copo.css?v=1.585">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -620,8 +620,8 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
             <div id="mTcRow" class="span2 tcrow"><label class="chk"><input type="checkbox" id="mTcOn"> Remonter à un Z machine (G53) au changement d’outil</label><label id="mTcZRow">Z machine du changement d’outil (G53)<input data-u="len" type="number" id="mTcZ" step="1"></label><p class="hint">Risque de choc : une valeur de Z mal réglée envoie la broche en butée ou dans la pièce. Cochez seulement si vous connaissez les coordonnées machine. <span class="tipw"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip">Décoché (par défaut), la broche remonte simplement au Z de sécurité.</span></span></p></div>
           </div>
           <div class="g2">
-            <label>Z de sécurité (mm)<input data-u="len" type="number" id="mSafe" step="0.5" min="0.5"></label>
-            <label>Z de dégagement (mm)<input data-u="len" type="number" id="mClear" step="0.5" min="0.2"></label>
+            <label title="Hauteur des déplacements rapides, comptée au-dessus du dessus du brut, quelle que soit l’origine Z (table ou dessus du brut).">Z de sécurité (mm)<input data-u="len" type="number" id="mSafe" step="0.5" min="0.5"></label>
+            <label title="Hauteur de remontée entre deux passes proches, comptée au-dessus du dessus du brut, quelle que soit l’origine Z (table ou dessus du brut).">Z de dégagement (mm)<input data-u="len" type="number" id="mClear" step="0.5" min="0.2"></label>
             <label title="Entre deux passes de la même poche ou du même trou, la fraise remonte seulement de cette hauteur au-dessus du fond déjà vidé, au lieu du Z de dégagement. Le Z de dégagement reste utilisé pour aller d’une forme à l’autre. 0 : toujours au Z de dégagement.">Retrait entre passes (mm)<input data-u="len" type="number" id="mRetr" step="0.5" min="0"></label>
           </div>
           <div class="row"><button data-act="vpImport" title="Charge un post-processeur .pp au format Vectric (Aspire, VCarve, Cut2D)">Importer un post-processeur (.pp)…</button><button data-act="vpRemove" id="vpRemove" hidden>Retirer ce post-processeur</button></div>
@@ -768,7 +768,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.584</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.585</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1221,28 +1221,28 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.584', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.585', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.584"></script>
-<script src="js/core.js?v=1.584"></script>
-<script src="js/geometry.js?v=1.584"></script>
-<script src="js/toolpaths.js?v=1.584"></script>
-<script src="js/gcode.js?v=1.584"></script>
-<script src="js/shapes.js?v=1.584"></script>
-<script src="js/app.js?v=1.584"></script>
-<script src="js/drawing.js?v=1.584"></script>
-<script src="js/pcb.js?v=1.584"></script>
-<script src="js/ui.js?v=1.584"></script>
-<script src="js/gadgets.js?v=1.584"></script>
-<script src="js/panels.js?v=1.584"></script>
-<script src="js/simulation.js?v=1.584"></script>
-<script src="js/relief.js?v=1.584"></script>
-<script src="js/startup.js?v=1.584"></script>
-<script src="js/machine.js?v=1.584"></script>
+<script src="lang/en.js?v=1.585"></script>
+<script src="js/core.js?v=1.585"></script>
+<script src="js/geometry.js?v=1.585"></script>
+<script src="js/toolpaths.js?v=1.585"></script>
+<script src="js/gcode.js?v=1.585"></script>
+<script src="js/shapes.js?v=1.585"></script>
+<script src="js/app.js?v=1.585"></script>
+<script src="js/drawing.js?v=1.585"></script>
+<script src="js/pcb.js?v=1.585"></script>
+<script src="js/ui.js?v=1.585"></script>
+<script src="js/gadgets.js?v=1.585"></script>
+<script src="js/panels.js?v=1.585"></script>
+<script src="js/simulation.js?v=1.585"></script>
+<script src="js/relief.js?v=1.585"></script>
+<script src="js/startup.js?v=1.585"></script>
+<script src="js/machine.js?v=1.585"></script>
 
 </body>
 </html>
