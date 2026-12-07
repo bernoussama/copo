@@ -27,8 +27,7 @@ Z10
 (Parcours : Foret, débourrage et temporisation)
 X30 Y70
 Z0.5
-G1 Z0
-Z-4
+G1 Z-4
 G0 Z2
 Z-3.5
 G1 Z-8
@@ -45,8 +44,7 @@ G4 P0.5
 G0 Z2
 X60
 Z0.5
-G1 Z0
-Z-4
+G1 Z-4
 G0 Z2
 Z-3.5
 G1 Z-8

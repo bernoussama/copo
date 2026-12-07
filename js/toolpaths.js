@@ -960,6 +960,24 @@ function arcFit(pts, tol) {
   return { cx: c.x, cy: c.y, dir: sweep > 0 ? 3 : 2 };
 }
 // regroupe les suites de G1 à Z et avance constants posées sur un cercle
+/* 1.586 : segments alignés fusionnés à l'écriture du G-code. Suite de G1 de même avance (sans arc ni cycle) : on ne garde que les points qui s'écartent de plus de tol de la droite (Douglas-Peucker en 3D). tol 0,002 mm : seuls les points alignés partent, la trajectoire ne change pas ; tol plus grand (« Lissage » de la machine) : retire aussi les points presque alignés */
+function mergeLines(mv, tol) {
+  if (!(tol > 0) || !mv || mv.length < 3) return mv; const out = []; let i = 0; const plain = m => m.g === 1 && m.i == null && !m.cy && m.x != null;
+  const dseg = (P, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l2 = dx * dx + dy * dy + dz * dz; let t = l2 ? ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy + (P[2] - A[2]) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = A[0] + dx * t - P[0], ey = A[1] + dy * t - P[1], ez = A[2] + dz * t - P[2]; return Math.sqrt(ex * ex + ey * ey + ez * ez); };
+  while (i < mv.length) {
+    const m = mv[i], p = out.length ? out[out.length - 1] : null;
+    if (!p || p.x == null || !plain(m)) { out.push(m); i++; continue; }
+    let j = i; while (j + 1 < mv.length && plain(mv[j + 1]) && mv[j + 1].f === m.f) j++;
+    if (j - i < 1) { out.push(m); i++; continue; }
+    const P = [[p.x, p.y, p.z]]; for (let q = i; q <= j; q++) P.push([mv[q].x, mv[q].y, mv[q].z]);
+    const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let md = -1, mk = -1; for (let k = a + 1; k < b; k++) { const d = dseg(P[k], P[a], P[b]); if (d > md) { md = d; mk = k; } } if (md > tol) { keep[mk] = 1; st.push([a, mk], [mk, b]); } }
+    for (let k = 1; k < P.length; k++) if (keep[k]) out.push(mv[i + k - 1]);
+    i = j + 1;
+  }
+  return out;
+}
+const gcTol = M => +M.smooth > 0 ? Math.min(0.5, +M.smooth) : 0.002;
 function fitArcs(mv, tol) {
   const out = []; let i = 0;
   while (i < mv.length) {

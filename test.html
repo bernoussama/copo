@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.585">
-<link rel="stylesheet" href="css/copo.css?v=1.585">
+<link rel="stylesheet" href="css/machine.css?v=1.586">
+<link rel="stylesheet" href="css/copo.css?v=1.586">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
@@ -651,6 +651,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
           <label class="chk"><input type="checkbox" id="mComments" checked> Commentaires dans le programme</label>
           <div class="mpos" id="mPosBox"><div class="cfg-lbl">Positions de départ et de fin</div><div class="mpos-row" data-pos="posS"><label>Départ de chaque outil<select><option value="stay">Rester sur place (au Z de sécurité)</option><option value="zero">Origine pièce X0 Y0</option><option value="work">Coordonnées pièce (comme le parcours)…</option><option value="mach">Coordonnées machine (G53)…</option><option value="g28">Point de référence G28</option><option value="g30">Point de référence G30</option></select></label><span class="mpos-xyz" hidden><label>X (mm)<input type="number" step="0.1" data-a="x" placeholder="—"></label><label>Y (mm)<input type="number" step="0.1" data-a="y" placeholder="—"></label><label>Z (mm)<input type="number" step="0.1" data-a="z" placeholder="—"></label></span></div><div class="mpos-row" data-pos="posE"><label>Fin de chaque outil<select><option value="stay">Rester sur place (au Z de sécurité)</option><option value="zero">Origine pièce X0 Y0</option><option value="work">Coordonnées pièce (comme le parcours)…</option><option value="mach">Coordonnées machine (G53)…</option><option value="g28">Point de référence G28</option><option value="g30">Point de référence G30</option></select></label><span class="mpos-xyz" hidden><label>X (mm)<input type="number" step="0.1" data-a="x" placeholder="—"></label><label>Y (mm)<input type="number" step="0.1" data-a="y" placeholder="—"></label><label>Z (mm)<input type="number" step="0.1" data-a="z" placeholder="—"></label></span></div><div class="mpos-row" data-pos="posF"><label>Fin du programme<select><option value="stay">Rester sur place (au Z de sécurité)</option><option value="zero">Origine pièce X0 Y0</option><option value="work">Coordonnées pièce (comme le parcours)…</option><option value="mach">Coordonnées machine (G53)…</option><option value="g28">Point de référence G28</option><option value="g30">Point de référence G30</option></select></label><span class="mpos-xyz" hidden><label>X (mm)<input type="number" step="0.1" data-a="x" placeholder="—"></label><label>Y (mm)<input type="number" step="0.1" data-a="y" placeholder="—"></label><label>Z (mm)<input type="number" step="0.1" data-a="z" placeholder="—"></label></span></div><p class="hint">Départ : où va la fraise après le changement d’outil, avant le premier parcours. Fin : où elle va après le dernier parcours de l’outil, avant le changement (par exemple devant la machine pour changer la fraise facilement). La fraise remonte toujours d’abord au Z de sécurité.</p><p class="hint">Case vide : l’axe ne bouge pas. Coordonnées machine : celles affichées en « Machine » dans l’onglet Usiner (souvent négatives sur GRBL) ; Z est fait en premier. G28 et G30 : positions enregistrées dans la commande (G28.1, G30.1) ; Z y va d’abord, puis X et Y.</p><p class="hint" id="mPosLim" hidden>Avec ce post-processeur (ISO ou importé), seule la fin du programme compte : rester sur place, ou revenir à l’origine prévue par le post-processeur.</p></div>
           <label class="chk"><input type="checkbox" id="mArcs" checked> Arcs G2/G3 (fichier plus court, mouvement plus fluide)</label>
+          <label title="Points retirés des lignes du G-code quand ils s’écartent de moins de cette valeur de la ligne droite. 0 : seuls les points parfaitement alignés sont retirés (trajectoire identique). 0,01 à 0,02 mm : fichier bien plus court en finition 3D, écart invisible sur la pièce.">Lissage du G-code (mm)<input type="number" id="mSmooth" step="0.005" min="0" max="0.5" placeholder="0"></label>
           <label class="chk" id="mCycRow"><input type="checkbox" id="mCyc" checked> Cycles de perçage G81/G82/G83 (le contrôleur gère les remontées)</label>
         </section>
         <section class="cfg-sec"><h2>Notes</h2>
@@ -770,7 +771,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.585</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.586</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1223,29 +1224,29 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.585', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.586', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
 <script>window.COPO_TEST = true;</script>
-<script src="lang/en.js?v=1.585"></script>
-<script src="js/core.js?v=1.585"></script>
-<script src="js/geometry.js?v=1.585"></script>
-<script src="js/toolpaths.js?v=1.585"></script>
-<script src="js/gcode.js?v=1.585"></script>
-<script src="js/shapes.js?v=1.585"></script>
-<script src="js/app.js?v=1.585"></script>
-<script src="js/drawing.js?v=1.585"></script>
-<script src="js/pcb.js?v=1.585"></script>
-<script src="js/ui.js?v=1.585"></script>
-<script src="js/gadgets.js?v=1.585"></script>
-<script src="js/panels.js?v=1.585"></script>
-<script src="js/simulation.js?v=1.585"></script>
-<script src="js/relief.js?v=1.585"></script>
-<script src="js/startup.js?v=1.585"></script>
-<script src="js/machine.js?v=1.585"></script>
+<script src="lang/en.js?v=1.586"></script>
+<script src="js/core.js?v=1.586"></script>
+<script src="js/geometry.js?v=1.586"></script>
+<script src="js/toolpaths.js?v=1.586"></script>
+<script src="js/gcode.js?v=1.586"></script>
+<script src="js/shapes.js?v=1.586"></script>
+<script src="js/app.js?v=1.586"></script>
+<script src="js/drawing.js?v=1.586"></script>
+<script src="js/pcb.js?v=1.586"></script>
+<script src="js/ui.js?v=1.586"></script>
+<script src="js/gadgets.js?v=1.586"></script>
+<script src="js/panels.js?v=1.586"></script>
+<script src="js/simulation.js?v=1.586"></script>
+<script src="js/relief.js?v=1.586"></script>
+<script src="js/startup.js?v=1.586"></script>
+<script src="js/machine.js?v=1.586"></script>
 
 </body>
 </html>

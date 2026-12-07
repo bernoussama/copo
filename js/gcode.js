@@ -65,7 +65,7 @@ function makeGcodeVP(tps, tools, stock, M, d) {
         L.push('M5'); if (M.comments !== false) L.push('(' + String(typeof tr === 'function' ? tr('Changer l’outil') : 'Changer l’outil').replace(/[()]/g, '') + ' : T' + (tool.num || 1) + ' ' + String(tool.name || '').replace(/[()]/g, '') + ')'); L.push('M0'); lastCore = null;
         if (spin && !(B.NEW_SEGMENT || []).some(t => /\[S\]|\bM0?3\b/i.test(t))) L.push('S' + Math.round(+tool.rpm || 0) + ' M3'); emit('NEW_SEGMENT'); } else emit('NEW_SEGMENT'); reset(); } else emit('NEW_SEGMENT'); prev = null; }
     lastTool = tool.id; lastFace = fc;
-    const moves = arcsOK ? fitArcs(tp.moves, 0.015) : tp.moves; let jetOn = false, jetTool = null;
+    const moves = mergeLines(arcsOK ? fitArcs(tp.moves, 0.015) : tp.moves, gcTol(M)); let jetOn = false, jetTool = null;
     const jet = on => { if (!(B.JET_TOOL_ON || B.JET_TOOL_OFF) || spin) return; if (on && !jetOn) { emit('JET_TOOL_ON'); if (jetTool !== tool.id) { emit('JET_TOOL_POWER'); jetTool = tool.id; } jetOn = true; } else if (!on && jetOn) { emit('JET_TOOL_OFF'); jetOn = false; } };
     const one = (m, x, y, z) => {
       const xyS = pos && Math.hypot(x - pos[0], y - pos[1]) < 1e-6, dz = pos ? z - pos[2] : 0; let blk;
@@ -215,7 +215,7 @@ function makeGcode(tps, tools, stock, M, faceMode) {
     }
     cm('Parcours : ' + tp.name);
     const PG = tp.p && tp.p.follow && !ROT && tp.face !== 2 ? probeGrid() : null, FM = PG ? followMoves(tp.moves, PG, ox, oy) : null; if (PG) { cm('Suit la surface palpée « ' + PG.name + ' » (zéro Z à faire sur la pièce en X0 Y0)'); if (FM.outN) cm('ATTENTION : ' + FM.outN + ' point(s) hors de la zone palpée (surface prolongée à plat)'); }
-    for (const m of (FM || (M.arcs === false || ROT ? tp.moves : fitArcs(tp.moves, 0.015)))) {
+    for (const m of mergeLines(FM || (M.arcs === false || ROT ? tp.moves : fitArcs(tp.moves, 0.015)), gcTol(M))) {
       if (pendH !== null && m.g !== 4) { const X = (m.cy ? m.cy.x : m.x) - ox, Y = (m.cy ? m.cy.y : m.y) - oy, Zs = M.safeZ + oz; L.push('G0 G90 G54 ' + cX(X) + ' ' + cY(Y)); L.push('S' + pendS + ' M3'); L.push('G43 H' + String(pendH).padStart(2, '0') + ' Z' + nx(Zs)); if (ISOP.cool) L.push(ISOP.cool); st = { g: 0, x: X, y: Y, z: Zs, f: null }; pendH = null; }
       if (CYC && m.cy) {
         if (m.cy === lastCy) continue;
