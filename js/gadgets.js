@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.587', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.588', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -467,12 +467,14 @@ function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves |
 function tpIdbSave() { if (tpBoot || TP_BUSY) return; const key = S.tps.map(t => t.id + ':' + (t.moves ? t.moves.length : 0) + ':' + (t._sig ? t._sig.length : 0) + ':' + (t.stale ? 1 : 0)).join('|'); if (key === tpIdbKey) return; tpIdbKey = key; clearTimeout(tpIdbSave.t); tpIdbSave.t = setTimeout(async () => { try { const d = tpPackAll() || {}; const db = await idb(); const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('tp_data'), src: d, key }); } catch { } }, 1500); }
 function tpUnpackAll(D) { if (!D) return; for (const [id, e] of Object.entries(D)) { if (!e || !e.r || !e.sig) continue; const r = {}; for (const k of TPC_K) r[k] = k === 'moves' || k === 'dmoves' ? mvUnpack(e.r[k]) : e.r[k]; TPC.set(id, { list: [{ sig: e.sig, r }], ms: 0 }); } }
 function projJSON() { const o = JSON.parse(snapState()); { const td = tpPackAll(); if (td) o.tpData = td; } const d = {}; for (const im of S.images) if (imgData[im.id]) d[im.id] = imgData[im.id]; if (Object.keys(d).length) o.imgData = d; { const rd = {}; for (const it of S.relief.items) if (relGrid[it.id] && !(it.kind === 'gen' && it.gen && it.gen.polys && it.gen.gv === REL_GEN_V)) rd[it.id] = relPack(relGrid[it.id]); /* dôme, raccord, extrusion, lissage : grille refaite à l'ouverture depuis les vecteurs (fichier plus léger) */ if (Object.keys(rd).length) o.relData = rd; const rm = {}; for (const it of S.relief.items) if (it.kind === 'stl' && relMesh[it.id]) rm[it.id] = f32ToB64(relMesh[it.id]); if (Object.keys(rm).length) o.relMesh = rm; } return JSON.stringify(o); } // le maillage STL voyage avec le projet
+/* 1.588 : « Enregistrer sous » renomme aussi le projet (nom affiché dans Projet et la fiche de gamme) s'il portait le nom de l'ancien fichier ou aucun nom */
+function projRenameAs(newFile) { const b = n => String(n || '').replace(/^.*[\\/]/, '').replace(/\.(copo|json)$/i, '').trim(), nb = b(newFile); if (!nb || !S.meta) return false; const old = String(S.meta.name || '').trim(); if (old && old !== b(curFile) && old !== b(projFileName())) return false; if (old === nb) return false; S.meta.name = nb; try { const e = document.getElementById('shName'); if (e) e.value = nb; } catch { } return true; }
 async function projSave(as) {
-  const txt = projJSON();
+  let txt = projJSON();
   if (window.showSaveFilePicker && !window.claude) {
     try { if (!projHandle || as) { const h = await window.showSaveFilePicker({ suggestedName: projHandle ? projHandle.name : projFileName(), types: COPO_TYPES });
         /* fichier existant qui n'est pas le projet ouvert : on demande avant de l'écraser (tous les systèmes ne le font pas) */ let same = false; try { same = !!(projHandle && await h.isSameEntry(projHandle)); } catch { } if (!same) { let sz = 0; try { sz = (await h.getFile()).size; } catch { } if (sz > 0 && !confirm(trf('« {f} » existe déjà. Le remplacer par le projet en cours ?', { f: h.name }))) return; }
-        projKeep(h); }
+        if (projRenameAs(h.name)) txt = projJSON(); projKeep(h); }
       else if (projHandle.queryPermission && (await projHandle.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await projHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') { toast(tr('Autorisation refusée : choisissez où enregistrer.')); projKeep(await window.showSaveFilePicker({ suggestedName: projHandle.name, types: COPO_TYPES })); }
       const w = await projHandle.createWritable(); await w.write(txt); await w.close(); projDirty(false); recentAdd(projHandle.name, projHandle); toast(trf('Projet enregistré dans « {f} ».', { f: projHandle.name })); return; }
     catch (e) { if (e && e.name === 'AbortError') return; projKeep(null); setTimeout(() => toast(trf('Écriture directe dans le fichier impossible ({e}) : le projet est téléchargé.', { e: (e && (e.name + (e.message ? ' — ' + e.message : ''))) || '?' })), 1500); }
@@ -480,7 +482,7 @@ async function projSave(as) {
   const fnm = /\.(copo|json)$/i.test(curFile || '') ? String(curFile).replace(/\.json$/i, '.copo') : projFileName(); // garde le nom du fichier ouvert (Firefox, Safari)
   /* 1.568 (issue 56) : Firefox, Safari : « Enregistrer sous » demande un nouveau nom avant le téléchargement (le dossier, c'est le navigateur qui le demande s'il est réglé pour) */
   if (as && !(window.showSaveFilePicker && !window.claude)) { let nm = window.prompt ? window.prompt(tr('Enregistrer sous : nom du fichier'), fnm.replace(/\.copo$/i, '')) : fnm; if (nm === null) return; nm = String(nm).trim().replace(/[\\/:*?"<>|]+/g, '-'); if (!nm) return; if (!/\.copo$/i.test(nm)) nm += '.copo';
-    saveFile(nm, txt, 'Projet COPO'); setCurFile(nm); projDirty(false); recentAdd(nm); if (!projSave.told2) { projSave.told2 = true; setTimeout(() => toast(tr('Pour choisir aussi le dossier : dans les paramètres de Firefox, cochez « Toujours vous demander où enregistrer les fichiers ».')), 1500); } return; }
+    if (projRenameAs(nm)) txt = projJSON(); saveFile(nm, txt, 'Projet COPO'); setCurFile(nm); projDirty(false); recentAdd(nm); if (!projSave.told2) { projSave.told2 = true; setTimeout(() => toast(tr('Pour choisir aussi le dossier : dans les paramètres de Firefox, cochez « Toujours vous demander où enregistrer les fichiers ».')), 1500); } return; }
   saveFile(fnm, txt, 'Projet COPO'); setCurFile(fnm); projDirty(false); recentAdd(fnm); if (!window.showSaveFilePicker && !window.claude && !projSave.told) { projSave.told = true; setTimeout(() => toast(tr('Ce navigateur ne permet pas de réécrire le fichier : le projet est téléchargé à chaque enregistrement. Avec Chrome, Edge ou Vivaldi (ou Brave avec l’option « File System Access API » activée), Ctrl+S réécrit directement le même fichier.')), 1800); }
 }
 async function projOpen() {
