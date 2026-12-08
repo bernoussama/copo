@@ -1969,9 +1969,9 @@ function fitApply() {
   commit(); renderSel(); fitPreview(); toast(n ? trf('{n} vecteur(s) lissé(s).', { n }) : tr('Rien à lisser.'));
 }
 function drawFitPrev(C) {
-  if (!FITPREV || !FITPREV.length) return; ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+  if (!FITPREV || !FITPREV.length) return; ctx.save(); ctx.strokeStyle = C.hi; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
   for (const r of FITPREV) { pathOf(r.pts, r.closed); ctx.stroke(); }
-  ctx.setLineDash([]); ctx.fillStyle = '#ff9f1c'; for (const r of FITPREV) for (const nd of r.nodes) ctx.fillRect(sx(nd.x) - 2, sy(nd.y) - 2, 4, 4);
+  ctx.setLineDash([]); ctx.fillStyle = C.hi; for (const r of FITPREV) for (const nd of r.nodes) ctx.fillRect(sx(nd.x) - 2, sy(nd.y) - 2, 4, 4);
   ctx.restore();
 }
 $$('#fitType button').forEach(b => b.onclick = () => { S.ui.fitType = b.value; fitPreview(); });
@@ -2052,7 +2052,7 @@ function drawXf(C) {
     ctx.restore();
   }
   const P = pivotPt(); if (!P) return; const X = sx(P[0]), Y = sy(P[1]);
-  ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 7, 0, 7); ctx.moveTo(X - 11, Y); ctx.lineTo(X + 11, Y); ctx.moveTo(X, Y - 11); ctx.lineTo(X, Y + 11); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.strokeStyle = C.hi; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 7, 0, 7); ctx.moveTo(X - 11, Y); ctx.lineTo(X + 11, Y); ctx.moveTo(X, Y - 11); ctx.lineTo(X, Y + 11); ctx.stroke(); ctx.restore();
 }
 
 // ---------- bibliothèque de dessins et d'images : dans le navigateur (IndexedDB) ou dans un dossier de l'ordinateur ----------

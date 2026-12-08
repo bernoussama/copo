@@ -504,7 +504,7 @@ function extDraw(g) { // trajet du fichier dans la vue 3D : usinage en bleu, dé
   if (!XD || XD.pts !== pts || XD.key !== key) { const cut = new Path2D(), rap = new Path2D(), xy = new Float32Array(pts.length * 2); let a = null, la = -1;
     pts.forEach((b, k) => { const s = rvProj(toV(b.p)); xy[2 * k] = s[0]; xy[2 * k + 1] = s[1]; if (a) { const ty = b.r ? 1 : 0, P2 = ty ? rap : cut; if (la !== ty || k === 1) { P2.moveTo(a[0], a[1]); } P2.lineTo(s[0], s[1]); la = ty; } a = s; });
     XD = { pts, key, cut, rap, xy }; }
-  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([4, 4]); g.strokeStyle = 'rgba(217,72,15,.6)'; g.lineWidth = 1; g.stroke(XD.rap); g.setLineDash([]); g.strokeStyle = 'rgba(37,99,235,.9)'; g.lineWidth = 1.4; g.stroke(XD.cut); g.restore();
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([4, 4]); g.strokeStyle = tok('--v-path-rapid'); g.lineWidth = 1; g.stroke(XD.rap); g.setLineDash([]); g.strokeStyle = tok('--v-path-cut'); g.lineWidth = 1.4; g.stroke(XD.cut); g.restore();
 }
 let PI_ = null, PI_sig = '';
 function progInfo() {
@@ -700,7 +700,7 @@ function panel() {
   let b1;
   if (!K.T) b1 = '<p class="cnc-s" style="margin-top:0">Cliquez sur <b>🔌 Connecter</b> en haut du panneau Usiner : USB ou machine simulée pour essayer.</p><div class="cnc-box info"><b class="t">Avant de connecter</b><ul><li>La machine est sous tension, le câble USB branché.</li><li>Aucun autre logiciel n’utilise la machine (UGS, gSender, Candle…).</li><li>Navigateur : Chrome, Edge, Opera, Vivaldi ou Firefox 151+ sur ordinateur (pas Safari). Il demande d’autoriser le port la première fois.</li></ul></div>';
   else b1 = '<div class="cnc-kv"><span>Contrôleur</span><span><b>' + esc(K.ctrl || '…') + '</b></span><span>Liaison</span><span>' + esc(K.name) + '</span><span>Fins de course</span><span>' + (limOn() ? 'oui' : 'non') + '</span>' + (K.set[130] ? '<span>Course</span><span>' + K.set[130] + ' × ' + K.set[131] + ' × ' + K.set[132] + ' mm</span>' : '') + '</div>';
-  h += vol(1, 'Connexion', st.s1, K.T ? (K.st === 'Conn' ? 'Connexion…' : '<span style="color:#2e9b5c">●</span> ' + esc(K.ctrl || 'Connectée')) : '○ Non connectée', b1);
+  h += vol(1, 'Connexion', st.s1, K.T ? (K.st === 'Conn' ? 'Connexion…' : '<span style="color:var(--v-ok)">●</span> ' + esc(K.ctrl || 'Connectée')) : '○ Non connectée', b1);
   // 2 origine machine
   let b2 = '';
   if (!conn()) b2 = '<p class="cnc-m">Connectez d’abord la machine.</p>';
@@ -769,7 +769,7 @@ function guideRender() {
 }
 const LA = () => LAUNCH.filter(l => l[0] !== 'probe' || CF.probe);
 function brwBox() {
-  const ok = 'serial' in navigator, Y = '<td style="color:var(--ok,#2a2)">✔</td>', N = '<td style="color:var(--err,#c33)">✘</td>';
+  const ok = 'serial' in navigator, Y = '<td style="color:var(--v-serial-yes)">✔</td>', N = '<td style="color:var(--v-serial-no)">✘</td>';
   const B = [['Google Chrome', 'Windows, macOS, Linux, ChromeOS', 1], ['Microsoft Edge', 'Windows, macOS, Linux', 1], ['Opera, Vivaldi', 'ordinateur', 1], ['Firefox 151 et plus', 'ordinateur ; autorisation demandée au premier branchement', 1], ['Chrome pour Android', 'tablette + câble USB OTG (non testé avec COPO)', 1], ['Safari', 'Mac, iPhone, iPad', 0], ['Firefox avant 151, Firefox Android, Samsung Internet', '', 0]];
   return '<div class="cnc-box ' + (ok ? 'info' : 'warn') + '" style="margin-top:0"><b class="t">1. Le bon navigateur ?</b>' +
     (ok ? 'Ce navigateur sait parler au port USB ✔. Si la fenêtre de choix du port s’ouvre mais reste vide, voir les pilotes plus bas.' : '<b>Ce navigateur ne sait pas parler au port USB</b> : la machine ne peut pas apparaître. Ouvrez COPO dans un navigateur de la liste ci-dessous.') +
@@ -841,7 +841,7 @@ function tcCard() {
   const P = K.prog; if (!P || !P.tc) return ''; const nm = esc(tName(P.tc.tool)), rd = P.tc.ready;
   return '<div class="cnc-card2 cnc-tc"><div class="cnc-ch"><span>🔧 Changement d’outil</span></div>' + (rd ? '<p style="margin:0 0 6px">Outil demandé : <b>' + nm + '</b>' + (EXT ? '' : ' (T' + P.tc.tool + ')') + '. Besoin de place : remontez avec <b class="cz">Z</b>+.</p>' +
     '<label class="cnc-chk"><input type="checkbox" data-tc="mounted" ' + (P.tc.mounted ? 'checked' : '') + '><span><b>1.</b> Broche arrêtée : montez la <b>' + nm + '</b>, serrez la pince.</span></label>' +
-    '<p class="cnc-s" style="margin:4px 0"><b>2.</b> Fraise au-dessus de la pièce (flèches X Y), puis <b>zéro Z seulement</b> : ' + (P.tc.probed ? '<b style="color:#2e9b5c">✓ Z refait</b>' : '') + '</p>' + tcZCtl() + '<p class="cnc-s cnc-m" style="margin:2px 0 4px">Ne refaites pas X et Y.</p>' +
+    '<p class="cnc-s" style="margin:4px 0"><b>2.</b> Fraise au-dessus de la pièce (flèches X Y), puis <b>zéro Z seulement</b> : ' + (P.tc.probed ? '<b style="color:var(--v-ok)">✓ Z refait</b>' : '') + '</p>' + tcZCtl() + '<p class="cnc-s cnc-m" style="margin:2px 0 4px">Ne refaites pas X et Y.</p>' +
     '<p class="cnc-s" style="margin:4px 0"><b>3.</b> ▶ Reprendre : remontée au Z de sécurité (Z' + f2(tcSafeZ(P.tc), 1) + '), puis le programme continue.</p>' +
     '<div class="cnc-row" style="justify-content:space-between;margin-top:8px"><button class="cnc-btn sm" data-c="stop">Arrêter l’usinage</button><button class="cnc-btn pri" data-c="tcResume" ' + (P.tc.probed ? '' : 'disabled') + '>▶ Reprendre l’usinage</button></div>'
     : '<p class="cnc-m" style="margin:0">Fin des mouvements en cours et arrêt de la broche…</p>') + '</div>';
@@ -1139,10 +1139,10 @@ window.cncOverlay = g => {
   if (K.homed && K.set[130] && K.set[131] && K.set[132]) { // course de la machine, en pointillés
     const tv = [K.set[130], K.set[131], K.set[132]], R = AX.map((a, i) => K.sp[i] > 0 ? [0, tv[i]] : [-tv[i], 0]), m2i = (x, y, z) => rvProj(toV([x - K.wco[0], y - K.wco[1], z - K.wco[2]]));
     const C = [0, 1, 2, 3, 4, 5, 6, 7].map(k => m2i(R[0][k & 1], R[1][(k >> 1) & 1], R[2][(k >> 2) & 1])), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-    g.save(); g.setLineDash([6, 5]); g.strokeStyle = 'rgba(217,72,15,.75)'; g.lineWidth = 1.3; g.beginPath(); for (const [a, b] of E) { g.moveTo(C[a][0], C[a][1]); g.lineTo(C[b][0], C[b][1]); } g.stroke(); g.setLineDash([]);
-    g.fillStyle = 'rgba(217,72,15,.9)'; g.font = '600 11px system-ui'; g.fillText('Course machine ' + tv[0] + ' × ' + tv[1] + ' × ' + tv[2] + ' mm', C[6][0] + 6, C[6][1] - 6); g.restore(); }
+    g.save(); g.setLineDash([6, 5]); g.strokeStyle = tok('--v-course'); g.lineWidth = 1.3; g.beginPath(); for (const [a, b] of E) { g.moveTo(C[a][0], C[a][1]); g.lineTo(C[b][0], C[b][1]); } g.stroke(); g.setLineDash([]);
+    g.fillStyle = tok('--v-course-text'); g.font = '600 11px ' + tok('--v-f-sys'); g.fillText('Course machine ' + tv[0] + ' × ' + tv[1] + ' × ' + tv[2] + ' mm', C[6][0] + 6, C[6][1] - 6); g.restore(); }
   const pts = K.pts, curP = K.prog || !pts ? null : progInfo(); if (pts && !K.prog && curP && curP.pts !== pts) { K.pts = null; K.doneK = -1; K.trail0 = 0; K.finished = false; } // autre programme choisi (parcours, face) : le tracé gris du précédent disparaît
-  if (K.pts && K.doneK >= 0 && allSet()) { g.strokeStyle = 'rgba(150,150,150,.95)'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); const xy = EXT && XD && XD.pts === pts ? XD.xy : null; const k0 = Math.min(K.trail0 || 0, K.doneK); for (let k = k0; k <= K.doneK && k < pts.length; k++) { const s = xy ? [xy[2 * k], xy[2 * k + 1]] : rvProj(toV(pts[k].p)); k > k0 ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); } if (K.prog) { const s = rvProj(toV(wpos())); g.lineTo(s[0], s[1]); } g.stroke(); }
+  if (K.pts && K.doneK >= 0 && allSet()) { g.strokeStyle = tok('--v-done'); g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); const xy = EXT && XD && XD.pts === pts ? XD.xy : null; const k0 = Math.min(K.trail0 || 0, K.doneK); for (let k = k0; k <= K.doneK && k < pts.length; k++) { const s = xy ? [xy[2 * k], xy[2 * k + 1]] : rvProj(toV(pts[k].p)); k > k0 ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); } if (K.prog) { const s = rvProj(toV(wpos())); g.lineTo(s[0], s[1]); } g.stroke(); }
   const p = wpos(), d = curToolDia(), a = rvProj(toV(p)), b = rvProj(toV([p[0], p[1], p[2] + 25])), c = rvProj(toV([p[0], p[1], p[2] + 40])), e = rvProj(toV([p[0], p[1], p[2] + 110])), u = rvProj(toV([p[0] + 10, p[1], p[2]])), v = rvProj(toV([p[0], p[1] + 10, p[2]]));
   const k = Math.max(Math.hypot(u[0] - a[0], u[1] - a[1]), Math.hypot(v[0] - a[0], v[1] - a[1])) / 10;
   g.lineCap = 'butt'; g.globalAlpha = .4; g.strokeStyle = '#4a4f57'; g.lineWidth = Math.max(8, 46 * k); g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(e[0], e[1]); g.stroke(); g.globalAlpha = 1;
