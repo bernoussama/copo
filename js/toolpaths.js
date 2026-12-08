@@ -615,6 +615,7 @@ function isoLines(V, Mk, nx, ny, cx, cy, lev) {
   for (const k of A.keys()) if (!seen.has(k)) out.push(walk(k));
   return out.filter(pl => pl.length > 1);
 }
+const CUT_HOLE_CW = false; // sens des contours de détourage (vérifié sur un carré : comme le profil extérieur en avalant)
 function buildRelief(p, tool, shapes, M) {
   let warnsF = [];
   if (!S.relief.items.some(i => i.visible && relGrid[i.id])) throw new Error(tr('Aucun relief : importez une image en niveaux de gris ou un STL dans l’onglet Relief.'));
@@ -634,7 +635,7 @@ function buildRelief(p, tool, shapes, M) {
   if (-R.min > st.t + 1e-6) warns.push(trf('Le relief ({d} mm) est plus épais que le brut ({t} mm) : le bas sera coupé. Augmentez l’épaisseur du brut.', { d: fr(-R.min, 1), t: fr(st.t, 1) }));
   const surf = S.relief.items.filter(i => i.visible && relGrid[i.id] && relFace(i) === fc && !ign.includes(i.id)); /* surface suivie : reliefs usinés et évités */
   const Hf = fin && surf.every(i => i.mode === 'sub' || (i.kind === 'gen' && i.gen && i.gen.box && !i.clip && i.mode !== 'min')) ? relHeightFn(surf, fc === 2) : null; // reliefs générés : hauteur lue sans la grille du calcul
-  const alw0 = fin ? 0 : Math.max(0, +p.rlAllow || 0), TR = toolOnRelief(R, H, alw0 > 0 ? { ...tool, dia: D + 2 * alw0 } : tool, floor, Hf), hc = TR.hc, zAt = fin ? TR.zAtFine : TR.zAt; // finition : outil posé exactement (pas de festons sur les pentes)
+  const alw0 = fin || p.rlOp === 'cut' ? 0 : Math.max(0, +p.rlAllow || 0), TR = toolOnRelief(R, H, alw0 > 0 ? { ...tool, dia: D + 2 * alw0 } : tool, floor, Hf), hc = TR.hc, zAt = fin ? TR.zAtFine : TR.zAt; // finition : outil posé exactement (pas de festons sur les pentes)
   // limite d'usinage : masque sur la grille (contour du modèle, du brut ou tracés sélectionnés), puis décalage
   const bound = p.rlBound || (shapes.some(sh => sh.closed) ? 'sel' : 'model'), N = nx * ny; let Bm = new Uint8Array(N);
   if (bound === 'stock') Bm.fill(1);
@@ -642,6 +643,26 @@ function buildRelief(p, tool, shapes, M) {
     for (let j = 0; j < ny; j++) { const y = j * cy, xs = []; for (const a of loops) for (let k = 0; k < a.length; k++) { const A = a[k], B = a[(k + 1) % a.length]; if ((A[1] <= y) !== (B[1] <= y)) xs.push(A[0] + (y - A[1]) * (B[0] - A[0]) / (B[1] - A[1])); } xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil(xs[k] / cx)), i1 = Math.min(nx - 1, Math.floor(xs[k + 1] / cx)); for (let i = i0; i <= i1; i++) Bm[j * nx + i] = 1; } } }
   else Bm = R.M;
   const off = (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0); // bord de l'outil dans la limite : on rentre d'un rayon ; à l'extérieur : on sort d'un rayon (bord du relief fini proprement)
+  if (p.rlOp === 'cut') { // détourage : la fraise tourne autour de la pièce, à l'extérieur, par paliers jusqu'au joint (ou à travers le brut), en laissant les ponts
+    const Hs = (x, y) => { const i = Math.max(0, Math.min(nx - 1, Math.round(x / cx))), j = Math.max(0, Math.min(ny - 1, Math.round(y / cy))); return H[j * nx + i]; }, rT = D / 2, rOff = rT + Math.max(0.05, cx), through = p.rlCutD === 'through', mart = Math.max(0, +p.rlMart || 0), ovl = 0.5;
+    const f = new Float64Array(N); for (let q = 0; q < N; q++) f[q] = R.M[q] ? 0 : Infinity; relEDT(f, nx, ny); const g = new Float32Array(N); let any = 0; for (let q = 0; q < N; q++) if (f[q] * cx <= rOff) { g[q] = 1; any = 1; } if (!any) throw new Error(tr('Ce relief n’a pas d’emprise sur le brut.'));
+    let loops = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true).map(l => l.map(q => [(q[0] - 0.5) * cx, (q[1] - 0.5) * cy])).filter(l => l.length > 2 && Math.abs(area(l)) > rT * rT);
+    // ponts dans le repère de cette face : rectangle (élargi du rayon de l'outil) et hauteur du dessus
+    const tabs = [], fy = st.flip === 'y', two = new Set(); for (const it of its) { if (relFace(it) !== fc) continue; const m = relTabsAny(it); if (!m) continue; if (relTwo(m)) two.add(m.id);
+      for (const T of relTabRects(m)) { const top = relTwo(m) ? (fc === 2 ? -st.t - T.zb : T.zt) : T.zt; let c0 = T.c, n = T.n, t = T.t; if (fc === 2) { c0 = flipPt(c0); n = fy ? [-n[0], n[1]] : [n[0], -n[1]]; t = fy ? [-t[0], t[1]] : [t[0], -t[1]]; } tabs.push({ c: c0, n, t, d0: T.d0 - rT, d1: T.d1 + rT, h: T.h + rT, top }); } }
+    const twoAll = its.some(it => relFace(it) === fc && (relTwo(it) || it.twin)), tabZ = (x, y) => { let z = -Infinity; for (const T of tabs) { const px = x - T.c[0], py = y - T.c[1], d = px * T.n[0] + py * T.n[1], e = px * T.t[0] + py * T.t[1]; if (d >= T.d0 && d <= T.d1 && Math.abs(e) <= T.h && T.top > z) z = T.top; } return z; };
+    const zT = (x, y) => { let z = through ? -st.t - mart : Math.min(0, Hs(x, y)) - (twoAll ? ovl : 0); /* hors de la pièce : le fond (joint), lu sous le centre de l'outil */ const tz = tabZ(x, y); if (tz > z) z = tz; return Math.min(0, z); };
+    // sens avalant autour de la pièce ; trous (pièce ajourée) dans l'autre sens
+    const ds = Math.max(0.1, Math.min(0.5, D / 4)), res = l => { const o = []; for (let k = 0; k < l.length; k++) { const A = l[k], B = l[(k + 1) % l.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.ceil(L / ds)); for (let j = 0; j < n; j++) o.push([A[0] + (B[0] - A[0]) * j / n, A[1] + (B[1] - A[1]) * j / n]); } return o; };
+    loops = loops.map(l => { const inner = loops.some(o => o !== l && Math.abs(area(o)) > Math.abs(area(l)) && pip(l[0], o)), cw = area(l) < 0, want = inner ? CUT_HOLE_CW : !CUT_HOLE_CW; return res(cw === want ? l : l.slice().reverse()).map(q => [q[0], q[1], zT(q[0], q[1])]); });
+    const ps = +p.pass > 0 ? +p.pass : (+tool.pass || D / 2); let zmin = 0; for (const l of loops) for (const q of l) zmin = Math.min(zmin, q[2]); const lv = depthLevels(-zmin, ps);
+    const mb = new MB(M), feed = tool.feed, plunge = tool.plunge; let n = 0;
+    for (const l of loops) { let started = false; for (const L of lv) { const P = l.map(q => [q[0], q[1], Math.max(L, q[2])]); if (P.every(q => q[2] > -1e-6) && L < 0) continue; if (!started) { mb.approach(P[0][0], P[0][1], P[0][2], plunge); started = true; } else mb.g1(P[0][0], P[0][1], P[0][2], plunge);
+        for (let k = 1; k <= P.length; k++) { const q = P[k % P.length]; mb.g1(q[0], q[1], q[2], q[2] < mb.z - 1e-6 ? plunge : feed); } n++; }
+      mb.up(M.clearZ); }
+    if (tabs.length) warns.push(trf('{n} pont(s) d’attache laissé(s) : coupez-les à la fin pour libérer la pièce.', { n: tabs.length }));
+    return { moves: mb.m, warns, info: tr('détourage') + ' · ' + loops.length + ' ' + tr('contour(s)') + ' · ' + lv.length + ' ' + tr('paliers') + ' · ' + tr('prof. max') + ' ' + fr(-zmin, 2) + ' mm' };
+  }
   const Bm0 = Bm; // limite avant le décalage du bord de l'outil (contours décalés : décalage appliqué à la distance, sans marches)
   if (Math.abs(off) > 1e-6) { const f = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, edge = i === 0 || j === 0 || i === nx - 1 || j === ny - 1; f[q] = (off > 0 ? Bm[q] : (!Bm[q] || edge)) ? 0 : Infinity; } relEDT(f, nx, ny); const r = Math.abs(off) / cx, B2 = new Uint8Array(N); for (let i = 0; i < N; i++) B2[i] = off > 0 ? (Bm[i] || f[i] <= r ? 1 : 0) : (Bm[i] && f[i] > r ? 1 : 0); Bm = B2; }
   const spans = (A, B) => { // intervalles [t0,t1] de la ligne A->B à l'intérieur de la limite

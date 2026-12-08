@@ -686,3 +686,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .tabs{border-bottom:0;padding-bottom:1px;box-shadow:inset 0 -1px 0 var(--line)}
 .seg.strat5{grid-template-columns:repeat(5,minmax(0,1fr))} /* 1.591 : 5 stratégies de poche (adaptative) */
 .viewsw .vboth{display:flex;align-items:center;padding:2px 8px}.viewsw .vboth svg{width:16px;height:16px} /* 1.593 : bouton 2D + 3D du sélecteur de vues */
+.seg.strat.srow.strat3 button{flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:4px;padding:6px 2px 5px}.seg.strat.srow.strat3 i{width:100%;max-width:60px} /* 1.599 : relief, trois opérations (ébauche, finition, détourage) */

@@ -105,7 +105,7 @@ async function loadImgData() { try { for (const r of await idbGetImgs()) { if (r
 function imgAct(a) {
   if (a === 'relImg') { $('#fRelImg').click(); return true; }
   if (a === 'relStl') { $('#fRelStl').click(); return true; }
-  if (a === 'relTabAuto') { relSet(i => { if (relTwo(i) && i.tabs) relTabAuto(i); }); return true; }
+  if (a === 'relTabAuto') { relSet(i => { if (i.tabs) relTabAuto(i); }); return true; }
   if (a === 'relJzAuto') { relSet(i => { if (relTwo(i)) { i.two.user = false; rvReraster(i, true); } }); return true; }
   if (a === 'relFit') { relSet(i => { const st = S.stock, k = Math.min(st.w / i.w, st.h / i.h) * 0.98; if ($('#rlLock').checked) i.zH *= k; i.w *= k; i.h *= k; i.rot = 0; i.x = st.w / 2; i.y = st.h / 2; }); return true; }
   if (a === 'relClip') { const it = relCur(); if (!it) return true; relClipPick = it.id; S.sel.clear(); (it.clip || []).forEach(id => { if (shapeById(id)) S.sel.add(id); }); renderSel(); if (S.ui.tool !== 'select') setTool('select'); relPanel(true); draw(); return true; }

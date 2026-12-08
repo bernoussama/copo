@@ -8,8 +8,8 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const fr = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
 const clone = o => JSON.parse(JSON.stringify(o));
 // nom automatique d'un parcours : calque_fonction_fraise (ex. femelle_degagement_6mm, femelle_vcarve_90deg)
-const TPN_FN = { fr: { 'profile:out': 'profil-ext', 'profile:in': 'profil-int', 'profile:on': 'profil-ligne', pocket: 'poche', vcarve: 'vcarve', drill: 'percage', thread: 'filetage', clr: 'degagement', rough: 'ebauche', rest: 'reprise', 'relief:rough': 'ebauche-relief', 'relief:finish': 'finition-relief' },
-  en: { 'profile:out': 'profile-out', 'profile:in': 'profile-in', 'profile:on': 'profile-on', pocket: 'pocket', vcarve: 'vcarve', drill: 'drill', thread: 'thread', clr: 'clearance', rough: 'roughing', rest: 'rest', 'relief:rough': 'relief-rough', 'relief:finish': 'relief-finish' } };
+const TPN_FN = { fr: { 'profile:out': 'profil-ext', 'profile:in': 'profil-int', 'profile:on': 'profil-ligne', pocket: 'poche', vcarve: 'vcarve', drill: 'percage', thread: 'filetage', clr: 'degagement', rough: 'ebauche', rest: 'reprise', 'relief:rough': 'ebauche-relief', 'relief:finish': 'finition-relief', 'relief:cut': 'detourage-relief' },
+  en: { 'profile:out': 'profile-out', 'profile:in': 'profile-in', 'profile:on': 'profile-on', pocket: 'pocket', vcarve: 'vcarve', drill: 'drill', thread: 'thread', clr: 'clearance', rough: 'roughing', rest: 'rest', 'relief:rough': 'relief-rough', 'relief:finish': 'relief-finish', 'relief:cut': 'relief-cutout' } };
 function tpnTool(t) { if (!t) return '?'; const n = v => String(+(+v).toFixed(3)).replace('.', LANG === 'fr' ? ',' : '.'); return t.type === 'v' ? n(t.angle) + 'deg' : n(t.dia) + 'mm'; }
 function tpnLayer(ids, rids) { const sh = (ids || []).map(id => S.shapes.find(x => x.id === id)).find(Boolean); if (sh) { const l = S.layers.find(x => x.id === sh.layer); if (l) return l.name.trim().replace(/\s+/g, '-'); } const r = (rids || []).map(id => S.relief.items.find(x => x.id === id)).find(Boolean); return r ? String(r.name || 'relief').trim().replace(/\s+/g, '-') : (LANG === 'fr' ? 'calque' : 'layer'); }
 /* copie d'un parcours (et de ses parcours liés : dégagement, reprise), placée juste après, ouverte pour changer quelques réglages */
@@ -23,7 +23,7 @@ function tpDuplicate(tp) {
   renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin'); toast(trf('Parcours dupliqué : « {n} ». Changez l’outil ou les réglages, puis appliquez.', { n: c.name }));
 }
 function tpAutoName(fn, layer, tool, face, except) { const F = TPN_FN[LANG === 'fr' ? 'fr' : 'en']; let b = (face === 2 ? 'F2_' : '') + layer + '_' + (F[fn] || fn) + '_' + tpnTool(tool), nm = b, k = 2; while (S.tps.some(x => x !== except && x.name === nm)) nm = b + '_' + k++; return nm; }
-function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'out') : type === 'relief' ? 'relief:' + (p.rlOp === 'finish' ? 'finish' : 'rough') : type === 'pocket' && p.rest ? 'rest' : type; }
+function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'out') : type === 'relief' ? 'relief:' + (p.rlOp === 'finish' ? 'finish' : p.rlOp === 'cut' ? 'cut' : 'rough') : type === 'pocket' && p.rest ? 'rest' : type; }
 const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', relief: 'Relief' };
 const SIDE_LBL = { out: 'extérieur', in: 'intérieur', on: 'sur la ligne' };
 const LS_P = window.COPO_TEST ? 'copotest:' : ''; // version test (test.html) : machines, projet et réglages gardés à part de la version normale
@@ -67,7 +67,7 @@ const toolDef = ok => S.tools.find(t => ok(t) && t.type === 'flat' && Math.abs(t
 const profDepth = () => S.stock && +S.stock.t > 0 && !(S.stock.rotary && S.stock.rotary.on) ? +(+S.stock.t).toFixed(3) : 6; // profil : par défaut toute l'épaisseur du brut
 // relief : fraise proposée = la plus proche de 6 mm (droite en ébauche, hémisphérique en finition, sinon conique à bout rond)
 const relToolDef = fin => { const near = L => L.sort((a, c) => Math.abs(a.dia - 6) - Math.abs(c.dia - 6) || a.dia - c.dia)[0]; return fin ? near(S.tools.filter(t => t.type === 'ball')) || near(S.tools.filter(t => t.type === 'v' && +t.tipR > 0)) : near(S.tools.filter(t => t.type === 'flat')); };
-const newForm = () => ({ type: 'profile', name: '', vstart: 0, roughTool: '', restFrom: '', toolId: (toolDef(t => t.type === 'flat' || t.type === 'ball') || S.tools[0] || {}).id, side: 'out', depth: profDepth(), pass: '', stepPct: '', surc: 0, allow: 0, finish: 'none', dir: 'climb', entry: 'rampzz', rlEntry: 'rampzz', rampLen: '', arcR: 5, vstep: 0.1, clrTool: '', peck: 0, dwell: 0, openSide: 'on', face: 'auto', tabs: false, proj: false, coneW: false, npass: 1, over: 40, tabN: 4, tabL: 8, tabH: 2, tabShape: 'rect', tabMode: 'auto', tabPts: null, strategy: 'rings', rasterAng: 0, rest: false, restTool: '', helixPitch: '', helixD: '', helixHoles: false, thSide: 'in', thPitch: 1.25, thD: 0, thHand: 'R', thPasses: 2, thStarts: 1, thClear: 0, rlOp: 'rough', rlStep: 40, rlAng: 0, rlAllow: 0.5, rlCross: false, rlBound: 'model', rlOff: 0, rlRStrat: 'z', rlFStrat: 'raster', rlDir: 'climb', rlFrom: 'out', rlItems: null, rlIgnore: null, rlAvoidM: 0, rlEdge: 'inside' });
+const newForm = () => ({ type: 'profile', name: '', vstart: 0, roughTool: '', restFrom: '', toolId: (toolDef(t => t.type === 'flat' || t.type === 'ball') || S.tools[0] || {}).id, side: 'out', depth: profDepth(), pass: '', stepPct: '', surc: 0, allow: 0, finish: 'none', dir: 'climb', entry: 'rampzz', rlEntry: 'rampzz', rampLen: '', arcR: 5, vstep: 0.1, clrTool: '', peck: 0, dwell: 0, openSide: 'on', face: 'auto', tabs: false, proj: false, coneW: false, npass: 1, over: 40, tabN: 4, tabL: 8, tabH: 2, tabShape: 'rect', tabMode: 'auto', tabPts: null, strategy: 'rings', rasterAng: 0, rest: false, restTool: '', helixPitch: '', helixD: '', helixHoles: false, thSide: 'in', thPitch: 1.25, thD: 0, thHand: 'R', thPasses: 2, thStarts: 1, thClear: 0, rlOp: 'rough', rlCutD: 'joint', rlMart: 0.3, rlStep: 40, rlAng: 0, rlAllow: 0.5, rlCross: false, rlBound: 'model', rlOff: 0, rlRStrat: 'z', rlFStrat: 'raster', rlDir: 'climb', rlFrom: 'out', rlItems: null, rlIgnore: null, rlAvoidM: 0, rlEdge: 'inside' });
 
 // ---------- calques et formes ----------
 const layerOf = s => S.layers.find(l => l.id === s.layer) || S.layers[0];
@@ -652,14 +652,17 @@ function cmImage() {
 function cmRelief(in3d) {
   const it = relCur(); if (!it) return null;
   const finish = () => { tpNew('relief'); const b = document.querySelector('#tpForm [data-f="rlOp"] button[value="finish"]'); if (b) b.click(); };
-  const tw = relTwo(it) && relTwinOf(it), face = (id, fin) => { tpNew('relief'); Object.assign(S.form, { rlItems: [id], rlIgnore: null, rlBound: 'model', rlEdge: 'outside' }); renderForm(); if (fin) { const b = document.querySelector('#tpForm [data-f="rlOp"] button[value="finish"]'); if (b) b.click(); } }; // pièce en deux faces : un parcours par face, limité à la pièce, bord de l'outil à l'extérieur (les ponts et le cadre restent)
+  const tw = relTwo(it) && relTwinOf(it), face = (id, fin) => { tpNew('relief'); Object.assign(S.form, { rlItems: [id], rlIgnore: null, rlBound: 'model', rlEdge: 'outside' }); renderForm(); if (fin) { const b = document.querySelector('#tpForm [data-f="rlOp"] button[value="' + (fin === 'cut' ? 'cut' : 'finish') + '"]'); if (b) b.click(); } }; // pièce en deux faces : un parcours par face, limité à la pièce, bord de l'outil à l'extérieur (les ponts et le cadre restent)
   const L = tw ? [
     { label: 'Ébauche face 1 (dessus)', ico: 'mach', fn: () => face(it.id, false) },
     { label: 'Ébauche face 2 (dessous)', fn: () => face(tw.id, false) },
     { label: 'Finition face 1 (dessus)', fn: () => face(it.id, true) },
-    { label: 'Finition face 2 (dessous)', fn: () => face(tw.id, true) }] : [
+    { label: 'Finition face 2 (dessous)', fn: () => face(tw.id, true) },
+    { label: 'Détourage face 1 (dessus)', fn: () => face(it.id, 'cut') },
+    { label: 'Détourage face 2 (dessous)', fn: () => face(tw.id, 'cut') }] : [
     { label: 'Parcours d’ébauche', ico: 'mach', fn: () => tpNew('relief') },
-    { label: 'Parcours de finition', fn: finish }];
+    { label: 'Parcours de finition', fn: finish },
+    { label: 'Détourage', fn: () => face(it.id, 'cut') }];
   L.push(
     { label: 'Parcours de profil (détourer)', fn: () => tpNew('profile') },
     { label: 'Créer le contour', ico: 'traceOutline', fn: () => relOutline(it) },
@@ -831,7 +834,7 @@ let gcDirty = true;
 const shapeHash = (() => { const W = new WeakMap(); return s => { const P = s.pts || []; let h = W.get(P); if (h === undefined) { h = P.length * 0.913 + (s.closed ? 0.5 : 0); for (let i = 0; i < P.length; i++) h += P[i][0] * (1.37 + (i % 7) * 0.011) + P[i][1] * (2.11 + (i % 5) * 0.017); W.set(P, h); } return h; }; })();
 function tpSig(tp) {
   const par = tp.vclrOf ? S.tps.find(x => x.id === tp.vclrOf) : null, src = par || tp, ids = src.shapeIds || []; let h = 0; for (const id of ids) { const sh = shapeById(id); h += sh ? shapeHash(sh) : 7.7; }
-  const rel = tp.type === 'relief' || src.p.proj || src.p.ilRel || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut, relTwo(i) ? [i.two.jz, i.tabs && i.tabs.on ? i.tabs : 0] : 0])]) : '';
+  const rel = tp.type === 'relief' || src.p.proj || src.p.ilRel || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut, [relTwo(i) ? i.two.jz : 0, i.tabs && i.tabs.on ? i.tabs : 0]])]) : '';
   return JSON.stringify([tp.type, tp.toolId, tp.face, tp.p, tp.relIds, S.tools.find(t => t.id === tp.toolId), S.stock, S.machine, h.toFixed(5), ids.length, rel, par ? [par.p, par.toolId, par.face, S.tools.find(t => t.id === ((par.p || {}).clrTool || (par.p || {}).roughTool)), vcClrIds(par.p || {}).map(i => S.tools.find(t => t.id === i)), tp.clrIdx || 0] : 0, S.tools.find(t => t.id === (tp.p || {}).roughTool) || 0, (q => q ? [q.toolId, q.p.allow, q.p.finish, S.tools.find(t => t.id === q.toolId), S.tps.indexOf(q) > S.tps.indexOf(tp)] : 0)(tp.p && tp.p.restFrom && S.tps.find(x => x.id === tp.p.restFrom)), tp.p && tp.p.ilRel ? (f => f ? [tpSig(f), S.tps.filter(x => x.type === 'pocket' && x.p && x.p.proj && !x.p.ilRel && x.visible !== false).map(tpSig)] : 0)(S.tps.find(x => x !== tp && x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'fem')) : 0, tp.p && tp.p.ilRel && tp.p.ilRole === 'male' ? S.tps.filter(x => x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'maleRough' && x.visible !== false && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x.toolId, x.p.ilAllow, (S.tools.find(t => t.id === x.toolId) || {}).dia]) : 0]);
 }
 const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer'];
