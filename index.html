@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.593">
-<link rel="stylesheet" href="css/copo.css?v=1.593">
+<link rel="stylesheet" href="css/machine.css?v=1.594">
+<link rel="stylesheet" href="css/copo.css?v=1.594">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -526,6 +526,11 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
               <label id="rlRyRow" title="Bascule le modèle autour de l’axe Y (STL seulement)">Angle Y (°)<input type="number" id="rlRy" step="1"></label>
               <label title="Rotation à plat, autour de l’axe Z">Angle Z (°)<input type="number" id="rlR" step="1"></label>
             </div>
+            <div id="rlTwoBox">
+              <label class="chk" title="Le modèle est usiné des deux côtés : le dessus en face 1, puis la pièce est retournée et le dessous est usiné en face 2. Le plan de joint sépare les deux faces."><input type="checkbox" id="rlTwo"> Pièce en deux faces (usiner aussi le dessous)</label>
+              <div class="g2" id="rlJzRow"><label title="Hauteur du plan de joint, mesurée depuis le bas du modèle. Se déplace aussi dans la vue 3D avec la poignée du plan.">Plan de joint (depuis le bas)<input data-u="len" type="number" id="rlJz" step="0.1" min="0"></label><button data-act="relJzAuto" title="Place le plan de joint à la section la plus large du modèle (moins de contre-dépouilles)">Section la plus large</button></div>
+              <p class="hint" id="rlTwoInfo"></p>
+            </div>
             <label>Adoucissement <span id="rlSv" class="mono"></span><input type="range" id="rlS" min="0" max="8" step="1"></label>
             <div class="rlclip"><span id="rlClipT" class="hint"></span><div class="row" id="rlClipA"><button data-act="relClip" title="Limite le relief à l’intérieur des vecteurs fermés choisis (vecteurs intérieurs : trous)">Limiter par des vecteurs…</button><button data-act="relUnclip" id="rlUnclip">Retirer la limite</button></div><div class="row" id="rlClipB" hidden><button data-act="relClipOk" class="primary" id="rlClipOk">Valider la limite</button><button data-act="relClipNo">Annuler</button></div></div>
             <div class="row"><button data-act="relOutline" class="primary" title="Crée un vecteur fermé sur le pourtour du relief sélectionné, pour le détourer">Créer le contour</button><button data-act="relFit">Ajuster au brut</button><button data-act="relCenter">Centrer</button></div>
@@ -770,7 +775,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.593</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.594</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1225,28 +1230,28 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.593', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.594', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.593"></script>
-<script src="js/core.js?v=1.593"></script>
-<script src="js/geometry.js?v=1.593"></script>
-<script src="js/toolpaths.js?v=1.593"></script>
-<script src="js/gcode.js?v=1.593"></script>
-<script src="js/shapes.js?v=1.593"></script>
-<script src="js/app.js?v=1.593"></script>
-<script src="js/drawing.js?v=1.593"></script>
-<script src="js/pcb.js?v=1.593"></script>
-<script src="js/ui.js?v=1.593"></script>
-<script src="js/gadgets.js?v=1.593"></script>
-<script src="js/panels.js?v=1.593"></script>
-<script src="js/simulation.js?v=1.593"></script>
-<script src="js/relief.js?v=1.593"></script>
-<script src="js/startup.js?v=1.593"></script>
-<script src="js/machine.js?v=1.593"></script>
+<script src="lang/en.js?v=1.594"></script>
+<script src="js/core.js?v=1.594"></script>
+<script src="js/geometry.js?v=1.594"></script>
+<script src="js/toolpaths.js?v=1.594"></script>
+<script src="js/gcode.js?v=1.594"></script>
+<script src="js/shapes.js?v=1.594"></script>
+<script src="js/app.js?v=1.594"></script>
+<script src="js/drawing.js?v=1.594"></script>
+<script src="js/pcb.js?v=1.594"></script>
+<script src="js/ui.js?v=1.594"></script>
+<script src="js/gadgets.js?v=1.594"></script>
+<script src="js/panels.js?v=1.594"></script>
+<script src="js/simulation.js?v=1.594"></script>
+<script src="js/relief.js?v=1.594"></script>
+<script src="js/startup.js?v=1.594"></script>
+<script src="js/machine.js?v=1.594"></script>
 
 </body>
 </html>

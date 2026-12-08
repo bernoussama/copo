@@ -938,7 +938,7 @@ async function clipPasteRel(C) {
   const D = r && r.src && r.src.t === C.t ? r.src : null; if (!D) return toast(tr('Le relief copié n’a pas été retrouvé : copiez-le de nouveau.'));
   const other = C.src !== WID, d = other ? 0 : 10 * ++clipN, c = JSON.parse(JSON.stringify(D.it)); delete c.id; c.name = other ? D.it.name : D.it.name + ' ' + tr('(copie)'); c.x = (+c.x || 0) + d; c.y = (+c.y || 0) - d; if (c.kind === 'image') c.linked = false;
   const g = relUnpack(D.g); if (!g) return toast(tr('Le relief copié n’a pas été retrouvé : copiez-le de nouveau.'));
-  if (curTab !== 'relief') setTab('relief'); relAdd(c, g); if (D.mesh) { relMesh[c.id] = D.mesh; idbPutImg('relm_' + c.id, D.mesh).catch(() => { }); }
+  if (curTab !== 'relief') setTab('relief'); relAdd(c, g); if (D.mesh) { relMesh[c.id] = D.mesh; idbPutImg('relm_' + c.id, D.mesh).catch(() => { }); if (relTwo(c)) relTwinRaster(c, true); }
   toast(d ? trf('Relief collé, décalé de {d} mm.', { d }) : tr('Relief collé au même endroit.')); }
 // ---- copier-coller de parcours et de calques, aussi d'une fenêtre de COPO à l'autre (issue 45) ----
 // calque d'arrivée d'un vecteur venu d'une autre fenêtre : le calque du même nom, sinon il est créé (même couleur)

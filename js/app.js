@@ -569,7 +569,7 @@ function placeRelBar() {
   bar.hidden = false; const hw = host.clientWidth, hh = host.clientHeight, bw = bar.offsetWidth || 320, bh = bar.offsetHeight || 40;
   bar.style.left = Math.max(bw / 2 + 6, Math.min(hw - bw / 2 - 6, RELBAR.x)) + 'px'; bar.style.top = Math.max(6, Math.min(hh - bh - 6, RELBAR.y + 18)) + 'px';
 }
-function relDup() { const it = relCur(); if (!it) return; const g = relGrid[it.id]; if (!g) return toast(tr('Relief encore en chargement.')); const c = JSON.parse(JSON.stringify(it)); delete c.id; c.name = it.name + ' ' + tr('(copie)'); c.x = it.x + 10; c.y = it.y - 10; if (c.kind === 'image') c.linked = false; const oldMesh = relMesh[it.id]; relAdd(c, typeof structuredClone === 'function' ? structuredClone(g) : g); if (oldMesh) { relMesh[c.id] = oldMesh; idbPutImg('relm_' + c.id, oldMesh).catch(() => { }); } toast(tr('Relief dupliqué (décalé de 10 mm).')); }
+function relDup() { const it = relCur(); if (!it) return; const g = relGrid[it.id]; if (!g) return toast(tr('Relief encore en chargement.')); const c = JSON.parse(JSON.stringify(it)); delete c.id; c.name = it.name + ' ' + tr('(copie)'); c.x = it.x + 10; c.y = it.y - 10; if (c.kind === 'image') c.linked = false; const oldMesh = relMesh[it.id]; relAdd(c, typeof structuredClone === 'function' ? structuredClone(g) : g); if (oldMesh) { relMesh[c.id] = oldMesh; idbPutImg('relm_' + c.id, oldMesh).catch(() => { }); if (relTwo(c)) relTwinRaster(c, true); } toast(tr('Relief dupliqué (décalé de 10 mm).')); }
 
 
 // ===== menu du clic droit (2D et 3D) =====

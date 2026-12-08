@@ -31,7 +31,7 @@ function relAtLocal(it, lu, lv) { const f = relSrc(it), g = relGrid[it.id]; if (
 // matière du relief au point local ou tout près (rayon r) : un STL ajouré ou une fine gravure reste facile à attraper
 function relNear(it, lu, lv, r) { if (relAtLocal(it, lu, lv) === relAtLocal(it, lu, lv)) return true; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; for (const rr of [r * 0.5, r]) { const v = relAtLocal(it, lu + rr * Math.cos(a), lv + rr * Math.sin(a)); if (v === v) return true; } } return false; }
 function relPickAt(p, r) { let best = null, ba = Infinity; // parmi les reliefs qui ont de la matière sous le curseur (ou tout près), le plus petit : souvent celui posé sur l'autre
-  for (let k = S.relief.items.length - 1; k >= 0; k--) { const it = S.relief.items[k]; if (!it.visible || !relGrid[it.id] || relLinked(it)) continue; const l = imgLocal(it, p); if (Math.abs(l[0]) > it.w / 2 || Math.abs(l[1]) > it.h / 2) continue; if (!relNear(it, l[0], l[1], r)) continue; const a = it.w * it.h; if (a < ba) { ba = a; best = it; } }
+  for (let k = S.relief.items.length - 1; k >= 0; k--) { const it = S.relief.items[k]; if (it.twin || !it.visible || !relGrid[it.id] || relLinked(it)) continue; const l = imgLocal(it, p); if (Math.abs(l[0]) > it.w / 2 || Math.abs(l[1]) > it.h / 2) continue; if (!relNear(it, l[0], l[1], r)) continue; const a = it.w * it.h; if (a < ba) { ba = a; best = it; } }
   return best; }
 function relHit(p) { if (!S.relief || S.relief.show === false) return null; return relPickAt(p, Math.max(1.5, 6 / S.view.s)); }
 var RXF = false; // 2e clic sur l'élément sélectionné : poignées de taille et de rotation
@@ -49,7 +49,7 @@ function relHandleAt(X, Y) {
 var relLastSel = null, relClipPick = null;
 let relMulti = new Set(); // reliefs choisis en plus (Maj + clic), pour aligner et répartir
 function relSelIds() { const ids = [...relMulti]; if (S.relSel && !ids.includes(S.relSel)) ids.push(S.relSel); return ids.filter(id => S.relief.items.some(i => i.id === id)); }
-function selectRel(id, keep) { if (!keep) relMulti.clear(); if (S.relSel !== id) RXF = false; S.relSel = id; if (id) relLastSel = id; if (id) { S.sel.clear(); S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } renderSel(); } relPanel(); dRefresh(); draw(); }
+function selectRel(id, keep) { id = relMain(id); if (!keep) relMulti.clear(); if (S.relSel !== id) RXF = false; S.relSel = id; if (id) relLastSel = id; if (id) { S.sel.clear(); S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } renderSel(); } relPanel(); dRefresh(); draw(); }
 function drawRelHandles(C) {
   if (relMulti.size && S.relief.show !== false) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); for (const it of relItems()) { if (it.id === S.relSel || !it.visible) continue; const cs = imgFrame(it).corners.map(q => [sx(q[0]), sy(q[1])]); ctx.beginPath(); cs.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.stroke(); } ctx.restore(); }
   const it = typeof relCur === 'function' && relCur(); if (!it || !it.visible || S.relief.show === false || S.ui.tool !== 'select' || relLinked(it)) return;
@@ -150,7 +150,7 @@ function renderImgPanel(soft) {
 // ---------- RELIEF (modélisation 2,5D : carte des hauteurs) ----------
 // chaque élément garde sa grille source (Uint16 : 0 = vide, 1..65535 = hauteur 0..1), posée dans un cadre x, y, w, h, rot comme une image
 var relGrid = {}, relMesh = {}, relSm = new Map(), relDirty = true, relCache = null;
-var relCur = () => S.relSel && S.relief.items.find(i => i.id === S.relSel);
+var relCur = () => { const id = S.relSel && relMain(S.relSel); return id && S.relief.items.find(i => i.id === id); };
 function relPack(g) { const b = new Uint8Array(g.d.buffer, g.d.byteOffset, g.d.byteLength); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return { nx: g.nx, ny: g.ny, b64: btoa(s) }; }
 function relUnpack(o) { if (!o || !o.b64) return null; const s = atob(o.b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return { nx: o.nx, ny: o.ny, d: new Uint16Array(b.buffer) }; }
 // identifiant de la grille d'un relief : change quand la grille est refaite (profil d'un dôme, d'une extrusion…), pour que les vues se mettent à jour
@@ -178,10 +178,31 @@ function relSample(f, nx, ny, u, v) { // u, v dans [0,1] ; bilinéaire, NaN si v
   if (p00 === p00 && p10 === p10 && p01 === p01 && p11 === p11) return (p00 * (1 - a) + p10 * a) * (1 - b) + (p01 * (1 - a) + p11 * a) * b;
   const n = [[p00, (1 - a) * (1 - b)], [p10, a * (1 - b)], [p01, (1 - a) * b], [p11, a * b]].sort((x, y) => y[1] - x[1])[0][0]; return n;
 }
+// pièce en deux faces (modèle STL) : le relief garde le dessus du modèle, coupé au plan de joint (face 1) ; un jumeau caché, juste après lui dans la liste, porte le dessous (face 2), calculé depuis le maillage
+function relTwo(it) { return !!(it && it.two && !it.twin); }
+function relJz(it) { return relTwo(it) ? Math.max(0, Math.min(1, +it.two.jz || 0)) : 0; } // hauteur du plan de joint, 0..1 depuis le bas du modèle
+function relZH(it) { return (+it.zH || 0) * (relTwo(it) ? 1 - relJz(it) : 1); } // épaisseur réellement occupée par ce relief sur sa face
+function relMain(id) { const x = id && S.relief.items.find(i => i.id === id); return x && x.twin ? x.twin : id; }
+function relTwinOf(it) { return it ? S.relief.items.find(x => x.twin === it.id) || null : null; }
+function relTwinSync() {
+  const A = S.relief.items; let ch = false;
+  for (let k = A.length - 1; k >= 0; k--) { const x = A[k]; if (x.twin && !relTwo(A.find(m => m.id === x.twin))) { A.splice(k, 1); ch = true; } } // jumeau sans relief à deux faces
+  for (let k = 0; k < A.length; k++) { const it = A[k]; if (!relTwo(it)) continue; const tw = relTwinOf(it); if (!tw) continue; const p = relJz(it), zH = +it.zH || 0;
+    if (A[k + 1] !== tw) { A.splice(A.indexOf(tw), 1); A.splice(A.indexOf(it) + 1, 0, tw); ch = true; }
+    it.face = 1; Object.assign(tw, { kind: 'stl', face: 2, name: it.name, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, rx: it.rx, ry: it.ry, orient: it.orient, nat: it.nat, tris: it.tris, visible: it.visible, mode: it.mode || 'add', smooth: it.smooth || 0, invert: false, clip: it.clip ? it.clip.slice() : undefined, zH: zH * p, top: S.stock.t - (+it.top || 0) - zH }); }
+  return ch;
+}
+// rastérise les deux faces depuis le maillage (crée le jumeau au besoin) ; plan de joint automatique (section la plus large) tant qu'on ne l'a pas déplacé
+const relUc = {}; // contre-dépouilles par relief : { nx, ny, u (bit 1 = dessus, 2 = dessous) }
+function relTwinRaster(it, final, R) { const T = relMesh[it.id]; if (!T || !relTwo(it)) return null;
+  R = R || stlRaster(T, it.orient || 'z', it.rx, it.ry, relJz(it)); if (!it.two.user && Math.abs(R.auto - relJz(it)) > 1e-3) { it.two.jz = +R.auto.toFixed(4); R = stlRaster(T, it.orient || 'z', it.rx, it.ry, relJz(it)); }
+  let tw = relTwinOf(it); if (!tw) { tw = { id: it.id + 'f2', twin: it.id }; S.relief.items.splice(S.relief.items.indexOf(it) + 1, 0, tw); } relTwinSync();
+  relUc[it.id] = { nx: R.g.nx, ny: R.g.ny, u: R.uc, jz: relJz(it), auto: R.auto };
+  if (final) { relStore(it.id, R.g); relStore(tw.id, R.g2); } else { relGrid[it.id] = R.g; relSm.delete(it.id); relGrid[tw.id] = R.g2; relSm.delete(tw.id); } return R; }
 // composition sur le brut : H (mm, au-dessus de la base 0), grille de pas « cell »
 // élément lié à une image du dessin : il en reprend le cadre
 function relLinked(it) { return it.kind === 'image' && it.src && it.linked !== false && imgById(it.src) ? imgById(it.src) : null; }
-function relSyncLinks() { if (typeof relSweepSync === 'function') relSweepSync(); for (const it of S.relief.items) { const im = relLinked(it); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; } } }
+function relSyncLinks() { if (typeof relSweepSync === 'function') relSweepSync(); relTwinSync(); for (const it of S.relief.items) { const im = relLinked(it); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; } } }
 function relBox(it) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of imgFrame(it).corners) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }
 // hauteurs absolues (0 = dessus du brut) : chaque élément est placé dans le brut par « haut du brut → haut du relief » (top) et son épaisseur zH
 // face des reliefs (double face) : RELQ null = affichage (face choisie dans « Face affichée ») ; { face: 0 } = tous ; { face: 1|2, flip } = calcul d'un parcours de cette face (flip : repère de la face 2, retourné)
@@ -200,7 +221,7 @@ function reliefCompose(cell, wantMask, maskIds, ext, tight, skipIds) { /* skipId
     if (!relIn(it) || (skipIds && skipIds.includes(it.id))) continue; const f = relSrc(it), g = relGrid[it.id]; if (!f) continue;
     const r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), hw = it.w / 2, hh = it.h / 2, ex = Math.abs(cs) * hw + Math.abs(sn) * hh, ey = Math.abs(sn) * hw + Math.abs(cs) * hh;
     const i0 = Math.max(0, Math.floor((it.x - ex - X0) / cx)), i1 = Math.min(nx - 1, Math.ceil((it.x + ex - X0) / cx)), j0 = Math.max(0, Math.floor((it.y - ey - Y0) / cy)), j1 = Math.min(ny - 1, Math.ceil((it.y + ey - Y0) / cy));
-    const zH = +it.zH || 0, topZ = -(+it.top || 0), bot = topZ - zH, inv = !!it.invert, mode = it.mode || 'add', CL = relClipMask(it, i0, i1, j0, j1, cx, cy, X0, Y0), cw = i1 - i0 + 1, fe = Math.max(1e-6, 0.2 * Math.min(hw, hh));
+    const zH = relZH(it), topZ = -(+it.top || 0), bot = topZ - zH, inv = !!it.invert, mode = it.mode || 'add', CL = relClipMask(it, i0, i1, j0, j1, cx, cy, X0, Y0), cw = i1 - i0 + 1, fe = Math.max(1e-6, 0.2 * Math.min(hw, hh));
     for (let j = j0; j <= j1; j++) { const dy = Y0 + j * cy - it.y; for (let i = i0; i <= i1; i++) { const dx = X0 + i * cx - it.x, lu = dx * cs + dy * sn, lv = -dx * sn + dy * cs; if (Math.abs(lu) > hw || Math.abs(lv) > hh) continue; if (CL && !CL[(j - j0) * cw + (i - i0)]) continue;
       const su = lu / it.w + 0.5, sv = 0.5 - lv / it.h, v = relSample(f, g.nx, g.ny, su, sv); if (v !== v) continue; const h = zH * (inv ? 1 - v : v), q = j * nx + i, cur = H[q];
       if (Mk && (!maskIds || maskIds.includes(it.id)) && (it.kind !== 'image' || relSample(relMaskF(it), g.nx, g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))) >= 0.5)) Mk[q] = 1;
@@ -208,7 +229,7 @@ function reliefCompose(cell, wantMask, maskIds, ext, tight, skipIds) { /* skipId
       H[q] = cur !== cur ? (mode === 'sub' ? topZ - h : bot + h) : mode === 'sub' ? cur - h : mode === 'max' ? Math.max(cur, bot + h) : mode === 'min' ? Math.min(cur, bot + h) : mode === 'blend' ? cur + (bot + h - cur) * w : cur + h; } }
   }
   // fond (zones sans relief) : le bas le plus bas des éléments
-  let base = Infinity; for (const it of S.relief.items) if (relIn(it) && relGrid[it.id] && !(skipIds && skipIds.includes(it.id))) base = Math.min(base, -(+it.top || 0) - (+it.zH || 0)); if (base === Infinity) base = 0;
+  let base = Infinity; for (const it of S.relief.items) if (relIn(it) && relGrid[it.id] && !(skipIds && skipIds.includes(it.id))) base = Math.min(base, -(+it.top || 0) - relZH(it)); if (base === Infinity) base = 0;
   let mx = -Infinity, mn = Infinity; for (let i = 0; i < H.length; i++) { if (H[i] !== H[i]) H[i] = base; if (H[i] > mx) mx = H[i]; if (H[i] < mn) mn = H[i]; }
   if (RELQ && RELQ.flip && !ext && !tight) { // face 2 : grille dans le repère de la pièce retournée (comme les vecteurs, flipPt)
     const fy = st.flip === 'y', mir = A => { if (!A) return; const B = A.slice(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) A[j * nx + i] = fy ? B[j * nx + (nx - 1 - i)] : B[(ny - 1 - j) * nx + i]; }; mir(H); mir(Mk); }
@@ -321,17 +342,24 @@ function relOrMigrate(it) {
 }
 var STL_OR = { z: (x, y, z) => [x, y, z], '-z': (x, y, z) => [x, -y, -z], y: (x, y, z) => [x, -z, y], '-y': (x, y, z) => [x, z, -y], x: (x, y, z) => [y, z, x], '-x': (x, y, z) => [y, -z, -x] };
 // rastérisation vue de dessus : tampon de profondeur (on garde le Z le plus haut)
-function stlRaster(T, orient, rx, ry) {
+function stlRaster(T, orient, rx, ry, two) { /* two (0..1, depuis le bas du modèle) : pièce en deux faces, plan de joint à cette hauteur ; dessus coupé au plan + dessous (g2) + contre-dépouilles (uc) */
   const f0 = STL_OR[orient] || STL_OR.z, ax = (+rx || 0) * Math.PI / 180, ay = (+ry || 0) * Math.PI / 180, cl = v => Math.round(v * 1e12) / 1e12, cxr = cl(Math.cos(ax)), sxr = cl(Math.sin(ax)), cyr = cl(Math.cos(ay)), syr = cl(Math.sin(ay));
   const f = (ax || ay) ? (x, y, z) => { let [a, b, c] = f0(x, y, z); [b, c] = [b * cxr - c * sxr, b * sxr + c * cxr]; [a, c] = [a * cyr + c * syr, -a * syr + c * cyr]; return [a, b, c]; } : f0, n = T.length / 9, P = new Float32Array(T.length); let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let i = 0; i < n * 3; i++) { const q = f(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; if (q[2] < z0) z0 = q[2]; if (q[2] > z1) z1 = q[2]; }
-  const W = x1 - x0, Hh = y1 - y0, Z = Math.max(1e-6, z1 - z0), c = Math.max(W, Hh) / 1023 || 1, nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), zb = new Float32Array(nx * ny).fill(-Infinity);
+  const W = x1 - x0, Hh = y1 - y0, Z = Math.max(1e-6, z1 - z0), c = Math.max(W, Hh) / 1023 || 1, nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), zb = new Float32Array(nx * ny).fill(-Infinity), TW = two !== undefined && two !== null, zl = TW ? new Float32Array(nx * ny).fill(Infinity) : null, jz = TW ? z0 + Math.max(0, Math.min(1, +two || 0)) * Z : 0, tol = Z * 0.004, ca = TW ? new Uint8Array(nx * ny) : null, cb = TW ? new Uint8Array(nx * ny) : null;
   for (let t = 0; t < n; t++) { const o = t * 9, ax = (P[o] - x0) / c, ay = (y1 - P[o + 1]) / c, az = P[o + 2], bx = (P[o + 3] - x0) / c, by = (y1 - P[o + 4]) / c, bz = P[o + 5], qx = (P[o + 6] - x0) / c, qy = (y1 - P[o + 7]) / c, qz = P[o + 8];
     const den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy); if (Math.abs(den) < 1e-12) continue;
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 1e-9)), i1 = Math.min(nx - 1, Math.floor(Math.max(ax, bx, qx) + 1e-9)), j0 = Math.max(0, Math.ceil(Math.min(ay, by, qy) - 1e-9)), j1 = Math.min(ny - 1, Math.floor(Math.max(ay, by, qy) + 1e-9));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l1 = ((by - qy) * (i - qx) + (qx - bx) * (j - qy)) / den, l2 = ((qy - ay) * (i - qx) + (ax - qx) * (j - qy)) / den, l3 = 1 - l1 - l2; if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue; const z = l1 * az + l2 * bz + l3 * qz, q = j * nx + i; if (z > zb[q]) zb[q] = z; } }
-  const d = new Uint16Array(nx * ny); for (let i = 0; i < d.length; i++) d[i] = zb[i] === -Infinity ? 0 : 1 + Math.round((zb[i] - z0) / Z * 65534);
-  return { g: { nx, ny, d }, W, H: Hh, Z, tris: n };
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l1 = ((by - qy) * (i - qx) + (qx - bx) * (j - qy)) / den, l2 = ((qy - ay) * (i - qx) + (ax - qx) * (j - qy)) / den, l3 = 1 - l1 - l2; if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue; const z = l1 * az + l2 * bz + l3 * qz, q = j * nx + i; if (z > zb[q]) zb[q] = z; if (TW) { if (z < zl[q]) zl[q] = z; if (z > jz + tol) { if (ca[q] < 255) ca[q]++; } else if (z < jz - tol && cb[q] < 255) cb[q]++; } } }
+  const d = new Uint16Array(nx * ny); if (!TW) { for (let i = 0; i < d.length; i++) d[i] = zb[i] === -Infinity ? 0 : 1 + Math.round((zb[i] - z0) / Z * 65534); return { g: { nx, ny, d }, W, H: Hh, Z, tris: n }; }
+  // deux faces : dessus au-dessus du plan de joint, dessous en dessous (vu de dessous, mais rangé dans le repère du dessus : la face 2 retourne la grille elle-même)
+  const Z1 = Math.max(1e-6, z1 - jz), Z2 = Math.max(1e-6, jz - z0), d2 = new Uint16Array(nx * ny), U = new Uint8Array(nx * ny), U2 = new Uint8Array(nx * ny);
+  for (let i = 0; i < d.length; i++) { if (zb[i] === -Infinity) continue; d[i] = 1 + Math.round(Math.max(0, zb[i] - jz) / Z1 * 65534); d2[i] = 1 + Math.round(Math.max(0, jz - zl[i]) / Z2 * 65534); U[i] = (ca[i] >= 2 ? 1 : 0) | (cb[i] >= 2 ? 2 : 0); } // contre-dépouille : au moins deux traversées du même côté du plan (vide sous la matière, invisible de ce côté)
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!U[q]) continue; let a = 0, b = 0; for (let v = Math.max(0, j - 1); v <= Math.min(ny - 1, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(nx - 1, i + 1); u++) { const w = U[v * nx + u]; if (w & 1) a++; if (w & 2) b++; } U2[q] = (a >= 5 ? 1 : 0) | (b >= 5 ? 2 : 0); } // sans les traits d'un point (arêtes comptées deux fois)
+  // plan de joint conseillé : la section la plus large (plateau : son milieu)
+  const NB = 200, hist = new Float64Array(NB + 1); for (let i = 0; i < d.length; i++) { if (zb[i] === -Infinity) continue; const a = Math.max(0, Math.floor((zl[i] - z0) / Z * NB)), b = Math.min(NB, Math.ceil((zb[i] - z0) / Z * NB)); hist[a]++; hist[b]--; }
+  let run = 0, mx = 0; const A = new Float64Array(NB); for (let k = 0; k < NB; k++) { run += hist[k]; A[k] = run; if (run > mx) mx = run; } let k0 = -1, k1 = -1, bk0 = 0, bk1 = 0; for (let k = 0; k <= NB; k++) { const on = k < NB && A[k] >= mx * 0.998; if (on && k0 < 0) k0 = k; if (!on && k0 >= 0) { if (k - k0 > bk1 - bk0) { bk0 = k0; bk1 = k; } k0 = -1; } }
+  return { g: { nx, ny, d }, g2: { nx, ny, d: d2 }, uc: U2, W, H: Hh, Z, tris: n, auto: (bk0 + bk1) / 2 / NB };
 }
 // contour d'un relief vu de dessus (son empreinte) en vecteurs fermés, pour le détourer avec un parcours Profil
 // contour d'un relief (boucles fermées, en mm), mis en cache tant que le relief ne change pas
@@ -390,12 +418,18 @@ function relImportStl(file) {
     toast(trf('STL importé à sa taille réelle : {n} triangles, {w} × {h} × {z} mm.', { n: R.tris.toLocaleString(), w: fr(R.W, 1), h: fr(R.H, 1), z: fr(R.Z, 1) }) + relFitWarn(it));
   } catch (e) { toast(e.message || tr('Fichier STL illisible.')); } }, 30); });
 }
+// panneau : pièce en deux faces (STL seulement)
+function relTwoUi(it, set) { const stl = it.kind === 'stl', on = relTwo(it); $('#rlTwoBox').hidden = !stl; if (!stl) return; $('#rlTwo').checked = on; $('#rlJzRow').hidden = !on; $('#rlTwoInfo').hidden = !on; if (!on) return;
+  const zH = +it.zH || 0, p = relJz(it); set('#rlJz', +(p * zH).toFixed(2)); const U = relUcGet(it); let a = 0, b = 0, n = 0; if (U) { const G = relGrid[it.id]; for (let q = 0; q < U.u.length; q++) { if (G && !G.d[q]) continue; n++; if (U.u[q] & 1) a++; if (U.u[q] & 2) b++; } }
+  if (a / (n || 1) < 0.002) a = 0; if (b / (n || 1) < 0.002) b = 0; /* quelques points isolés sur les arêtes du maillage : pas une vraie contre-dépouille */ const pc = v => fr(v / n * 100, 1);
+  $('#rlTwoInfo').textContent = trf('Face 1 : {a} mm au-dessus du plan de joint. Face 2 : {b} mm en dessous (pièce retournée).', { a: fr(zH * (1 - p), 2), b: fr(zH * p, 2) }) + ' ' + (a || b ? trf('Contre-dépouilles (sur le plan : rouge = face 1, orange = face 2) : {a} % de la surface en face 1, {b} % en face 2 ; elles resteront pleines.', { a: pc(a), b: pc(b) }) : tr('Aucune contre-dépouille : tout le modèle est accessible d’un côté ou de l’autre.')); }
+function relUcGet(it) { const U = relUc[it.id], g = relGrid[it.id]; if (U && g && U.nx === g.nx && U.ny === g.ny && Math.abs(U.jz - relJz(it)) < 1e-6) return U; if (!relMesh[it.id] || !relTwo(it)) return null; relTwinRaster(it, false); return relUc[it.id] || null; } // après ouverture d'un projet : recalculé depuis le maillage
 function relPanel(soft) {
   const ul = $('#relList'), box = $('#relProps'); if (!ul) return; if (relVecPick && !relCur()) relVecPick = null; if (typeof rvReq === 'function') rvReq(); const it = relCur(); box.hidden = !it;
   if (it) {
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(it), an), oa = outXY(pa[0], pa[1]); $$('#rlAnchor button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === an));
-    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0)).toFixed(2)); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
+    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0)).toFixed(2)); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
@@ -405,11 +439,11 @@ function relPanel(soft) {
   $('#relShow').checked = S.relief.show !== false;
   if (soft) return; relSummary();
   ul.innerHTML = ''; if (!S.relief.items.length) { ul.innerHTML = '<li class="hint">' + tr('Aucun élément. Importez une image en niveaux de gris ou un modèle STL.') + '</li>'; return; }
-  S.relief.items.forEach((x, k) => {
+  S.relief.items.forEach((x, k) => { if (x.twin) return; /* dessous d'une pièce en deux faces : il suit son relief, pas de ligne à lui */
     const li = document.createElement('li'); li.className = 'imgrow' + (x.id === S.relSel ? ' on' : '');
-    li.innerHTML = '<span class="relk"></span><span></span><button class="fbadge' + (relFace(x) === 2 ? ' f2' : '') + '" data-i="face" title="' + tr('Face usinée : cliquer pour changer (F1 = dessus, F2 = dessous)') + '">' + (relFace(x) === 2 ? 'F2' : 'F1') + '</button><button class="iconbtn" data-i="up" title="' + tr('Monter') + '" aria-label="' + tr('Monter') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 14l5-5 5 5"/></svg></button><button class="iconbtn" data-i="vis" title="' + tr(x.visible ? 'Masquer' : 'Afficher') + '" aria-label="' + tr('Visibilité') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>' + (x.visible ? '<circle cx="12" cy="12" r="3"/>' : '<path d="M4 20L20 4"/>') + '</svg></button><button class="iconbtn" data-i="del" title="' + tr('Supprimer ce relief') + '" aria-label="' + tr('Supprimer ce relief') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>';
+    li.innerHTML = '<span class="relk"></span><span></span><button class="fbadge' + (relFace(x) === 2 ? ' f2' : '') + '" data-i="face" title="' + tr(relTwo(x) ? 'Pièce en deux faces : dessus en face 1, dessous en face 2' : 'Face usinée : cliquer pour changer (F1 = dessus, F2 = dessous)') + '">' + (relTwo(x) ? 'F1+2' : relFace(x) === 2 ? 'F2' : 'F1') + '</button><button class="iconbtn" data-i="up" title="' + tr('Monter') + '" aria-label="' + tr('Monter') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 14l5-5 5 5"/></svg></button><button class="iconbtn" data-i="vis" title="' + tr(x.visible ? 'Masquer' : 'Afficher') + '" aria-label="' + tr('Visibilité') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>' + (x.visible ? '<circle cx="12" cy="12" r="3"/>' : '<path d="M4 20L20 4"/>') + '</svg></button><button class="iconbtn" data-i="del" title="' + tr('Supprimer ce relief') + '" aria-label="' + tr('Supprimer ce relief') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>';
     li.querySelector('.relk').textContent = x.kind === 'stl' ? 'STL' : x.gen ? { dome: 'DÔME', extrude: 'EXTR', sweep: 'RAIL', spin: 'RÉVO', loft: 'RACC' }[x.gen.type] : 'IMG'; li.children[1].textContent = x.name + ' · ' + tr({ add: 'Ajouter', sub: 'Soustraire', max: 'Garder le plus haut', min: 'Garder le plus bas', blend: 'Mélanger' }[x.mode || 'add']);
-    li.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { e.stopPropagation(); if (b.dataset.i === 'del') { S.relSel = x.id; imgAct('relDel'); return; } if (b.dataset.i === 'face') { relSetFace(x, relFace(x) === 2 ? 1 : 2); toast(trf('Relief usiné sur la face {f} : mettez à jour ses parcours.', { f: relFace(x) })); } else if (b.dataset.i === 'vis') x.visible = !x.visible; else if (k > 0) { const A = S.relief.items; [A[k - 1], A[k]] = [A[k], A[k - 1]]; } relBump(); relDirty = true; commit(false); relPanel(); draw(); return; } S.relSel = x.id; relPanel(); draw(); };
+    li.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { e.stopPropagation(); if (b.dataset.i === 'del') { S.relSel = x.id; imgAct('relDel'); return; } if (b.dataset.i === 'face') { if (relTwo(x)) return; relSetFace(x, relFace(x) === 2 ? 1 : 2); toast(trf('Relief usiné sur la face {f} : mettez à jour ses parcours.', { f: relFace(x) })); } else if (b.dataset.i === 'vis') x.visible = !x.visible; else if (k > 0) { const A = S.relief.items; let j = k - 1; while (j > 0 && A[j].twin) j--; [A[j], A[k]] = [A[k], A[j]]; relTwinSync(); } relBump(); relDirty = true; commit(false); relPanel(); draw(); return; } S.relSel = x.id; relPanel(); draw(); };
     li.draggable = true; /* glisser-déposer pour changer l'ordre (la flèche fait monter d'un cran) */
     li.addEventListener('dragstart', e => { relDragId = x.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', x.id); } catch { } li.classList.add('dragging'); });
     li.addEventListener('dragend', () => { relDragId = null; li.classList.remove('dragging'); $$('#relList .dropb, #relList .dropa').forEach(q => q.classList.remove('dropb', 'dropa')); });
@@ -459,6 +493,8 @@ function bindRelPanel() {
   const relTilt = k => relSet(i => { const v = num(k === 'rx' ? '#rlRx' : '#rlRy'); if (!isFinite(v) || i.kind !== 'stl') return; i[k] = ((v % 360) + 540) % 360 - 180; rvReraster(i, true); });
   $('#rlRx').onchange = () => relTilt('rx'); $('#rlRy').onchange = () => relTilt('ry');
   $('#rlZ').onchange = () => relSet(i => { const v = num('#rlZ'); if (v >= 0) i.zH = v; });
+  $('#rlTwo').onchange = e => { const it = relCur(); if (!it) return; if (e.target.checked && !relMesh[it.id]) { e.target.checked = false; return toast(tr('Maillage du modèle absent : réimportez le fichier STL.')); } relSet(i => { if (e.target.checked) { i.two = { jz: 0.5, user: false }; i.face = 1; } else { delete i.two; relTwinSync(); } rvReraster(i, true); }); if (e.target.checked) { const tw = relTwinOf(relCur()); toast(trf('Pièce en deux faces : le dessous sera usiné en face 2 (retournement {a}). Réglez le plan de joint dans la vue 3D.', { a: S.stock.flip === 'y' ? tr('autour de Y') : tr('autour de X') })); if (tw) relSetFace(tw, 2); } };
+  $('#rlJz').onchange = () => relSet(i => { const v = num('#rlJz'), zH = +i.zH || 0; if (!relTwo(i) || !(v >= 0) || !(zH > 0)) return; i.two.jz = Math.max(0, Math.min(1, v / zH)); i.two.user = true; rvReraster(i, true); });
   $('#rlS').oninput = () => { $('#rlSv').textContent = $('#rlS').value; }; $('#rlS').onchange = () => relSet(i => { i.smooth = +$('#rlS').value; });
   $('#rlMode').onchange = () => relSet(i => { i.mode = $('#rlMode').value; }); $('#rlInv').onchange = () => relSet(i => { i.invert = $('#rlInv').checked; });
   $('#rlCut').onchange = () => relSet(i => { i.cut = $('#rlCut').checked ? +$('#rlCutS').value || 8 : 0; }); $('#rlCutS').oninput = () => { $('#rlCutv').textContent = $('#rlCutS').value + ' %'; }; $('#rlCutS').onchange = () => relSet(i => { i.cut = +$('#rlCutS').value; });
@@ -1077,19 +1113,22 @@ function rvInit() {
   let drag = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const jh = e.button === 0 ? rvJointHit(mx, my) : null; if (jh) { drag = { jz: jh, mx, my, x0: e.clientX, y0: e.clientY, it: jh.it, p0: relJz(jh.it), moved: false }; return; }
     const gh = e.button === 0 ? rvGizmoHit(mx, my) : null;
     if (gh) { drag = { gz: gh, mx, my, x0: e.clientX, y0: e.clientY, it: relCur(), st: rvSnapIt(relCur()), moved: false }; if (gh.type === 'axis') relDragPrep(drag.it); return; }
     const act = nav3dAct(e); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mx, my, btn: e.button, pan: act === 'pan', rot: act === 'rot', sg: Math.cos(RV.pitch) < 0 ? -1 : 1 }; if (act === 'rot') drag.P = orbitPivot(RV, RV.mvp, c.clientWidth, c.clientHeight, mx, my, rvOrbitBox(), wrapInfo() ? null : RV.hf); if (act) { RV.touched = true; c.style.cursor = act === 'pan' ? 'move' : 'grabbing'; } });
   c.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); /* pas de défilement automatique au clic molette */
   c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-    if (!drag) { const h = RV.tool ? rvGizmoHit(mx, my) : null, k = h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
+    if (!drag) { const jh = rvJointHit(mx, my), h = !jh && RV.tool ? rvGizmoHit(mx, my) : null, k = jh ? 'jz' : h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = jh ? 'ns-resize' : h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
+    if (drag.jz) { drag.moved = true; rvJointDrag(drag, mx, my, e.ctrlKey || e.metaKey); return; }
     if (drag.gz) { drag.moved = true; rvGizmoDrag(drag, mx, my, e.ctrlKey || e.metaKey, e.shiftKey); return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (drag.pan) { const k = RV.dist / c.clientHeight * 0.75, cy = Math.cos(RV.yaw), sy_ = Math.sin(RV.yaw), sp = Math.sin(RV.pitch), right = [-sy_, cy, 0], up = [-cy * sp, -sy_ * sp, Math.cos(RV.pitch)]; for (let i = 0; i < 3; i++) RV.tgt[i] += (-dx * right[i] + dy * up[i]) * k; }
     else if (drag.rot) camOrbit(RV, -dx * 0.008 * drag.sg, dy * 0.008, drag.P);
     else return;
     rvReq(); });
-  const end = e => { if (drag && drag.gz) { if (drag.moved) rvGizmoEnd(drag); drag = null; return; }
+  const end = e => { if (drag && drag.jz) { const it = drag.it; if (drag.moved) { rvReraster(it, true); relAfterXf(it, true); } drag = null; return; }
+    if (drag && drag.gz) { if (drag.moved) rvGizmoEnd(drag); drag = null; return; }
     if (drag && e && e.button === 2 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) { const d0 = drag; drag = null; c.style.cursor = 'grab'; cm3D(e, d0.mx, d0.my); return; }
     if (drag && e && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4 && drag.btn === 0) { const sh = rvPickShape(drag.mx, drag.my); if (sh) rvSelectShape(sh, e.shiftKey, drag.mx, drag.my); else { CTX3 = null; const id = rvPick(drag.mx, drag.my); if (id && !$('#tpWin').hidden) { tpRelPick(id); drag = null; return; } if (!id && S.sel.size && !e.shiftKey) { S.sel.clear(); renderSel(); dRefresh(); } if (id !== (S.relSel || null)) { if (id) selectRel(id); else { S.relSel = null; relPanel(); } } RELBAR = null; if (id) relBarShow('rv3', drag.mx, drag.my); draw(); rvSync(); rvReq(); } }
     drag = null; c.style.cursor = 'grab'; };
@@ -1242,7 +1281,7 @@ function rvSelectShape(sh, add, mx, my) {
   renderSel(); dRefresh(); draw(); rvSync(); rvReq();
 }
 // profondeur d'un profil autour de reliefs : jusqu'au bas du relief le plus profond (sans dépasser l'épaisseur du brut)
-function tpRelDepth(ids) { let d = 0; for (const id of ids) { const it = S.relief.items.find(x => x.id === id); if (it) d = Math.max(d, (+it.top || 0) + (+it.zH || 0)); } return d > 0 ? +Math.min(d, S.stock.t).toFixed(2) : 0; }
+function tpRelDepth(ids) { let d = 0; for (const id of ids) { const it = S.relief.items.find(x => x.id === id); if (it) d = Math.max(d, (+it.top || 0) + relZH(it)); } return d > 0 ? +Math.min(d, S.stock.t).toFixed(2) : 0; }
 // parcours en cours de réglage : un clic sur un relief l'ajoute (profil autour de son contour) ou le retire
 function tpRelPick(id) {
   const F = S.form || {}, it = S.relief.items.find(x => x.id === id); if (!it) return;
@@ -1301,16 +1340,34 @@ function rvGizmoDrag(D, mx, my, shift, free) { // shift = pas (Ctrl), free = pro
     it.w = w; it.h = h; const ox = (sg[0] || 0) * w / 2, oy = (sg[1] || 0) * h / 2; it.x = anc[0] + ox * cs - oy * sn; it.y = anc[1] + ox * sn + oy * cs; if (!sg[0]) { it.x = s0.x + (it.x - s0.x); } }
   relAfterXf(it, false);
 }
-function rvReraster(it, final) { const T = relMesh[it.id]; if (!T || it.kind !== 'stl') return; const R = stlRaster(T, it.orient || 'z', it.rx, it.ry), k = it.w / (it.nat ? it.nat[0] : R.W), kz = (+it.zH || 0) / (it.nat ? it.nat[2] : R.Z); it.nat = [R.W, R.H, R.Z]; it.w = R.W * k; it.h = R.H * k; it.zH = R.Z * kz; if (final) relStore(it.id, R.g); else { relGrid[it.id] = R.g; relSm.delete(it.id); } }
+function rvReraster(it, final) { const T = relMesh[it.id]; if (!T || it.kind !== 'stl') return; const R = stlRaster(T, it.orient || 'z', it.rx, it.ry, relTwo(it) ? relJz(it) : null), k = it.w / (it.nat ? it.nat[0] : R.W), kz = (+it.zH || 0) / (it.nat ? it.nat[2] : R.Z); it.nat = [R.W, R.H, R.Z]; it.w = R.W * k; it.h = R.H * k; it.zH = R.Z * kz; if (relTwo(it)) { relTwinRaster(it, final, R); return; } if (final) relStore(it.id, R.g); else { relGrid[it.id] = R.g; relSm.delete(it.id); } }
 function rvGizmoEnd(D) { const it = D.it; if (!it) return; relDragEnd(); if (D.gz.type === 'ring' && D.gz.k !== 'rz') rvReraster(it, true); relAfterXf(it, true); }
 // après une transformation : image liée, panneau, 2D, 3D, historique
 function relAfterXf(it, done) { const im = relLinked(it); if (im) { im.x = it.x; im.y = it.y; im.w = it.w; im.h = it.h; im.rot = it.rot || 0; } relDirty = true; relPanel(true); draw(); rvReq(); if (done) { relBump(); commit(false); relPanel(); } }
+// plan de joint (pièce en deux faces) dans la vue 3D : rectangle translucide autour du modèle, contre-dépouilles en rouge (face 1) et orange (face 2), poignée à droite pour le monter ou le descendre
+function rvJoint() { if (wrapInfo()) return null; const it = relCur(); if (!relTwo(it) || !it.visible || !RV.mvp) return null;
+  const zp = -(+it.top || 0) - relZH(it), r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), m = Math.max(it.w, it.h) * 0.12 + 3, W = it.w / 2 + m, H = it.h / 2 + m, P = (u, v) => [it.x + u * cs - v * sn, it.y + u * sn + v * cs, zp], hw = P(W, 0);
+  return { it, zp, P, C: [P(-W, -H), P(W, -H), P(W, H), P(-W, H)].map(rvProj), hp: rvProj(hw), up: rvProj([hw[0], hw[1], zp + 10]) }; }
+function rvJointHit(mx, my) { const J = rvJoint(); return J && Math.hypot(mx - J.hp[0], my - J.hp[1]) < 11 ? J : null; }
+function rvJointDraw(g) { const J = rvJoint(); if (!J) return; const it = J.it, hv = RV.hover === 'jz'; g.save();
+  g.beginPath(); J.C.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = 'rgba(62,123,250,0.12)'; g.fill(); g.setLineDash([6, 4]); g.strokeStyle = '#3e7bfa'; g.lineWidth = hv ? 2.5 : 1.5; g.stroke(); g.setLineDash([]);
+  const U = relUcGet(it); if (U) { const B = Math.max(1, Math.ceil(Math.max(U.nx, U.ny) / 90)); if (!U.blk || U.blk.B !== B) { const L = []; for (let bj = 0; bj * B < U.ny - 1; bj++) for (let bi = 0; bi * B < U.nx - 1; bi++) { let f = 0; for (let j = bj * B; j < Math.min(U.ny, bj * B + B); j++) for (let i = bi * B; i < Math.min(U.nx, bi * B + B); i++) f |= U.u[j * U.nx + i]; if (f) L.push(bi, bj, f); } U.blk = { B, L }; }
+    const L = U.blk.L, uv = (i, j) => { const su = Math.min(1, i * B / (U.nx - 1)), sv = Math.min(1, j * B / (U.ny - 1)); return rvProj(J.P((su - 0.5) * it.w, (0.5 - sv) * it.h)); };
+    for (const [bit, col] of [[1, 'rgba(229,72,77,0.6)'], [2, 'rgba(245,158,11,0.6)']]) { g.beginPath(); for (let k = 0; k < L.length; k += 3) { if (!(L[k + 2] & bit)) continue; const a = uv(L[k], L[k + 1]), b = uv(L[k] + 1, L[k + 1]), c = uv(L[k] + 1, L[k + 1] + 1), d = uv(L[k], L[k + 1] + 1); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath(); } g.fillStyle = col; g.fill(); } }
+  const p = J.hp, ax = [J.up[0] - p[0], J.up[1] - p[1]], l = Math.hypot(ax[0], ax[1]) || 1, ux = ax[0] / l, uy = ax[1] / l, r = hv ? 8 : 6;
+  g.strokeStyle = '#3e7bfa'; g.lineWidth = 2; for (const sg of [1, -1]) { const tx = p[0] + ux * sg * (r + 12), ty = p[1] + uy * sg * (r + 12); g.beginPath(); g.moveTo(p[0] + ux * sg * r, p[1] + uy * sg * r); g.lineTo(tx, ty); g.stroke(); g.beginPath(); g.moveTo(tx + ux * sg * 5, ty + uy * sg * 5); g.lineTo(tx - uy * 4, ty + ux * 4); g.lineTo(tx + uy * 4, ty - ux * 4); g.closePath(); g.fillStyle = '#3e7bfa'; g.fill(); }
+  g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fillStyle = '#3e7bfa'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
+  g.font = '600 12px sans-serif'; g.fillStyle = tok('--ink') || '#222'; g.fillText(tr('Plan de joint') + ' ' + fr(relJz(it) * (+it.zH || 0), 1) + ' mm', p[0] + 16, p[1] + 4); g.restore(); }
+function rvJointDrag(D, mx, my, step) { const it = D.it, J = D.jz, zH = +it.zH || 0; if (!relTwo(it) || !(zH > 0)) return; const ax = [J.up[0] - J.hp[0], J.up[1] - J.hp[1]], l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1, t = ((mx - D.mx) * ax[0] + (my - D.my) * ax[1]) / l2 * 10;
+  let v = D.p0 * zH + t; v = step ? Math.round(v) : Math.round(v * 10) / 10; const U = relUc[it.id]; if (U && U.auto !== undefined && Math.abs(v - U.auto * zH) < snapPx({ c: [it.x, it.y, J.zp], L: Math.max(it.w, it.h) }, 8)) v = U.auto * zH; // accroche à la section la plus large
+  it.two.jz = Math.max(0, Math.min(1, v / zH)); it.two.user = true; const now = performance.now(); if (!D.tR || now - D.tR > 120) { D.tR = now; rvReraster(it, false); } relAfterXf(it, false); }
 function rvOverlay() {
   const cv = $('#rvov'), dpr = window.devicePixelRatio || 1, W2 = cv.clientWidth, H2 = cv.clientHeight; if (cv.width !== Math.round(W2 * dpr) || cv.height !== Math.round(H2 * dpr)) { cv.width = Math.round(W2 * dpr); cv.height = Math.round(H2 * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W2, H2); const it = relCur();
   // élément sélectionné : coins de la boîte englobante
   if (it && it.visible && RV.mvp) { const Z = rvZ(it), cs = imgFrame(it).corners; g.strokeStyle = tok('--accent'); g.lineWidth = 2;
     for (const z of [Z.top, Z.bot]) for (let k = 0; k < 4; k++) { const a = cs[k], b = cs[(k + 1) % 4], pr = cs[(k + 3) % 4], P = rvProj([a[0], a[1], z]), A = rvProj([a[0] + (b[0] - a[0]) * 0.18, a[1] + (b[1] - a[1]) * 0.18, z]), B = rvProj([a[0] + (pr[0] - a[0]) * 0.18, a[1] + (pr[1] - a[1]) * 0.18, z]), V = rvProj([a[0], a[1], z === Z.top ? z - (Z.top - Z.bot) * 0.25 : z + (Z.top - Z.bot) * 0.25]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(P[0], P[1]); g.lineTo(B[0], B[1]); g.moveTo(P[0], P[1]); g.lineTo(V[0], V[1]); g.stroke(); } }
+  rvJointDraw(g);
   const G = rvGizmo(); if (G) for (const q of G.items) { const hv = RV.hover === q.k; g.strokeStyle = q.col; g.fillStyle = q.col; g.lineWidth = hv ? 4 : 2.5;
     if (q.type === 'axis') { g.beginPath(); g.moveTo(q.a[0], q.a[1]); g.lineTo(q.b[0], q.b[1]); g.stroke(); const an = Math.atan2(q.b[1] - q.a[1], q.b[0] - q.a[0]); g.beginPath(); g.moveTo(q.b[0] + Math.cos(an) * 10, q.b[1] + Math.sin(an) * 10); g.lineTo(q.b[0] + Math.cos(an + 2.5) * 9, q.b[1] + Math.sin(an + 2.5) * 9); g.lineTo(q.b[0] + Math.cos(an - 2.5) * 9, q.b[1] + Math.sin(an - 2.5) * 9); g.closePath(); g.fill(); g.font = '700 12px sans-serif'; g.fillText(q.k.toUpperCase(), q.b[0] + Math.cos(an) * 16 - 4, q.b[1] + Math.sin(an) * 16 + 4); }
     else if (q.type === 'ring') { g.beginPath(); q.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); }

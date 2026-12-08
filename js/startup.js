@@ -105,6 +105,7 @@ async function loadImgData() { try { for (const r of await idbGetImgs()) { if (r
 function imgAct(a) {
   if (a === 'relImg') { $('#fRelImg').click(); return true; }
   if (a === 'relStl') { $('#fRelStl').click(); return true; }
+  if (a === 'relJzAuto') { relSet(i => { if (relTwo(i)) { i.two.user = false; rvReraster(i, true); } }); return true; }
   if (a === 'relFit') { relSet(i => { const st = S.stock, k = Math.min(st.w / i.w, st.h / i.h) * 0.98; if ($('#rlLock').checked) i.zH *= k; i.w *= k; i.h *= k; i.rot = 0; i.x = st.w / 2; i.y = st.h / 2; }); return true; }
   if (a === 'relClip') { const it = relCur(); if (!it) return true; relClipPick = it.id; S.sel.clear(); (it.clip || []).forEach(id => { if (shapeById(id)) S.sel.add(id); }); renderSel(); if (S.ui.tool !== 'select') setTool('select'); relPanel(true); draw(); return true; }
   if (a === 'relClipOk') { const it = S.relief.items.find(x => x.id === relClipPick), sh = selShapes().filter(x => x.closed && x.pts && x.pts.length > 2); relClipPick = null; if (it && sh.length) { S.relSel = it.id; S.sel.clear(); renderSel(); relSet(i => { i.clip = sh.map(x => x.id); }); toast(trf('Relief limité par {n} vecteur(s).', { n: sh.length })); } else { S.sel.clear(); renderSel(); relPanel(true); draw(); } return true; }
@@ -114,7 +115,7 @@ function imgAct(a) {
   if (a === 'relOutline') { const it = relCur(); if (!it) { toast(tr('Sélectionnez d’abord un relief.')); return true; } relOutline(it); return true; }
   if (a === 'relCenter') { const its = relItems(); if (its.length > 1) { const b = boxOf(its.map(relBox)), dx = S.stock.w / 2 - (b.x0 + b.x1) / 2, dy = S.stock.h / 2 - (b.y0 + b.y1) / 2; its.forEach(it => relMoveBy(it, dx, dy)); relOrgDone(); return true; } relSet(i => { i.x = S.stock.w / 2; i.y = S.stock.h / 2; }); return true; }
   if (a === 'relRot0') { relSet(i => { const t = (+i.rx || 0) || (+i.ry || 0); i.rot = 0; i.rx = 0; i.ry = 0; if (t && i.kind === 'stl') rvReraster(i, true); }); return true; }
-  if (a === 'relDel') { const it = relCur(); if (!it) return true; relBump(); S.relief.items = S.relief.items.filter(x => x !== it); S.relSel = null; relDirty = true; commit(false); relPanel(); draw(); return true; }
+  if (a === 'relDel') { const it = relCur(); if (!it) return true; relBump(); S.relief.items = S.relief.items.filter(x => x !== it && x.twin !== it.id); S.relSel = null; relDirty = true; commit(false); relPanel(); draw(); return true; }
   if (a === 'relView') { VIEWS.d3 = true; VIEWS.userHid3 = false; viewsApply(); return true; }
   if (a === 'relGray') { relFromImage(); return true; }
   if (a === 'quit') { appQuit(); return true; }
