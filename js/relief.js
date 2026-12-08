@@ -231,6 +231,9 @@ function reliefCompose(cell, wantMask, maskIds, ext, tight, skipIds) { /* skipId
   // fond (zones sans relief) : le bas le plus bas des éléments
   let base = Infinity; for (const it of S.relief.items) if (relIn(it) && relGrid[it.id] && !(skipIds && skipIds.includes(it.id))) base = Math.min(base, -(+it.top || 0) - relZH(it)); if (base === Infinity) base = 0;
   let mx = -Infinity, mn = Infinity; for (let i = 0; i < H.length; i++) { if (H[i] !== H[i]) H[i] = base; if (H[i] > mx) mx = H[i]; if (H[i] < mn) mn = H[i]; }
+  for (const it of S.relief.items) { if (!relIn(it) || !relGrid[it.id] || (skipIds && skipIds.includes(it.id))) continue; const m = relTabsOf(it); if (!m) continue; const lvl = -(+it.top || 0) - relZH(it) + (+m.tabs.t || 2) / 2; // ponts d'attache : matière gardée jusqu'à mi-épaisseur au-dessus du plan de joint (de chaque côté) ; hors du masque, la limite « contour du modèle » reste la pièce
+    for (const T of relTabRects(m)) { let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [d, e] of [[T.d0, -T.h], [T.d0, T.h], [T.d1, -T.h], [T.d1, T.h]]) { const x = T.c[0] + T.n[0] * d + T.t[0] * e, y = T.c[1] + T.n[1] * d + T.t[1] * e; a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); }
+      for (let j = Math.max(0, Math.floor((b0 - Y0) / cy)); j <= Math.min(ny - 1, Math.ceil((b1 - Y0) / cy)); j++) for (let i = Math.max(0, Math.floor((a0 - X0) / cx)); i <= Math.min(nx - 1, Math.ceil((a1 - X0) / cx)); i++) { const px = X0 + i * cx - T.c[0], py = Y0 + j * cy - T.c[1], d = px * T.n[0] + py * T.n[1], e = px * T.t[0] + py * T.t[1]; if (d < T.d0 || d > T.d1 || Math.abs(e) > T.h) continue; const q = j * nx + i; if (H[q] < lvl) { H[q] = lvl; if (lvl > mx) mx = lvl; } } } }
   if (RELQ && RELQ.flip && !ext && !tight) { // face 2 : grille dans le repère de la pièce retournée (comme les vecteurs, flipPt)
     const fy = st.flip === 'y', mir = A => { if (!A) return; const B = A.slice(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) A[j * nx + i] = fy ? B[j * nx + (nx - 1 - i)] : B[(ny - 1 - j) * nx + i]; }; mir(H); mir(Mk); }
   return { nx, ny, cx, cy, H, M: Mk, max: mx, min: mn, base, ox: X0, oy: Y0, dw: DW, dh: DH };
@@ -419,7 +422,8 @@ function relImportStl(file) {
   } catch (e) { toast(e.message || tr('Fichier STL illisible.')); } }, 30); });
 }
 // panneau : pièce en deux faces (STL seulement)
-function relTwoUi(it, set) { const stl = it.kind === 'stl', on = relTwo(it); $('#rlTwoBox').hidden = !stl; if (!stl) return; $('#rlTwo').checked = on; $('#rlJzRow').hidden = !on; $('#rlTwoInfo').hidden = !on; if (!on) return;
+function relTwoUi(it, set) { const stl = it.kind === 'stl', on = relTwo(it); $('#rlTwoBox').hidden = !stl; if (!stl) return; $('#rlTwo').checked = on; $('#rlJzRow').hidden = !on; $('#rlTwoInfo').hidden = !on; $('#rlTabBox').hidden = !on; if (!on) return;
+  { const T = it.tabs || {}, tb = !!T.on; $('#rlTabs').checked = tb; $('#rlTabRow').hidden = $('#rlTabEditRow').hidden = $('#rlTabInfo').hidden = !tb; set('#rlTabN', T.list ? T.list.length : T.n || TAB_DEF.n); set('#rlTabL', +(T.L || TAB_DEF.L)); set('#rlTabT', +(T.t || TAB_DEF.t)); set('#rlTabW', +(T.W || TAB_DEF.W)); }
   const zH = +it.zH || 0, p = relJz(it); set('#rlJz', +(p * zH).toFixed(2)); const U = relUcGet(it); let a = 0, b = 0, n = 0; if (U) { const G = relGrid[it.id]; for (let q = 0; q < U.u.length; q++) { if (G && !G.d[q]) continue; n++; if (U.u[q] & 1) a++; if (U.u[q] & 2) b++; } }
   if (a / (n || 1) < 0.002) a = 0; if (b / (n || 1) < 0.002) b = 0; /* quelques points isolés sur les arêtes du maillage : pas une vraie contre-dépouille */ const pc = v => fr(v / n * 100, 1);
   $('#rlTwoInfo').textContent = trf('Face 1 : {a} mm au-dessus du plan de joint. Face 2 : {b} mm en dessous (pièce retournée).', { a: fr(zH * (1 - p), 2), b: fr(zH * p, 2) }) + ' ' + (a || b ? trf('Contre-dépouilles (sur le plan : rouge = face 1, orange = face 2) : {a} % de la surface en face 1, {b} % en face 2 ; elles resteront pleines.', { a: pc(a), b: pc(b) }) : tr('Aucune contre-dépouille : tout le modèle est accessible d’un côté ou de l’autre.')); }
@@ -494,6 +498,10 @@ function bindRelPanel() {
   $('#rlRx').onchange = () => relTilt('rx'); $('#rlRy').onchange = () => relTilt('ry');
   $('#rlZ').onchange = () => relSet(i => { const v = num('#rlZ'); if (v >= 0) i.zH = v; });
   $('#rlTwo').onchange = e => { const it = relCur(); if (!it) return; if (e.target.checked && !relMesh[it.id]) { e.target.checked = false; return toast(tr('Maillage du modèle absent : réimportez le fichier STL.')); } relSet(i => { if (e.target.checked) { i.two = { jz: 0.5, user: false }; i.face = 1; } else { delete i.two; relTwinSync(); } rvReraster(i, true); }); if (e.target.checked) { const tw = relTwinOf(relCur()); toast(trf('Pièce en deux faces : le dessous sera usiné en face 2 (retournement {a}). Réglez le plan de joint dans la vue 3D.', { a: S.stock.flip === 'y' ? tr('autour de Y') : tr('autour de X') })); if (tw) relSetFace(tw, 2); } };
+  const tabSet = fn => relSet(i => { if (!relTwo(i)) return; i.tabs = { ...TAB_DEF, list: [], ...(i.tabs || {}) }; fn(i.tabs, i); });
+  $('#rlTabs').onchange = e => tabSet((T, i) => { T.on = e.target.checked; if (T.on && !T.list.length) relTabAuto(i); });
+  $('#rlTabN').onchange = () => tabSet((T, i) => { const v = Math.round(num('#rlTabN')); if (v >= 1) { T.n = Math.min(24, v); relTabAuto(i); } });
+  for (const [id, k, mn] of [['#rlTabL', 'L', 0.5], ['#rlTabT', 't', 0.2], ['#rlTabW', 'W', 1]]) $(id).onchange = () => tabSet(T => { const v = num(id); if (v >= mn) T[k] = v; });
   $('#rlJz').onchange = () => relSet(i => { const v = num('#rlJz'), zH = +i.zH || 0; if (!relTwo(i) || !(v >= 0) || !(zH > 0)) return; i.two.jz = Math.max(0, Math.min(1, v / zH)); i.two.user = true; rvReraster(i, true); });
   $('#rlS').oninput = () => { $('#rlSv').textContent = $('#rlS').value; }; $('#rlS').onchange = () => relSet(i => { i.smooth = +$('#rlS').value; });
   $('#rlMode').onchange = () => relSet(i => { i.mode = $('#rlMode').value; }); $('#rlInv').onchange = () => relSet(i => { i.invert = $('#rlInv').checked; });
@@ -1113,13 +1121,15 @@ function rvInit() {
   let drag = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const th = e.button === 0 ? rvTabHit(mx, my) : null; if (th) { drag = { tab: th, mx, my, x0: e.clientX, y0: e.clientY, moved: false }; return; }
     const jh = e.button === 0 ? rvJointHit(mx, my) : null; if (jh) { drag = { jz: jh, mx, my, x0: e.clientX, y0: e.clientY, it: jh.it, p0: relJz(jh.it), moved: false }; return; }
     const gh = e.button === 0 ? rvGizmoHit(mx, my) : null;
     if (gh) { drag = { gz: gh, mx, my, x0: e.clientX, y0: e.clientY, it: relCur(), st: rvSnapIt(relCur()), moved: false }; if (gh.type === 'axis') relDragPrep(drag.it); return; }
     const act = nav3dAct(e); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mx, my, btn: e.button, pan: act === 'pan', rot: act === 'rot', sg: Math.cos(RV.pitch) < 0 ? -1 : 1 }; if (act === 'rot') drag.P = orbitPivot(RV, RV.mvp, c.clientWidth, c.clientHeight, mx, my, rvOrbitBox(), wrapInfo() ? null : RV.hf); if (act) { RV.touched = true; c.style.cursor = act === 'pan' ? 'move' : 'grabbing'; } });
   c.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); /* pas de défilement automatique au clic molette */
   c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-    if (!drag) { const jh = rvJointHit(mx, my), h = !jh && RV.tool ? rvGizmoHit(mx, my) : null, k = jh ? 'jz' : h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = jh ? 'ns-resize' : h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
+    if (!drag) { const th = rvTabHit(mx, my), jh = !th && rvJointHit(mx, my), h = !th && !jh && RV.tool ? rvGizmoHit(mx, my) : null, k = th ? 'tab' + th.k : jh ? 'jz' : h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = th ? 'move' : jh ? 'ns-resize' : h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
+    if (drag.tab) { drag.moved = true; rvTabMove(drag.tab.it, drag.tab.k, mx, my, drag.tab.J); return; }
     if (drag.jz) { drag.moved = true; rvJointDrag(drag, mx, my, e.ctrlKey || e.metaKey); return; }
     if (drag.gz) { drag.moved = true; rvGizmoDrag(drag, mx, my, e.ctrlKey || e.metaKey, e.shiftKey); return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
@@ -1127,14 +1137,15 @@ function rvInit() {
     else if (drag.rot) camOrbit(RV, -dx * 0.008 * drag.sg, dy * 0.008, drag.P);
     else return;
     rvReq(); });
-  const end = e => { if (drag && drag.jz) { const it = drag.it; if (drag.moved) { rvReraster(it, true); relAfterXf(it, true); } drag = null; return; }
+  const end = e => { if (drag && drag.tab) { if (drag.moved) relAfterXf(drag.tab.it, true); drag = null; return; }
+    if (drag && drag.jz) { const it = drag.it; if (drag.moved) { rvReraster(it, true); relAfterXf(it, true); } drag = null; return; }
     if (drag && drag.gz) { if (drag.moved) rvGizmoEnd(drag); drag = null; return; }
     if (drag && e && e.button === 2 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) { const d0 = drag; drag = null; c.style.cursor = 'grab'; cm3D(e, d0.mx, d0.my); return; }
     if (drag && e && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4 && drag.btn === 0) { const sh = rvPickShape(drag.mx, drag.my); if (sh) rvSelectShape(sh, e.shiftKey, drag.mx, drag.my); else { CTX3 = null; const id = rvPick(drag.mx, drag.my); if (id && !$('#tpWin').hidden) { tpRelPick(id); drag = null; return; } if (!id && S.sel.size && !e.shiftKey) { S.sel.clear(); renderSel(); dRefresh(); } if (id !== (S.relSel || null)) { if (id) selectRel(id); else { S.relSel = null; relPanel(); } } RELBAR = null; if (id) relBarShow('rv3', drag.mx, drag.my); draw(); rvSync(); rvReq(); } }
     drag = null; c.style.cursor = 'grab'; };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', () => { drag = null; });
   c.addEventListener('wheel', e => { e.preventDefault(); RV.touched = true; wheel3d(RV, e, c, 5, 1e5); rvReq(); }, { passive: false }); gesturePinch(c, k => { RV.touched = true; RV.dist = Math.max(5, Math.min(1e5, RV.dist / k)); rvReq(); });
-  c.addEventListener('dblclick', () => rvFit(true));
+  c.addEventListener('dblclick', e => { const r = c.getBoundingClientRect(); if (rvTabDbl(e.clientX - r.left, e.clientY - r.top)) return; rvFit(true); });
   touch3d(c, RV, () => { RV.touched = true; rvReq(); }, () => rvFit(true), 5, 1e5);
   const cv = $('#rvcube'), pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointermove', e => { const h = v3CubeHit(...pos(e), RV), k = h ? h.k : null; if (k !== RV.cubeHover) { RV.cubeHover = k; v3Cube(cv, RV); } });
@@ -1340,13 +1351,26 @@ function rvGizmoDrag(D, mx, my, shift, free) { // shift = pas (Ctrl), free = pro
     it.w = w; it.h = h; const ox = (sg[0] || 0) * w / 2, oy = (sg[1] || 0) * h / 2; it.x = anc[0] + ox * cs - oy * sn; it.y = anc[1] + ox * sn + oy * cs; if (!sg[0]) { it.x = s0.x + (it.x - s0.x); } }
   relAfterXf(it, false);
 }
-function rvReraster(it, final) { const T = relMesh[it.id]; if (!T || it.kind !== 'stl') return; const R = stlRaster(T, it.orient || 'z', it.rx, it.ry, relTwo(it) ? relJz(it) : null), k = it.w / (it.nat ? it.nat[0] : R.W), kz = (+it.zH || 0) / (it.nat ? it.nat[2] : R.Z); it.nat = [R.W, R.H, R.Z]; it.w = R.W * k; it.h = R.H * k; it.zH = R.Z * kz; if (relTwo(it)) { relTwinRaster(it, final, R); return; } if (final) relStore(it.id, R.g); else { relGrid[it.id] = R.g; relSm.delete(it.id); } }
+function rvReraster(it, final) { const T = relMesh[it.id]; if (!T || it.kind !== 'stl') return; const R = stlRaster(T, it.orient || 'z', it.rx, it.ry, relTwo(it) ? relJz(it) : null), k = it.w / (it.nat ? it.nat[0] : R.W), kz = (+it.zH || 0) / (it.nat ? it.nat[2] : R.Z); it.nat = [R.W, R.H, R.Z]; it.w = R.W * k; it.h = R.H * k; it.zH = R.Z * kz; if (relTwo(it)) { relTwinRaster(it, final, R); if (final && it.tabs && it.tabs.on && !it.tabs.hand) relTabAuto(it); return; } /* ponts répartis d'office : suivent le nouveau contour */ if (final) relStore(it.id, R.g); else { relGrid[it.id] = R.g; relSm.delete(it.id); } }
 function rvGizmoEnd(D) { const it = D.it; if (!it) return; relDragEnd(); if (D.gz.type === 'ring' && D.gz.k !== 'rz') rvReraster(it, true); relAfterXf(it, true); }
 // après une transformation : image liée, panneau, 2D, 3D, historique
 function relAfterXf(it, done) { const im = relLinked(it); if (im) { im.x = it.x; im.y = it.y; im.w = it.w; im.h = it.h; im.rot = it.rot || 0; } relDirty = true; relPanel(true); draw(); rvReq(); if (done) { relBump(); commit(false); relPanel(); } }
+// ponts d'attache d'une pièce en deux faces : au plan de joint, sur le bord de la pièce, tournés vers le cadre ; rangés dans le repère du relief (u, v : fraction de la largeur et de la hauteur ; a : direction vers l'extérieur), ils suivent la pièce
+const TAB_DEF = { n: 4, L: 8, t: 2, W: 15 };
+function relTabsOf(it) { const m = it && it.twin ? S.relief.items.find(x => x.id === it.twin) : it; return relTwo(m) && m.tabs && m.tabs.on && m.tabs.list && m.tabs.list.length ? m : null; }
+function relTabRects(m) { const T = m.tabs, r = (m.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), L = Math.max(0.5, +T.L || TAB_DEF.L), W = Math.max(1, +T.W || TAB_DEF.W);
+  return T.list.map(q => { const lu = q.u * m.w, lv = q.v * m.h, a = q.a + r, n = [Math.cos(a), Math.sin(a)]; return { c: [m.x + lu * cs - lv * sn, m.y + lu * sn + lv * cs], n, t: [-n[1], n[0]], d0: -Math.min(2, L / 2), d1: W, h: L / 2 }; }); }
+function relTabLoop(m) { const L = typeof relOutLoops === 'function' ? relOutLoops(m) : []; let b = null, ba = 0; for (const l of L) { const a = Math.abs(area(l)); if (a > ba) { ba = a; b = l; } } return b; } // bord extérieur de la pièce (vue de dessus)
+function relTabAtSeg(m, lp, k, f) { const A = lp[k], B = lp[(k + 1) % lp.length], p = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f]; // point du bord + direction vers l'extérieur (moyenne sur ±1,5 mm), dans le repère du relief
+  const P = (k0, dd) => { let i = k0, x = p, rest = Math.abs(dd), sg = Math.sign(dd); while (rest > 0) { const nx_ = sg > 0 ? lp[(i + 1) % lp.length] : lp[i], l = Math.hypot(nx_[0] - x[0], nx_[1] - x[1]); if (l >= rest) return [x[0] + (nx_[0] - x[0]) * rest / l, x[1] + (nx_[1] - x[1]) * rest / l]; rest -= l; x = nx_; i = sg > 0 ? (i + 1) % lp.length : (i - 1 + lp.length) % lp.length; if (rest > 1e3) break; } return x; };
+  const a = P(k, -1.5), b = P(k, 1.5); let n = [b[1] - a[1], -(b[0] - a[0])]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; if (pip([p[0] + n[0] * 0.3, p[1] + n[1] * 0.3], lp)) n = [-n[0], -n[1]];
+  const r = (m.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), dx = p[0] - m.x, dy = p[1] - m.y; return { u: (dx * cs + dy * sn) / m.w, v: (-dx * sn + dy * cs) / m.h, a: Math.atan2(n[1], n[0]) - r }; }
+function relTabNear(m, lp, x, y) { let bk = 0, bf = 0, bd = Infinity; for (let k = 0; k < lp.length; k++) { const A = lp[k], B = lp[(k + 1) % lp.length], dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx * dx + dy * dy || 1e-12, f = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / l2)), d = Math.hypot(A[0] + dx * f - x, A[1] + dy * f - y); if (d < bd) { bd = d; bk = k; bf = f; } } return { q: relTabAtSeg(m, lp, bk, bf), d: bd }; }
+function relTabAuto(m) { const T = m.tabs, lp = relTabLoop(m); if (!T || !lp) return false; const n = Math.max(1, Math.min(24, Math.round(+T.n || TAB_DEF.n))), cum = [0]; for (let k = 0; k < lp.length; k++) { const A = lp[k], B = lp[(k + 1) % lp.length]; cum.push(cum[k] + Math.hypot(B[0] - A[0], B[1] - A[1])); } const P = cum[lp.length];
+  T.list = []; for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * P; let k = 0; while (k < lp.length - 1 && cum[k + 1] < s) k++; const l = cum[k + 1] - cum[k] || 1; T.list.push(relTabAtSeg(m, lp, k, (s - cum[k]) / l)); } T.hand = false; return true; }
 // plan de joint (pièce en deux faces) dans la vue 3D : rectangle translucide autour du modèle, contre-dépouilles en rouge (face 1) et orange (face 2), poignée à droite pour le monter ou le descendre
 function rvJoint() { if (wrapInfo()) return null; const it = relCur(); if (!relTwo(it) || !it.visible || !RV.mvp) return null;
-  const zp = -(+it.top || 0) - relZH(it), r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), m = Math.max(it.w, it.h) * 0.12 + 3, W = it.w / 2 + m, H = it.h / 2 + m, P = (u, v) => [it.x + u * cs - v * sn, it.y + u * sn + v * cs, zp], hw = P(W, 0);
+  const zp = -(+it.top || 0) - relZH(it), r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), m = Math.max(Math.max(it.w, it.h) * 0.12 + 3, it.tabs && it.tabs.on ? (+it.tabs.W || TAB_DEF.W) + 3 : 0), W = it.w / 2 + m, H = it.h / 2 + m, P = (u, v) => [it.x + u * cs - v * sn, it.y + u * sn + v * cs, zp], hw = P(W, 0);
   return { it, zp, P, C: [P(-W, -H), P(W, -H), P(W, H), P(-W, H)].map(rvProj), hp: rvProj(hw), up: rvProj([hw[0], hw[1], zp + 10]) }; }
 function rvJointHit(mx, my) { const J = rvJoint(); return J && Math.hypot(mx - J.hp[0], my - J.hp[1]) < 11 ? J : null; }
 function rvJointDraw(g) { const J = rvJoint(); if (!J) return; const it = J.it, hv = RV.hover === 'jz'; g.save();
@@ -1357,7 +1381,14 @@ function rvJointDraw(g) { const J = rvJoint(); if (!J) return; const it = J.it, 
   const p = J.hp, ax = [J.up[0] - p[0], J.up[1] - p[1]], l = Math.hypot(ax[0], ax[1]) || 1, ux = ax[0] / l, uy = ax[1] / l, r = hv ? 8 : 6;
   g.strokeStyle = '#3e7bfa'; g.lineWidth = 2; for (const sg of [1, -1]) { const tx = p[0] + ux * sg * (r + 12), ty = p[1] + uy * sg * (r + 12); g.beginPath(); g.moveTo(p[0] + ux * sg * r, p[1] + uy * sg * r); g.lineTo(tx, ty); g.stroke(); g.beginPath(); g.moveTo(tx + ux * sg * 5, ty + uy * sg * 5); g.lineTo(tx - uy * 4, ty + ux * 4); g.lineTo(tx + uy * 4, ty - ux * 4); g.closePath(); g.fillStyle = '#3e7bfa'; g.fill(); }
   g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fillStyle = '#3e7bfa'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
+  const tb = relTabsOf(it); if (tb) { const h = (+it.tabs.t || TAB_DEF.t) / 2; relTabRects(it).forEach((T, k) => { const C = (d, e, z) => rvProj([T.c[0] + T.n[0] * d + T.t[0] * e, T.c[1] + T.n[1] * d + T.t[1] * e, z]), top = [C(0, -T.h, J.zp + h), C(T.d1, -T.h, J.zp + h), C(T.d1, T.h, J.zp + h), C(0, T.h, J.zp + h)], bot = [C(0, -T.h, J.zp - h), C(T.d1, -T.h, J.zp - h), C(T.d1, T.h, J.zp - h), C(0, T.h, J.zp - h)];
+      g.fillStyle = 'rgba(48,164,108,0.5)'; g.strokeStyle = '#30a46c'; g.lineWidth = 1.2; for (const F of [bot, top]) { g.beginPath(); F.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); g.stroke(); } g.beginPath(); for (let i = 0; i < 4; i++) { g.moveTo(top[i][0], top[i][1]); g.lineTo(bot[i][0], bot[i][1]); } g.stroke();
+      const c = rvProj([T.c[0], T.c[1], J.zp + h]), hv2 = RV.hover === 'tab' + k; g.beginPath(); g.arc(c[0], c[1], hv2 ? 7 : 5, 0, 7); g.fillStyle = '#30a46c'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }); }
   g.font = '600 12px sans-serif'; g.fillStyle = tok('--ink') || '#222'; g.fillText(tr('Plan de joint') + ' ' + fr(relJz(it) * (+it.zH || 0), 1) + ' mm', p[0] + 16, p[1] + 4); g.restore(); }
+function rvTabHit(mx, my) { const it = relCur(), J = rvJoint(); if (!J || !relTabsOf(it)) return null; const h = (+it.tabs.t || TAB_DEF.t) / 2; let best = null, bd = 10; relTabRects(it).forEach((T, k) => { const c = rvProj([T.c[0], T.c[1], J.zp + h]), d = Math.hypot(mx - c[0], my - c[1]); if (d < bd) { bd = d; best = { k, it, J }; } }); return best; }
+function rvTabMove(it, k, mx, my, J) { const lp = relTabLoop(it), q = lp && rvPlane(mx, my, J.zp); if (!q) return; it.tabs.list[k] = relTabNear(it, lp, q[0], q[1]).q; it.tabs.hand = true; relAfterXf(it, false); }
+function rvTabDbl(mx, my) { const th = rvTabHit(mx, my); if (th) { th.it.tabs.list.splice(th.k, 1); th.it.tabs.hand = true; if (!th.it.tabs.list.length) th.it.tabs.on = false; relAfterXf(th.it, true); return true; } // double-clic sur un pont : supprimé ; près du bord de la pièce, sur le plan : un pont de plus
+  const it = relCur(), J = rvJoint(); if (!J || !it.tabs || !it.tabs.on) return false; const lp = relTabLoop(it), q = lp && rvPlane(mx, my, J.zp); if (!q) return false; const N = relTabNear(it, lp, q[0], q[1]); if (N.d > snapPx({ c: [it.x, it.y, J.zp], L: Math.max(it.w, it.h) }, 25)) return false; it.tabs.list.push(N.q); it.tabs.hand = true; relAfterXf(it, true); return true; }
 function rvJointDrag(D, mx, my, step) { const it = D.it, J = D.jz, zH = +it.zH || 0; if (!relTwo(it) || !(zH > 0)) return; const ax = [J.up[0] - J.hp[0], J.up[1] - J.hp[1]], l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1, t = ((mx - D.mx) * ax[0] + (my - D.my) * ax[1]) / l2 * 10;
   let v = D.p0 * zH + t; v = step ? Math.round(v) : Math.round(v * 10) / 10; const U = relUc[it.id]; if (U && U.auto !== undefined && Math.abs(v - U.auto * zH) < snapPx({ c: [it.x, it.y, J.zp], L: Math.max(it.w, it.h) }, 8)) v = U.auto * zH; // accroche à la section la plus large
   it.two.jz = Math.max(0, Math.min(1, v / zH)); it.two.user = true; const now = performance.now(); if (!D.tR || now - D.tR > 120) { D.tR = now; rvReraster(it, false); } relAfterXf(it, false); }
