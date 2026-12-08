@@ -652,12 +652,18 @@ function cmImage() {
 function cmRelief(in3d) {
   const it = relCur(); if (!it) return null;
   const finish = () => { tpNew('relief'); const b = document.querySelector('#tpForm [data-f="rlOp"] button[value="finish"]'); if (b) b.click(); };
-  const L = [
+  const tw = relTwo(it) && relTwinOf(it), face = (id, fin) => { tpNew('relief'); Object.assign(S.form, { rlItems: [id], rlIgnore: null, rlBound: 'model', rlEdge: 'outside' }); renderForm(); if (fin) { const b = document.querySelector('#tpForm [data-f="rlOp"] button[value="finish"]'); if (b) b.click(); } }; // pièce en deux faces : un parcours par face, limité à la pièce, bord de l'outil à l'extérieur (les ponts et le cadre restent)
+  const L = tw ? [
+    { label: 'Ébauche face 1 (dessus)', ico: 'mach', fn: () => face(it.id, false) },
+    { label: 'Ébauche face 2 (dessous)', fn: () => face(tw.id, false) },
+    { label: 'Finition face 1 (dessus)', fn: () => face(it.id, true) },
+    { label: 'Finition face 2 (dessous)', fn: () => face(tw.id, true) }] : [
     { label: 'Parcours d’ébauche', ico: 'mach', fn: () => tpNew('relief') },
-    { label: 'Parcours de finition', fn: finish },
+    { label: 'Parcours de finition', fn: finish }];
+  L.push(
     { label: 'Parcours de profil (détourer)', fn: () => tpNew('profile') },
     { label: 'Créer le contour', ico: 'traceOutline', fn: () => relOutline(it) },
-    '-'];
+    '-');
   if (in3d) L.push({ label: 'Déplacer', fn: () => { RV.tool = 'move'; rvToolsSync(); rvReq(); } }, { label: 'Tourner', fn: () => { RV.tool = 'rotate'; rvToolsSync(); rvReq(); } }, { label: 'Redimensionner', fn: () => { RV.tool = 'scale'; rvToolsSync(); rvReq(); } }, { label: 'Poser au fond du brut', fn: () => act('rvDropB') }, { label: 'Aligner sur le dessus du brut', fn: () => act('rvDropT') }, '-');
   L.push({ label: 'Copier', ico: 'copy', kbd: kbL('copy', 'Ctrl+C'), fn: () => clipCopyRel(it.id) }, { label: 'Coller', ico: 'paste', kbd: kbL('paste', 'Ctrl+V'), fn: () => act('clipPaste') }, { label: 'Dupliquer', ico: 'dup', fn: () => relDup() }, { label: 'Ajuster au brut', ico: 'fit', fn: () => imgAct('relFit') }, { label: 'Centrer', ico: 'ctr', fn: () => imgAct('relCenter') }, { label: 'Masquer', ico: 'eye', fn: () => { it.visible = false; relBump(); relDirty = true; commit(false); relPanel(); draw(); } }, '-', { label: 'Supprimer', ico: 'del', danger: true, fn: () => imgAct('relDel') });
   return [tr('Relief') + ' · ' + it.name, L];
