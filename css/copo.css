@@ -682,3 +682,5 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 #snapBar.snapoff .tg:not([data-tgl="snapAll"]),#snapBar.snapoff select{opacity:.4} /* aimant général coupé : les autres réglages d'accroche restent mais n'agissent plus (1.559) */
 .bico .bfa{stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.bico .bfc{stroke-width:1.8;stroke-linecap:round} /* icône Lisser : segments bleus et courbe claire (1.561) */
 .layer .iconbtn.ldel,.tpitem .iconbtn.tpdel{width:22px;min-width:22px;padding:0}.layer .iconbtn.ldel svg,.tpitem .iconbtn.tpdel svg{width:15px;height:15px}.layer .iconbtn.ldel:disabled{opacity:.25}.layer .iconbtn.ldel:not(:disabled):hover,.tpitem .iconbtn.tpdel:hover{color:var(--danger,#e5484d)} /* corbeilles des calques et des parcours (1.563) */
+/* 1.589 : l'onglet actif se raccorde au panneau (plus de petit trait dessous) : la ligne sous la barre d'onglets est une ombre intérieure, que l'onglet actif recouvre ; avant, c'était la bordure de .tabs, hors de la zone visible de l'onglet (overflow:hidden) */
+.tabs{border-bottom:0;padding-bottom:1px;box-shadow:inset 0 -1px 0 var(--line)}
