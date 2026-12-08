@@ -1042,7 +1042,7 @@ function doNest() {
 }
 
 // ---------- actions ----------
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { act.shift = e.shiftKey; act(b.dataset.act, b); act.shift = false; } });
 let openMenu = null;
 function closeMenus() { $$('.msubw.on').forEach(w => { w.classList.remove('on'); w.firstElementChild.setAttribute('aria-expanded', 'false'); }); $$('.mdrop').forEach(d => d.hidden = true); $$('.mtop').forEach(b => b.setAttribute('aria-expanded', 'false')); openMenu = null; }
 function refreshToggles() { $$('[data-tgl]').forEach(b => { const on = S.ui[b.dataset.tgl] !== false && !!S.ui[b.dataset.tgl]; b.classList.toggle('on', on); if (b.classList.contains('tg')) b.setAttribute('aria-pressed', on); });  const sb = $('#snapBar'); if (sb) sb.classList.toggle('snapoff', S.ui.snapAll === false); }
@@ -1384,7 +1384,8 @@ function act(a, btn) {
       commit(); renderSel(); draw(); return;
     }
     case 'tpApply': if (!WK.off) applyForm(); else busyRun(tr('Calcul du parcours…'), applyForm); return;
-    case 'view2d': case 'view3d': viewToggle(a === 'view2d' ? 'd2' : 'd3'); return;
+    case 'view2d': case 'view3d': if (act.shift) viewToggle(a === 'view2d' ? 'd2' : 'd3'); else viewSet(a === 'view2d' ? 'd2' : 'd3'); return; // 1.593 : un clic = cette vue seule ; Maj + clic : l'ajouter ou la retirer (issue 25)
+    case 'viewBoth': viewSet('both'); return;
     case 'splitV': case 'splitH': VIEWS.split = a === 'splitV' ? 'v' : 'h'; viewsApply(); return;
     case 'rvDraw': RV.showDraw = !RV.showDraw; rvSave(); rvReq(); return;
     case 'rvAxes': RV.showAxes = !RV.showAxes; rvSave(); rvReq(); return;

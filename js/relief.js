@@ -1037,7 +1037,7 @@ var VIEWS = (() => { try { const o = JSON.parse(LS.get('copo.views') || 'null');
 function viewsApply() {
   const v = $('#views'); if (!v) return; if (!VIEWS.d2 && !VIEWS.d3) VIEWS.d2 = true;
   $('#cw').hidden = !VIEWS.d2; $('#rv3').hidden = !VIEWS.d3; v.classList.toggle('both', VIEWS.d2 && VIEWS.d3); v.classList.toggle('v', VIEWS.split === 'v'); v.classList.toggle('h', VIEWS.split === 'h');
-  const b2 = document.querySelector('[data-act="view2d"]'), b3 = document.querySelector('[data-act="view3d"]'); if (b2) b2.classList.toggle('on', VIEWS.d2); if (b3) b3.classList.toggle('on', VIEWS.d3);
+  const b2 = document.querySelector('[data-act="view2d"]'), b3 = document.querySelector('[data-act="view3d"]'); const bb = document.querySelector('[data-act="viewBoth"]'), both = VIEWS.d2 && VIEWS.d3; if (b2) b2.classList.toggle('on', VIEWS.d2 && !both); if (b3) b3.classList.toggle('on', VIEWS.d3 && !both); if (bb) { bb.classList.toggle('on', both); const l = bb.querySelector('.vbl'); if (l) l.setAttribute('d', VIEWS.split === 'h' ? 'M3.5 12h17' : 'M12 5v14'); bb.setAttribute('aria-pressed', both); }
   for (const [k, on] of [['splitV', VIEWS.split === 'v'], ['splitH', VIEWS.split === 'h']]) { const b = document.querySelector('[data-act="' + k + '"]'); if (b) { b.disabled = !(VIEWS.d2 && VIEWS.d3); b.setAttribute('aria-pressed', on && !b.disabled); } }
   vsplitApply();
   try { LS.set('copo.views', JSON.stringify({ d2: VIEWS.d2, d3: VIEWS.d3, split: VIEWS.split, f: VIEWS.f })); } catch { }
@@ -1051,6 +1051,8 @@ function vsplitApply() { const v = $('#views'), sp = $('#vsplit'); if (!v || !sp
   sp.addEventListener('pointermove', e => { if (!on) return; const r = $('#views').getBoundingClientRect(), f = VIEWS.split === 'v' ? (e.clientX - r.left) / Math.max(1, r.width - 8) : (e.clientY - r.top) / Math.max(1, r.height - 8); VIEWS.f = Math.max(0.12, Math.min(0.88, f)); if (!raf) raf = requestAnimationFrame(upd); });
   const end = () => { if (!on) return; on = false; sp.classList.remove('drag'); viewsApply(); }; sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
   sp.addEventListener('dblclick', () => { VIEWS.f = 0.5; viewsApply(); }); })();
+/* 1.593 : sélecteur à trois positions 2D | 2D + 3D | 3D (issue 25) */
+function viewSet(m) { VIEWS.d2 = m !== 'd3'; VIEWS.d3 = m !== 'd2'; if (m === 'd2') VIEWS.userHid3 = true; viewsApply(); }
 function viewToggle(k) { VIEWS[k] = !VIEWS[k]; if (!VIEWS.d2 && !VIEWS.d3) VIEWS[k === 'd2' ? 'd3' : 'd2'] = true; if (k === 'd3' && !VIEWS.d3) VIEWS.userHid3 = true; viewsApply(); }
 var RV = (() => { let o = {}; try { o = JSON.parse(LS.get('copo.rv') || '{}') || {}; } catch { } return { gl: null, yaw: -Math.PI / 2 + 0.35, pitch: 0.75, dist: 500, tgt: [150, 100, -9], sig: '', lsig: '', raf: 0, showDraw: o.d !== false, showAxes: o.a !== false, showStock: true, showTp: true, cubeHover: null, fitted: false }; })();
 function rvSave() { try { LS.set('copo.rv', JSON.stringify({ d: RV.showDraw, a: RV.showAxes, s: RV.showStock, t: RV.showTp })); } catch { } for (const [k, on] of [['rvDraw', RV.showDraw], ['rvAxes', RV.showAxes], ['rvStock', RV.showStock], ['rvTp', RV.showTp]]) { const b = document.querySelector('[data-act="' + k + '"]'); if (b) b.setAttribute('aria-pressed', on); } }
