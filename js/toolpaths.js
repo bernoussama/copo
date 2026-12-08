@@ -138,6 +138,46 @@ function emitRaster(mb, region, step, ang, zTop, z, o, allowed, dia) {
     mb.g1(B[0], B[1], z, o.feed);
   }
 }
+/* 1.591 : ébauche adaptative — moteur « Adaptive » de FreeCAD (Kresimir Tusek, LGPL 2.1+) sur Clipper2 (Angus Johnson, licence Boost),
+   compilé en WebAssembly (lib/adaptive-wasm.js, sources dans tools/adaptive). La fraise garde un engagement limité : pas de surcharge dans les coins. */
+let ADP = null, ADP_P = null;
+function adpInit(sync) {
+  if (ADP || typeof ADP_WASM_B64 === 'undefined' || typeof WebAssembly === 'undefined') return ADP;
+  let I = null; const st = () => 0, mem = () => I.exports.memory.buffer;
+  const imp = { env: { now_ms: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) }, wasi_snapshot_preview1: { environ_get: st, environ_sizes_get: (a, b) => { const v = new Uint32Array(mem()); v[a >> 2] = 0; v[b >> 2] = 0; return 0; }, fd_close: st, fd_fdstat_get: st, fd_prestat_get: () => 8, fd_prestat_dir_name: st, fd_read: st, fd_seek: st,
+    fd_write: (fd, iov, n, nw) => { const v = new Uint32Array(mem()); let t = 0; for (let k = 0; k < n; k++) t += v[(iov >> 2) + 2 * k + 1]; v[nw >> 2] = t; return 0; }, proc_exit: c => { throw new Error('adaptive exit ' + c); } } };
+  const done = inst => { I = inst; inst.exports.__wasm_call_ctors(); ADP = inst.exports; return ADP; };
+  let bytes; try { bytes = Uint8Array.from(atob(ADP_WASM_B64), c => c.charCodeAt(0)); } catch (e) { return null; }
+  if (sync) { try { return done(new WebAssembly.Instance(new WebAssembly.Module(bytes), imp)); } catch (e) { } }
+  if (!ADP_P) ADP_P = WebAssembly.instantiate(bytes, imp).then(r => done(r.instance)).catch(() => null);
+  return ADP;
+}
+/* contours de la poche (îlots compris) → chemins : [{ helix:[x,y], start:[x,y], paths:[{ t, pts }] }] ; t : 0 coupe, 1 liaison dans le vidé, 2 liaison à remonter */
+function adaptiveRun(loops, dia, stepF, allow, cleared) {
+  const X = adpInit(true); if (!X) throw new Error('Ébauche adaptative indisponible : module non chargé.');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const l of loops) for (const q of l) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const m = dia * 2 + 5, stock = [[[x0 - m, y0 - m], [x1 + m, y0 - m], [x1 + m, y1 + m], [x0 - m, y1 + m]]], enc = ps => [ps.length, ...ps.flatMap(p => [p.length, ...p.flatMap(q => [q[0], q[1]])])];
+  const inp = [dia, Math.max(0.02, Math.min(1, stepF)), 0.25, dia * 0.8, dia * 0.05, Math.max(0, allow || 0), 1, 3, 1, 0, ...enc(stock), ...enc(loops), ...enc(cleared || [])];
+  const p = X.ain(inp.length); new Float64Array(X.memory.buffer, p, inp.length).set(inp); const n = X.arun(), o = new Float64Array(X.memory.buffer, X.aout(), n).slice(); let k = 0; const out = [], nr = o[k++];
+  for (let r = 0; r < nr; r++) { const R = { helix: [o[k], o[k + 1]], start: [o[k + 2], o[k + 3]], flags: o[k + 4], paths: [] }; k += 6; const np = o[k++];
+    for (let i = 0; i < np; i++) { const t = o[k++], mm = o[k++], pts = []; for (let j = 0; j < mm; j++) { pts.push([o[k], o[k + 1]]); k += 2; } R.paths.push({ t, pts }); } out.push(R); }
+  return out;
+}
+function emitAdaptive(mb, res, zTop, z, o, M) {
+  for (const R of res) {
+    const C = R.helix, S0 = R.start, rh = Math.max(0.05, hyp(C, S0)), a0 = Math.atan2(S0[1] - C[1], S0[0] - C[0]);
+    mb.approach(S0[0], S0[1], zTop, o.plunge);
+    const z0 = mb.z, drop = z0 - z, pitch = Math.max(0.05, 2 * Math.PI * rh * Math.tan(rampAng() * Math.PI / 180)), turns = Math.max(1, Math.ceil(drop / pitch)), n = turns * 36;
+    if (drop > 1e-9) for (let i = 1; i <= n; i++) { const a = a0 + 2 * Math.PI * i / 36; mb.g1e(C[0] + rh * Math.cos(a), C[1] + rh * Math.sin(a), z0 - drop * i / n, o.rf || o.feed); }
+    for (let i = 1; i <= 36; i++) { const a = a0 + 2 * Math.PI * i / 36; mb.g1(C[0] + rh * Math.cos(a), C[1] + rh * Math.sin(a), z, o.feed); }
+    for (const P of R.paths) {
+      if (!P.pts.length) continue;
+      if (P.t === 0) { const A = P.pts[0]; if (mb.x !== null && hyp([mb.x, mb.y], A) > 1e-3 && mb.z > z + 1e-6) { mb.g0(A[0], A[1], mb.z); mb.g1(A[0], A[1], z, o.plunge); } for (const q of P.pts) mb.g1(q[0], q[1], z, o.feed); }
+      else if (P.t === 1) { const zl = Math.min(z + 0.5, zTop + 0.5); mb.g0(mb.x, mb.y, Math.max(mb.z, zl)); for (const q of P.pts) mb.g0(q[0], q[1], Math.max(mb.z, zl)); const E = P.pts[P.pts.length - 1]; mb.g1(E[0], E[1], z, o.plunge); }
+      else { const E = P.pts[P.pts.length - 1]; mb.up(mb.lift ? mb.lift(mb.x, mb.y, E[0], E[1]) : M.clearZ); mb.g0(E[0], E[1], mb.z); const zz = zTop + 0.5; if (zz < mb.z) mb.g0(E[0], E[1], zz); mb.g1(E[0], E[1], z, o.plunge); }
+    }
+  }
+}
 function buildPocket(p, tool, shapes, M) {
   const AL = allowOf(p), R = Math.max(1e-3, tool.dia / 2 + AL.surc), o = commonOpts(p, tool), warns = []; /* surépaisseur négative : parois creusées plus loin, comme avec une fraise plus petite */
   if (!(+p.depth >= 0) || p.depth === '') throw new Error('Indiquez une profondeur.');
@@ -155,6 +195,7 @@ function buildPocket(p, tool, shapes, M) {
     const loops = [cp.outer, ...cp.holes], region = offLoops(loops, -R);
     if (!region.length) { warns.push('Une poche plus étroite que l’outil n’est pas usinée : prenez une fraise plus fine.'); continue; }
     const oR = { ...oR0, region };
+    const regionF0 = () => region.map(fix);
     let work = offLoops(loops, -(R + allow));
     if (rest) {
       // la grosse fraise s'est arrêtée à la surépaisseur des parois : elle a balayé (contour − (Rb + surép.)) + Rb
@@ -168,6 +209,11 @@ function buildPocket(p, tool, shapes, M) {
       if (!work.length && !(allow > 0 && p.finish !== 'none')) continue; // sinon : rien à reprendre, mais la petite fraise finit les parois
     }
     if (!work.length && !rest) work = region;
+    let adRes = null; if (p.strategy === 'adaptive' && !rest) { try { adRes = adaptiveRun(loops, tool.dia, (+p.stepPct > 0 ? step : stepBase(tool) * 0.2) / tool.dia, allow, null).filter(r => !(r.flags & 1) && r.paths.some(P => P.t === 0 && P.pts.length > 1)); } catch (e) { adRes = null; } if (adRes && !adRes.length) adRes = null; } // zone trop étroite pour l'hélice : anneaux classiques
+    if (adRes) { const res = adRes; if (res.some(r => r.flags & 8)) warns.push('Ébauche adaptative : de la matière reste dans des zones trop étroites pour la fraise.');
+      levels.forEach((z, i) => { const zTop = i ? levels[i - 1] : 0; mb.lift = work.length ? liftIn(M, work, zTop) : null; if (mb.x !== null && !mb.lift) mb.up(M.clearZ); emitAdaptive(mb, res, zTop, z, oR, M);
+        if (allow > 0 && p.finish === 'last' && i === last) for (const l of regionF0()) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); } });
+      mb.lift = null; if (allow > 0 && p.finish === 'full') for (const l of regionF0()) emitLoop(mb, l, 0, levels[last], oF, false); continue; }
     const raw = []; if (!raster) for (let k = 0; k < 4000; k++) { const r = k ? offLoops(work, -k * step) : work; if (!r.length) break; raw.push(r); }
     if (raw.length) { const res = ringResidual(work, raw, R); if (res.length) raw.push(res); } // matière restée entre le dernier anneau et le milieu (bande trop large pour un seul passage)
     const rings = raw.map(r => r.map(fix));
@@ -189,7 +235,7 @@ function buildPocket(p, tool, shapes, M) {
   }
   if (rest && !mb.m.length) warns.push('Aucune matière à reprendre : la fraise précédente atteint déjà tous les coins.');
   mb.up(M.safeZ);
-  return { moves: mb.m, warns, info: levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (rest ? ' · reprise de ' + nRest + ' zone(s)' : raster ? ' · aller-retour ' + (+p.rasterAng || 0) + '°' + (contour ? ' + contour' : '') : inward ? ' · spirale ext. → int.' : ' · spirale int. → ext.') + ' · pas latéral ' + step.toFixed(2).replace('.', ',') + ' mm' + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
+  return { moves: mb.m, warns, info: levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (rest ? ' · reprise de ' + nRest + ' zone(s)' : raster ? ' · aller-retour ' + (+p.rasterAng || 0) + '°' + (contour ? ' + contour' : '') : inward ? ' · spirale ext. → int.' : p.strategy === 'adaptive' ? ' · adaptative' : ' · spirale int. → ext.') + ' · pas latéral ' + step.toFixed(2).replace('.', ',') + ' mm' + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
 }
 
 // ---------- V-CARVING (repli par décalages) ----------
@@ -1262,3 +1308,4 @@ function ilRelMale(tp, tool, M) {
   return { moves: mb.m, warns, info };
 }
 try { vorInit(false); } catch (e) { } // 1.590 : module Voronoï préparé dès le chargement (compilation asynchrone sur le fil principal)
+try { adpInit(false); } catch (e) { } // 1.591 : moteur adaptatif préparé dès le chargement

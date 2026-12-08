@@ -904,7 +904,7 @@ function wkStart() {
   try {
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || LS.get('copo.noWorker') === '1') throw 0;
     /* code de COPO donné à la tâche de fond : les scripts de la page dans l'ordre (intégrés, ou fichiers js/ et lang/ relus), sans les bibliothèques */
-    const own = [...document.scripts].filter(s => !s.src || /\/(js|lang)\/[^/]+\.js(\?|$)/.test(s.src)), libs = [...document.scripts].filter(s => s.src && /clipper|delaunay|vor-wasm/i.test(s.src)).map(s => s.src);
+    const own = [...document.scripts].filter(s => !s.src || /\/(js|lang)\/[^/]+\.js(\?|$)/.test(s.src)), libs = [...document.scripts].filter(s => s.src && /clipper|delaunay|vor-wasm|adaptive-wasm/i.test(s.src)).map(s => s.src);
     const srcP = Promise.all(own.map(s => s.src ? fetch(s.src).then(r => { if (!r.ok) throw new Error(s.src + ' : ' + r.status); return r.text(); }) : s.textContent)).then(L => L.join('\n;\n'));
     const url = URL.createObjectURL(new Blob(['(' + wkBoot.toString() + ')();'], { type: 'text/javascript' })), w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), 30000);
     WK.w = w; WK.ld = new Set(); w.onmessage = e => { const m = e.data, c = WK.cb.get(m.id); if (!c) return; WK.cb.delete(m.id); if (m.err) c.rej(new Error(m.err)); else c.res(m.r); };

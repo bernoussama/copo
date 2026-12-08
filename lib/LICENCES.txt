@@ -29,3 +29,6 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 lib/vor-wasm.js — diagramme de Voronoï de segments de Boost.Polygon (Andrii Sydorchuk), compilé en WebAssembly
 (sources et commande : tools/vor/). Avec la libc++ / wasi-libc de wasi-sdk (Apache 2.0 avec exception LLVM, MIT).
 Boost Software License 1.0 : https://www.boost.org/LICENSE_1_0.txt
+
+lib/adaptive-wasm.js — ébauche adaptative de FreeCAD (Adaptive.cpp, © 2018 Kresimir Tusek, GNU LGPL 2.1 ou ultérieure)
+et Clipper2 (© Angus Johnson, Boost Software License 1.0), compilés en WebAssembly. Sources et commande : tools/adaptive/.

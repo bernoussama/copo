@@ -162,9 +162,10 @@ function renderForm() { setTimeout(tpTypeSync, 0); { const d = $('#tpAdvR'); if 
       if (nt) hb.push(tr('Une ébauche liée, avec la grosse fraise, sera créée avant ce parcours ; elle se règle ici.'));
       hb.push(tr(fin ? 'La petite fraise reprend les coins et finit les parois.' : +F.allow > 0 ? 'La petite fraise reprend les coins en laissant la surépaisseur (« Ne pas enlever la surépaisseur »).' : 'La petite fraise ne reprend que les coins que la grosse n’a pas atteints.'), tr('Profondeur, surépaisseur et retrait sont repris du parcours de départ : gardez la même profondeur.')); }
     else if (F.type === 'pocket') {
-      h = (F.strategy === 'raster' ? trf('Lignes parallèles à {a}°, puis un tour du bord pour le nettoyer.', { a: +F.rasterAng || 0 }) : F.strategy === 'zigzag' ? trf('Lignes parallèles à {a}°, sans tour du bord.', { a: +F.rasterAng || 0 }) : F.strategy === 'ringsIn' ? tr('Spirale du bord vers le milieu.') : tr('Spirale du milieu vers le bord.'))
-        + ' ' + trf('Pas latéral {s} mm.', { s: fr(+F.stepPct > 0 ? stepBase(tool) * Math.max(5, Math.min(95, +F.stepPct)) / 100 : stepBase(tool) * Math.max(0.05, 1 - tool.over / 100)) }) + passes;
+      h = (F.strategy === 'raster' ? trf('Lignes parallèles à {a}°, puis un tour du bord pour le nettoyer.', { a: +F.rasterAng || 0 }) : F.strategy === 'zigzag' ? trf('Lignes parallèles à {a}°, sans tour du bord.', { a: +F.rasterAng || 0 }) : F.strategy === 'ringsIn' ? tr('Spirale du bord vers le milieu.') : F.strategy === 'adaptive' ? tr('Adaptative : la fraise ne prend jamais plus qu’une fine tranche de matière, même dans les coins.') : tr('Spirale du milieu vers le bord.'))
+        + ' ' + trf('Pas latéral {s} mm.', { s: fr(F.strategy === 'adaptive' && !(+F.stepPct > 0) ? stepBase(tool) * 0.2 : +F.stepPct > 0 ? stepBase(tool) * Math.max(5, Math.min(95, +F.stepPct)) / 100 : stepBase(tool) * Math.max(0.05, 1 - tool.over / 100)) }) + passes;
       if (F.strategy === 'zigzag') hb.push(tr('Sans tour du bord, les bords restent légèrement festonnés.'));
+      if (F.strategy === 'adaptive') hb.push(tr('Pour gagner du temps, gardez un pas latéral de 15 à 20 % et passez 2 à 3 fois plus profond par passe : la fraise travaille sur sa hauteur, sans à-coups. Calcul plus long sur les formes complexes ; dans une zone trop étroite pour l’hélice d’entrée, COPO fait des anneaux.'));
       hb.push(trf('Recouvrement : {o} % du diamètre de l’outil. La rampe sert aux passes d’ébauche ; l’arc ne s’applique qu’au contour des parois.', { o: tool.over }));
     }
     if (F.type === 'relief') {

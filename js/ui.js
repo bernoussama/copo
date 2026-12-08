@@ -1601,6 +1601,8 @@ const FIG = {
   strat(k) {
     const f = FB(96, 64).poly('M6 6H90V58H6Z', FGC.mat), A = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]), D = P => 'M' + P.map(q => q.join(' ')).join('L');
     const SP = [[44, 32], [54, 32], [54, 40], [34, 40], [34, 24], [64, 24], [64, 48], [24, 48], [24, 16], [74, 16], [74, 50]];
+    if (k === 'adaptive') { const P = []; for (let i = 0; i <= 6 * 24; i++) { const t = -Math.PI / 2 + i / 24 * 2 * Math.PI, u = i / 24; P.push([+(19 + 10 * u + 8 * Math.sin(t)).toFixed(1), +(32 - 19 * Math.cos(t)).toFixed(1)]); }
+      const n = P.length; f.path(D(P)).arrow(P[n - 1][0], P[n - 1][1], A(P[n - 2], P[n - 1])).dot(P[0][0], P[0][1], 4); return f.svg(); } // 1.591 : ébauche adaptative : boucles qui avancent, la fraise ne prend qu'une fine tranche
     if (k === 'rings' || k === 'ringsIn') { const P = k === 'rings' ? SP : SP.slice().reverse(), n = P.length; f.path(D(P)).arrow(P[n - 1][0], P[n - 1][1], A(P[n - 2], P[n - 1])).dot(P[0][0], P[0][1], 4); }
     else { const x0 = k === 'raster' ? 20 : 14, x1 = k === 'raster' ? 76 : 82, y0 = k === 'raster' ? 19 : 14, ny = k === 'raster' ? 5 : 6, dy = k === 'raster' ? 6.5 : 7.2; let d = 'M' + x0 + ' ' + y0; for (let i = 0; i < ny; i++) { const y = +(y0 + i * dy).toFixed(1); d += (i ? 'L' + (i % 2 ? x1 : x0) + ' ' + y : '') + 'L' + (i % 2 ? x0 : x1) + ' ' + y; }
       if (k === 'raster') f.path('M12 12H84V52H12Z', true); f.path(d).dot(x0, y0, 4); }

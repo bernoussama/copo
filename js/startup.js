@@ -715,7 +715,7 @@ function machImportText(txt, fn) {
 }
 $('#fMach').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) f.text().then(t => machImportText(t, f.name)); });
 /* 1.590 : prêt une fois le module Voronoï compilé (au plus 3 s), pour que les V-carvings calculés sur la page utilisent toujours le même axe médian */
-(typeof VOR_P !== 'undefined' && VOR_P ? Promise.race([VOR_P, new Promise(r => setTimeout(r, 3000))]) : Promise.resolve()).then(() => copoReadyGo(), () => copoReadyGo());
+Promise.race([Promise.all([typeof VOR_P !== 'undefined' && VOR_P, typeof ADP_P !== 'undefined' && ADP_P].filter(Boolean)), new Promise(r => setTimeout(r, 3000))]).then(() => copoReadyGo(), () => copoReadyGo());
 
 
 // ---------- raccourcis clavier personnalisables (Paramètres › Raccourcis clavier) ----------

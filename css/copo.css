@@ -684,3 +684,4 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .layer .iconbtn.ldel,.tpitem .iconbtn.tpdel{width:22px;min-width:22px;padding:0}.layer .iconbtn.ldel svg,.tpitem .iconbtn.tpdel svg{width:15px;height:15px}.layer .iconbtn.ldel:disabled{opacity:.25}.layer .iconbtn.ldel:not(:disabled):hover,.tpitem .iconbtn.tpdel:hover{color:var(--danger,#e5484d)} /* corbeilles des calques et des parcours (1.563) */
 /* 1.589 : l'onglet actif se raccorde au panneau (plus de petit trait dessous) : la ligne sous la barre d'onglets est une ombre intérieure, que l'onglet actif recouvre ; avant, c'était la bordure de .tabs, hors de la zone visible de l'onglet (overflow:hidden) */
 .tabs{border-bottom:0;padding-bottom:1px;box-shadow:inset 0 -1px 0 var(--line)}
+.seg.strat5{grid-template-columns:repeat(5,minmax(0,1fr))} /* 1.591 : 5 stratégies de poche (adaptative) */

@@ -1,0 +1,12 @@
+Ébauche adaptative (COPO 1.591)
+
+Moteur : Adaptive.cpp / Adaptive.hpp de FreeCAD (src/Mod/CAM/libarea, Kresimir Tusek, LGPL 2.1 ou ultérieure),
+sur Clipper2 (github.com/AngusJohnson/Clipper2, CPP/Clipper2Lib, licence Boost 1.0), compilé avec USINGZ.
+Seule modification d'Adaptive.cpp : les sorties de débogage (cout/cerr) sont envoyées dans un flux nul (taille du module).
+adw.cpp : enveloppe C (entrées / sorties en tableaux de nombres) ; l'horloge vient de la page (performance.now).
+
+Compilation (clang 18, wasi-sysroot 25 de wasi-sdk) : pour Adaptive2.cpp, adw.cpp et src/clipper.{engine,offset,rectclip}.cpp :
+  clang++ --target=wasm32-wasi --sysroot=$S -O3 -flto -DUSINGZ -fno-exceptions -fno-rtti -I. -I<Clipper2Lib>/include -std=c++20 -c <f> -o <f>.o
+  wasm-ld --lto-O3 --no-entry --export=__wasm_call_ctors --export=ain --export=aout --export=arun -L$S/lib/wasm32-wasi -lc++ -lc++abi -lc \
+    libclang_rt.builtins-wasm32.a *.o -o ad.wasm --strip-all --gc-sections
+Puis lib/adaptive-wasm.js = ad.wasm en base64 (ADP_WASM_B64). Code source complet de FreeCAD : https://github.com/FreeCAD/FreeCAD
