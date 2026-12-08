@@ -118,7 +118,7 @@ function overlaps() {
 function drawOverlaps() {
   if (S.ui.showOver === undefined) { S.ui.showOver = true; if (typeof refreshToggles === 'function') setTimeout(refreshToggles, 0); }
   const O = overlaps();
-  if (!O.segs.length || S.ui.showOver === false) return; ctx.save(); ctx.strokeStyle = 'rgba(226,60,160,.5)'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); for (const [a, c] of O.segs) { ctx.moveTo(sx(a[0]), sy(a[1])); ctx.lineTo(sx(c[0]), sy(c[1])); } ctx.stroke(); ctx.restore();
+  if (!O.segs.length || S.ui.showOver === false) return; ctx.save(); ctx.strokeStyle = tok('--v-overlap'); ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); for (const [a, c] of O.segs) { ctx.moveTo(sx(a[0]), sy(a[1])); ctx.lineTo(sx(c[0]), sy(c[1])); } ctx.stroke(); ctx.restore();
 }
 // accrochage aux objets : extrémités, milieux, intersections, centres d'arcs, tangentes
 let snapVer = 0, snapCacheV = -1, snapCache = null, cenHint = [];
@@ -236,9 +236,9 @@ $$('#cfg [data-sw]').forEach(c => c.addEventListener('change', () => { S.ui[c.da
 $('#swGridStep').addEventListener('change', e => { S.ui.gridStep = +e.target.value; snapSave(); snapBarSync(); });
 $('#swR').addEventListener('input', e => { S.ui.snapR = +e.target.value; snapSave(); });
 function drawSnapMark(C) {
-  if (cenHint.length && S.ui.tool !== 'select') { ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.globalAlpha = .75; ctx.lineWidth = 1.4; ctx.beginPath(); for (const q of cenHint) { if (snapMark && snapMark.p && hyp(snapMark.p, q) < 1e-6) continue; const X = sx(q[0]), Y = sy(q[1]); ctx.moveTo(X - 6, Y); ctx.lineTo(X + 6, Y); ctx.moveTo(X, Y - 6); ctx.lineTo(X, Y + 6); } ctx.stroke(); ctx.restore(); }
+  if (cenHint.length && S.ui.tool !== 'select') { ctx.save(); ctx.strokeStyle = C.hi; ctx.globalAlpha = .75; ctx.lineWidth = 1.4; ctx.beginPath(); for (const q of cenHint) { if (snapMark && snapMark.p && hyp(snapMark.p, q) < 1e-6) continue; const X = sx(q[0]), Y = sy(q[1]); ctx.moveTo(X - 6, Y); ctx.lineTo(X + 6, Y); ctx.moveTo(X, Y - 6); ctx.lineTo(X, Y + 6); } ctx.stroke(); ctx.restore(); }
   const m = snapMark; if (!m || !m.p) return; const X = sx(m.p[0]), Y = sy(m.p[1]);
-  ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.fillStyle = '#ff9f1c'; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.save(); ctx.strokeStyle = C.hi; ctx.fillStyle = C.hi; ctx.lineWidth = 2; ctx.beginPath();
   if (m.k === 'end') ctx.rect(X - 5, Y - 5, 10, 10);
   else if (m.k === 'mid') { ctx.moveTo(X, Y - 6); ctx.lineTo(X + 6, Y + 5); ctx.lineTo(X - 6, Y + 5); ctx.closePath(); }
   else if (m.k === 'int') { ctx.moveTo(X - 6, Y - 6); ctx.lineTo(X + 6, Y + 6); ctx.moveTo(X + 6, Y - 6); ctx.lineTo(X - 6, Y + 6); }

@@ -1,0 +1,225 @@
+/* COPO design system : la seule source des valeurs de style de l'application, du guide, de la bibliothèque et du catalogue de polices.
+   Les feuilles de style n'écrivent pas de couleur, de taille de texte, de graisse, d'interligne, d'arrondi, d'ombre ni d'espacement en dur :
+   elles utilisent ces variables. Les valeurs sont celles du design actuel, même quand elles ne suivent pas une échelle régulière.
+   Les tailles sont nommées d'après leur valeur (--fs-12-5 = 12,5 px) : changer une valeur ici la change partout où elle est utilisée. */
+@font-face{font-family:"COPO Sans";font-style:normal;font-weight:200 900;font-display:swap;src:local("Source Sans 3"),url("../lib/fonts/SourceSans3.ttf") format("truetype")}
+@font-face{font-family:"COPO Sans";font-style:italic;font-weight:200 900;font-display:swap;src:local("Source Sans 3 Italic"),url("../lib/fonts/SourceSans3-Italic.ttf") format("truetype")}
+@font-face{font-family:"COPO Mono";font-style:normal;font-weight:100 800;font-display:swap;src:local("JetBrains Mono"),url("../lib/fonts/JetBrainsMono.ttf") format("truetype")}
+/* Échelles : tailles de texte, graisses, interlignes, espacements, arrondis */
+:root{
+  --fs-7:7px; --fs-9-5:9.5px; --fs-10:10px; --fs-10-5:10.5px; --fs-11:11px; --fs-11-5:11.5px; --fs-12:12px; --fs-12-5:12.5px; --fs-13:13px; --fs-13-5:13.5px; --fs-14:14px; --fs-14-5:14.5px; --fs-15:15px; --fs-15-5:15.5px; --fs-16:16px; --fs-17:17px; --fs-18:18px; --fs-19:19px; --fs-20:20px; --fs-21:21px; --fs-22:22px; --fs-23:23px; --fs-24:24px; --fs-26:26px; --fs-34:34px;
+  --fs-11pt:11pt; --fs-24pt:24pt;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-extrabold:800;
+  --lh-1:1; --lh-1-05:1.05; --lh-1-1:1.1; --lh-1-15:1.15; --lh-1-2:1.2; --lh-1-25:1.25; --lh-1-3:1.3; --lh-1-35:1.35; --lh-1-4:1.4; --lh-1-45:1.45; --lh-1-5:1.5; --lh-1-55:1.55; --lh-1-6:1.6; --lh-1-9:1.9;
+  --sp-1:1px; --sp-2:2px; --sp-3:3px; --sp-4:4px; --sp-5:5px; --sp-6:6px; --sp-7:7px; --sp-8:8px; --sp-9:9px; --sp-10:10px; --sp-11:11px; --sp-12:12px; --sp-13:13px; --sp-14:14px; --sp-15:15px; --sp-16:16px; --sp-17:17px; --sp-18:18px; --sp-20:20px; --sp-22:22px; --sp-24:24px; --sp-26:26px; --sp-28:28px; --sp-28pt:28pt; --sp-32:32px; --sp-36:36px; --sp-40:40px; --sp-48:48px; --sp-64:64px;
+  --r-2:2px; --r-3:3px; --r-4:4px; --r-5:5px; --r-6:6px; --r-7:7px; --r-8:8px; --r-9:9px; --r-10:10px; --r-11:11px; --r-20:20px; --r-round:50%; --r-pill:999px;
+}
+/* Couleurs, polices et arrondi de l'application : thème sombre par défaut */
+:root{
+  --bg:#262626;
+  --panel:#323232;
+  --raised:#3d3d3d;
+  --ink:#e8e8e8;
+  --muted:#a8a8a8;
+  --line:#4a4a4a;
+  --accent:#4f7cff;
+  --accent-ink:#ffffff;
+  --accent-soft:#34406a;
+  --canvas:#535353;
+  --grid:#5a5a5a;
+  --grid2:#626262;
+  --stock:#f1ece2;
+  --stock-edge:#9a8a6a;
+  --draw:#161616;
+  --draw-muted:#6b6b6b;
+  --pf:#e2560f;
+  --pk:#1f6fe0;
+  --vc:#9b3ad1;
+  --dr:#12935a;
+  --th:#c2410c;
+  --rl:#0f9b8e;
+  --danger:#ff6b5b;
+  --warn:#f0b43c;
+  --guide:#00a8d8;
+  --f-ui:"Source Sans 3","COPO Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-head:"Source Sans 3","COPO Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono","COPO Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r:5px;
+  color-scheme:dark;
+  --input:var(--raised);
+  --top:var(--bg);
+  --accent-text:var(--ink);
+  --canvas3d:var(--canvas);
+  --shadow:rgb(0 0 0 / .35);
+  --fig-blue:#5A8EF0;
+}
+/* Thème clair « Établi clean » (Paramètres › Affichage) */
+:root[data-theme="light"]{
+  --bg:#FAF7F2;
+  --panel:#F7F3ED;
+  --raised:#EEE8DE;
+  --input:#FCFAF6;
+  --ink:#1E1C19;
+  --muted:#5C564C;
+  --line:#E6DFD3;
+  --accent:#3D6A9E;
+  --accent-ink:#FFFDF8;
+  --accent-soft:#D8DEE3;
+  --accent-text:#2C5482;
+  --top:#FAF7F2;
+  --canvas:#FAF7F2;
+  --canvas3d:#FAF7F2;
+  --grid:#EFE9DF;
+  --grid2:#E3DCCF;
+  --stock:#FFFDF8;
+  --stock-edge:#C9B99C;
+  --draw:#2B2925;
+  --draw-muted:#5f5b55;
+  --pf:#c84a0c;
+  --pk:#2F6FD6;
+  --vc:#8a2fc0;
+  --dr:#0f7d4d;
+  --th:#ae3a0b;
+  --rl:#0b877c;
+  --danger:#c9402f;
+  --warn:#d68a12;
+  --guide:#0089b0;
+  --shadow:rgba(60,45,25,.10);
+  --r:8px;
+  color-scheme:light;
+  --fig-blue:#2E6AD1;
+}
+/* ==== Application : autres couleurs et ombres des feuilles css/copo.css et css/machine.css ==== */
+:root{
+  /* Blancs et voiles (transparents) */
+  --white:#ffffff; --white-04:#ffffff0a; --white-05:#ffffff0d; --white-07:#ffffff12; --white-08:#ffffff14; --scrim-35:rgb(0 0 0 / .35); --scrim-40:rgb(0 0 0 / .4); --scrim-45:rgb(0 0 0 / .45); --scrim-55:rgb(0 0 0 / .55); --tint-menu-hover:rgb(79 125 255 / .18); --tint-gray-12:rgba(127,127,127,.12); --coll-bg:rgba(200,40,35,.92); --white-16:rgba(255,255,255,.16); --white-30:rgba(255,255,255,.3);
+  /* Vert, rouge, bleu d'état et d'axes (usinage, relevé) */
+  --ok-rlsw:#1a9e6a; --ok:#2e9b5c; --blue-sp:#2f7df6; --led-on:#2fbf5f; --axis-z:#3e7be0; --axis-x:#e5484d; --rtp-blue:#4aa3ff; --fbadge-f2:#7a3fb0; --stop-border:#a8321f; --stop-hover:#b5361f; --stop-bg:#c9402f; --rlsw-ko:#d63b30; --test-btn:#d9480f; --rlsw-in1:#e0702a; --ovbtn-pink:#e23ca0; --danger-menu:#e5534b;
+  /* Oranges d'avertissement : un ton par usage (le thème clair utilise --warn) */
+  --on-warn:#111111; --warn-text-light:#a85f00; --warn-gct:#c2410c; --warn-tpauto:#e08a1e; --warn-gr:#e08a2e; --warn-pjwarn:#e5a33a; --warn-kb:#e8590c; --warn-tpbad:#e8a33a; --warn-hint:#ff9f1c; --orbit-orange:#e8833a; --orbit-orange-fill:#e8833a33;
+  /* Console de la machine d'essai */
+  --console-bg:#1d1c1a; --console-ink:#e9e4da; --console-muted:#9a9488; --console-info:#9ec3ff; --console-err:#ff9d8a; --console-alert:#ffc46b;
+  /* Figures : fraise, relevé, orbite, rainure (SVG) */
+  --mtn-stroke:#1f7fd6; --mtn-fill:#b07a5c; --ob-dark:#222222; --spfig-dark:#3d4249; --spfig-nose-stroke:#5a6068; --spfig-nose-fill:#c3c8cf; --spfig-tool-stroke:#6a7078; --spfig-tool-fill:#e6e8eb; --spfig-nut-fill:#6f757e; --ob-stroke:#5d6168; --ob-fill:#8b8f97; --zs-fill:#8a8f96; --zs-stroke:#9aa0a6; --ill-tool-fill:rgb(165 175 190 / .32); --ill-wood-fill:rgb(196 160 112 / .26); --ill-wood2-fill:rgb(196 160 112 / .42);
+  /* Aperçus, vignettes et fonds de zone */
+  --txil-bg:#24272d; --txil-tb:#4a8ef0; --txil-bg-light:#e9e2d6; --thumb-site-bg:#262a31; --cw-th-bg:#3a3d42; --ilshape-border:#444444; --ilshape-on-border:#5b8cff; --ilshape-on-ink:#eeeeee; --ilshape-ink:#aaaaaa; --sh-view-bg:#5a5d63; --sh-view-bg-light:#e9e3d8; --thumb-gray:#6b6f78; --paper:#f3eee4; --thumb-bg:#f4f1ea; --ilshape-on-bg:rgba(91,140,255,.15);
+  /* Thème clair : couleurs propres aux règles [data-theme="light"] */
+  --primary-border-light:#bcc8d3; --lib-hover-light:#e7e0d4; --tip-bg-light:#fffdf8;
+  /* Ombres : anneaux, liserés, halos et repères de dépôt */
+  --drop-above:0 -2px 0 var(--accent);
+  --drop-below:0 2px 0 var(--accent);
+  --drop-above-in:inset 0 2px 0 var(--accent);
+  --drop-below-in:inset 0 -2px 0 var(--accent);
+  --flash-off:0 0 0 0 transparent, inset 0 0 0 200px transparent;
+  --flash-on:0 0 0 5px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 0 0 200px color-mix(in srgb, var(--accent) 38%, transparent);
+  --ring-ink:0 0 0 1.5px var(--ink);
+  --ring-accent:0 0 0 1px var(--accent);
+  --ring-line:0 0 0 1px var(--line);
+  --spot-dim:0 0 0 2px var(--accent), 0 0 0 9999px rgb(0 0 0 / .55);
+  --spot-ring:0 0 0 2px var(--accent), 0 0 18px 2px rgb(90 140 255 / .45);
+  --halo-accent:0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  --halo-danger:0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent);
+  --halo-warn:0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent);
+  --halo-ok-22:0 0 0 3px rgb(46 155 92 / .22);
+  --halo-ok-25:0 0 0 3px rgb(46 155 92 / .25);
+  --glow-led:0 0 7px #2fbf5f;
+  --edge-bottom-line:inset 0 -1px 0 var(--line);
+  --edge-bottom-accent:inset 0 -3px 0 var(--accent);
+  --edge-top-accent:inset 0 1.5px 0 var(--accent);
+  --edge-tab-light:inset 0 2px 0 var(--accent-text), 1px 0 0 var(--line), -1px 0 0 var(--line);
+  --edge-left-accent:inset 3px 0 0 var(--accent);
+  /* Ombres : fenêtres, menus et textes sur les vues */
+  --shadow-runbox:0 -6px 12px -8px var(--shadow);
+  --shadow-cmenu:0 10px 26px var(--shadow);
+  --shadow-menu:0 10px 30px rgb(0 0 0 / .35);
+  --shadow-bubble:0 10px 32px rgb(0 0 0 / .45);
+  --shadow-drop:0 12px 32px rgb(0 0 0 / .5);
+  --shadow-about:0 12px 40px rgb(0 0 0 / .4);
+  --shadow-fp:0 14px 34px rgb(0 0 0 / .5);
+  --shadow-cfg:0 14px 44px rgb(0 0 0 / .45);
+  --shadow-fwin:0 18px 44px rgb(0 0 0 / .45);
+  --shadow-lib:0 18px 50px rgb(0 0 0 / .5);
+  --text-shadow-rv:0 1px 2px rgb(0 0 0 / .6);
+  --text-shadow-v3:0 1px 2px rgb(0 0 0 / .7);
+  --text-shadow-cv:0 1px 2px rgb(0 0 0 / .75), 0 0 4px rgb(0 0 0 / .55);
+  --shadow-cnc-mb:0 20px 60px rgb(0 0 0 / .35);
+  --shadow-bar:0 2px 10px var(--shadow);
+  --shadow-tab:0 2px 6px var(--shadow);
+  --shadow-tab-dark:0 3px 8px rgb(0 0 0 / .25);
+  --shadow-tip:0 4px 14px rgb(0 0 0 / .28);
+  --shadow-pop:0 4px 14px var(--shadow);
+  --shadow-toast:0 4px 18px rgb(0 0 0 / .18);
+  --shadow-toast-light:0 4px 18px var(--shadow);
+  --shadow-float:0 6px 18px rgb(0 0 0 / .3);
+  --shadow-cnc-pop:0 6px 20px var(--shadow);
+  --shadow-iframe:0 6px 30px rgb(0 0 0 / .45);
+  --shadow-prog:0 8px 24px rgb(0 0 0 / .35);
+  --shadow-ctxbar:0 8px 24px rgb(0 0 0 / .4);
+  --shadow-cnc-float:0 8px 26px var(--shadow);
+  --shadow-panel-light:1px 0 0 var(--line), 3px 0 10px rgba(60, 45, 25, .07);
+}
+
+/* ==== Guide, bibliothèque et catalogue de polices ==== */
+/* Titres : Barlow Condensed (face locale, sinon fichier du dépôt) */
+@font-face{font-family:"COPO Titre";font-weight:600;font-display:swap;src:local("Barlow Condensed SemiBold"),url("../lib/fonts/BarlowCondensed-SemiBold.ttf") format("truetype")}
+@font-face{font-family:"COPO Titre";font-weight:700;font-display:swap;src:local("Barlow Condensed Bold"),url("../lib/fonts/BarlowCondensed-Bold.ttf") format("truetype")}
+/* Guide et bibliothèque : palette claire par défaut, sombre si le système le demande ou si data-theme="dark" */
+:root{
+  --doc-bg:#f4f6f9; --doc-surface:#ffffff; --doc-ink:#151922; --doc-muted:#586172; --doc-line:#dce1e9;
+  --doc-accent:#3560e6; --doc-accent-soft:#e7edfd; --doc-chip:#b77a3e; --doc-code-bg:#1b1f27; --doc-code-ink:#dfe5f1; --doc-tile:#20242c;
+  --doc-on-accent:#fff; --doc-code-comment:#8fa1bf;
+  --doc-f-display:"Barlow Condensed","COPO Titre","Arial Narrow",Arial,sans-serif;
+  --doc-f-body:"Source Sans 3","COPO Sans","Segoe UI",system-ui,sans-serif;
+  /* Guide imprimé : papier blanc, encre noire */
+  --doc-print-bg:#fff; --doc-print-ink:#111; --doc-print-line:#ccc; --doc-print-link:#1d47c8; --doc-print-head:#f2f4f7;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --doc-bg:#14171c; --doc-surface:#1c2027; --doc-ink:#e6e9ef; --doc-muted:#9aa3b3; --doc-line:#2c323d;
+  --doc-accent:#7f9cff; --doc-accent-soft:#222b47; --doc-chip:#dba56f; --doc-code-bg:#0f1217; --doc-code-ink:#dfe5f1; --doc-tile:#11141a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --doc-bg:#14171c; --doc-surface:#1c2027; --doc-ink:#e6e9ef; --doc-muted:#9aa3b3; --doc-line:#2c323d;
+  --doc-accent:#7f9cff; --doc-accent-soft:#222b47; --doc-chip:#dba56f; --doc-code-bg:#0f1217; --doc-code-ink:#dfe5f1; --doc-tile:#11141a; color-scheme:dark}
+/* Catalogue de polices : palette un peu différente (--cat-card, --cat-muted, --cat-stroke) */
+:root{
+  --cat-bg:#f4f6f9; --cat-card:#ffffff; --cat-ink:#151922; --cat-muted:#5d6676; --cat-line:#dce1e9; --cat-accent:#3560e6; --cat-stroke:#1b2230;
+  --cat-f-ui:"Source Sans 3","COPO Sans","Segoe UI",system-ui,sans-serif;
+  --cat-f-mono:"JetBrains Mono","COPO Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--cat-bg:#15171c;--cat-card:#1d2027;--cat-ink:#e6e9ef;--cat-muted:#9aa3b3;--cat-line:#2c323d;--cat-accent:#7f9cff;--cat-stroke:#e9edf5;color-scheme:dark}}
+:root[data-theme="dark"]{--cat-bg:#15171c;--cat-card:#1d2027;--cat-ink:#e6e9ef;--cat-muted:#9aa3b3;--cat-line:#2c323d;--cat-accent:#7f9cff;--cat-stroke:#e9edf5;color-scheme:dark}
+
+/* ==== Vues 2D et 3D, aperçus et fiche de gamme (couleurs lues par js/*.js) ==== */
+:root{
+  /* vue 2D : surcouches communes */
+  --v-white:#fff; --v-hi:#ff9f1c; --v-gap:#e5322d; --v-overlap:rgba(226,60,160,.5); --v-seam:rgba(80,120,220,.55);
+  --v-grid-minor:rgba(0,0,0,.07); --v-grid-major:rgba(0,0,0,.15);
+  /* vectorisation d'image et aperçu de projet */
+  --v-trace:#e8590c; --v-trace-dim:rgba(30,30,30,.55); --v-trace-end:#1c7ed6;
+  --v-thumb-bg:#3a3d42; --v-thumb-stock:#efe7d6; --v-thumb-edge:#b9ab90; --v-thumb-line:#2b2f36;
+  /* aperçus des assistants (boîte, tournage, manche, incrustation) */
+  --pv-part-fill:rgba(196,160,112,.45); --pv-part-edge:#5a4630; --pv-wood-ink:#3b2a1e;
+  --pv-stock:#f3efe4; --pv-stock-edge:#9a8f78; --pv-turn-line:rgba(80,120,220,.6); --pv-turn-label:#3a6fd8;
+  --pv-seg-0:#555; --pv-seg-1:#3a3a3a; --pv-seg-2:#1b1b1b; --pv-origin:#1f6fe0;
+  --pv-neck-edge:#1b120c; --pv-fret:#e9d9b0; --pv-dot:#f4efe6;
+  --pv-inc-fill:#c99a6b; --pv-inc-edge:#4f7dff; --pv-inc-base:#e5534b;
+  /* relief : repères, rails, poignées */
+  --v-rel-a:#2f7df6; --v-rel-b:#e0702a; --v-rel-ok:#1a9e6a; --v-rel-bad:#d63b30; --v-rel-ok-soft:rgba(26,158,106,.7);
+  --v-axis-x:#e5484d; --v-axis-y:#30a46c; --v-axis-z:#3e7bfa; --v-gizmo-edge:#1b1b1b;
+  --v-joint-fill:rgba(62,123,250,0.12); --v-undercut:rgba(229,72,77,0.6); --v-bridge-fill:rgba(48,164,108,0.5); /* plan de joint, contre-dépouilles, ponts (pièce en deux faces) */
+  /* onglet Usiner : trajectoires, course machine, état */
+  --v-path-rapid:rgba(217,72,15,.6); --v-path-cut:rgba(37,99,235,.9); --v-done:rgba(150,150,150,.95);
+  --v-course:rgba(217,72,15,.75); --v-course-text:rgba(217,72,15,.9);
+  --v-ok:#2e9b5c; --v-serial-yes:#2a2; --v-serial-no:#c33;
+  /* polices des dessins canvas */
+  --v-f-sys:system-ui; --v-f-sys-sans:system-ui, sans-serif; --v-f-sans:sans-serif; --v-f-mono:ui-monospace, monospace;
+  /* fiche de gamme : papier, toujours clair (le document est autonome : imprimé, enregistré, exporté en PDF) */
+  --sheet-paper:#fff; --sheet-ink:#1a1a1a; --sheet-ink-2:#333; --sheet-th:#444; --sheet-muted:#555; --sheet-foot:#777;
+  --sheet-rule:#bbb; --sheet-box:#ccc; --sheet-foot-line:#ddd; --sheet-th-bg:#eef0f3; --sheet-th-line:#c9ced6; --sheet-td-line:#d5d9e0;
+  --sheet-warn:#e8710a; --sheet-warn-bg:#fff6ec; --sheet-green:#188038; --sheet-err:#c5221f; --sheet-logo:#3560e6;
+  --sheet-stock:#f4eee2; --sheet-stock-edge:#a8977a; --sheet-shape:#1b1b1b; --sheet-x:#d93025; --sheet-origin:#1a73e8; --sheet-fallback:#888;
+  --sheet-font:"Source Sans 3","COPO Sans","Segoe UI",Arial,sans-serif; --sheet-font-svg:Arial,Helvetica,sans-serif;
+  --sheet-font-pdf:Arial,"Liberation Sans",Helvetica,sans-serif; --sheet-mono-pdf:"Courier New","Liberation Mono",monospace;
+}
+:root[data-theme="light"]{
+  --v-stock-shadow-soft:rgba(60,45,25,.08);
+}

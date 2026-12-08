@@ -114,7 +114,7 @@ function fit() {
 const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // thème : sombre par défaut, clair au choix (Paramètres › Affichage) ; la vue 2D se redessine d'elle-même (observateur de data-theme)
 function themeSet(v) { const L = v === 'light'; if (L) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme; try { localStorage.setItem('copo.theme', L ? 'light' : 'dark'); } catch { }
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = L ? '#FAF7F2' : '#262626'; setTimeout(() => { try { if (typeof rvReq === 'function') rvReq(); } catch { } window.dispatchEvent(new Event('resize')); }, 0); }
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = tok('--bg'); setTimeout(() => { try { if (typeof rvReq === 'function') rvReq(); } catch { } window.dispatchEvent(new Event('resize')); }, 0); }
 let drawQueued = false;
 function draw() { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; render(); }); }
 function pathOf(pts, closed) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))); if (closed) ctx.closePath(); }
@@ -154,12 +154,12 @@ function shpLayer(C, tpMode) {
 }
 function render() {
   if (typeof rvSync === 'function') rvSync();
-  const C = { dr: tok('--dr'), draw: tok('--draw'), drawMuted: tok('--draw-muted'), canvas: tok('--canvas'), grid: tok('--grid'), grid2: tok('--grid2'), stock: tok('--stock'), edge: tok('--stock-edge'), ink: tok('--ink'), muted: tok('--muted'), acc: tok('--accent'), pf: tok('--pf'), pk: tok('--pk'), vc: tok('--vc'), th: tok('--th'), rl: tok('--rl'), danger: tok('--danger'), panel: tok('--panel'), line: tok('--line'), guide: tok('--guide'), mono: tok('--f-mono') };
+  const C = { dr: tok('--dr'), draw: tok('--draw'), drawMuted: tok('--draw-muted'), canvas: tok('--canvas'), grid: tok('--grid'), grid2: tok('--grid2'), stock: tok('--stock'), edge: tok('--stock-edge'), ink: tok('--ink'), muted: tok('--muted'), acc: tok('--accent'), pf: tok('--pf'), pk: tok('--pk'), vc: tok('--vc'), th: tok('--th'), rl: tok('--rl'), danger: tok('--danger'), panel: tok('--panel'), line: tok('--line'), guide: tok('--guide'), mono: tok('--f-mono'), white: tok('--v-white'), hi: tok('--v-hi') };
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = C.canvas; ctx.fillRect(0, 0, W, H);
   const [g, G] = gridSteps(), x0 = wx(0), x1 = wx(W), y0 = wy(H), y1 = wy(0);
-  const st = S.stock, LT = document.documentElement.dataset.theme === 'light'; for (const [c, b, y] of LT ? [['rgba(60,45,25,.10)', 3, 2], ['rgba(60,45,25,.08)', 14, 6]] : [['rgba(0,0,0,.35)', 14, 3]]) { ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = y; ctx.fillStyle = C.stock; ctx.fillRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s); ctx.restore(); }
+  const st = S.stock, LT = document.documentElement.dataset.theme === 'light'; for (const [c, b, y] of LT ? [[tok('--shadow'), 3, 2], [tok('--v-stock-shadow-soft'), 14, 6]] : [[tok('--shadow'), 14, 3]]) { ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = y; ctx.fillStyle = C.stock; ctx.fillRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s); ctx.restore(); }
   ctx.lineWidth = 1;
-  if (S.ui.showGrid !== false) for (const [step, col] of [[g, 'rgba(0,0,0,.07)'], [G, 'rgba(0,0,0,.15)']]) { ctx.strokeStyle = col; ctx.beginPath(); for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, H); } for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(W, Y); } ctx.stroke(); }
+  if (S.ui.showGrid !== false) for (const [step, col] of [[g, tok('--v-grid-minor')], [G, tok('--v-grid-major')]]) { ctx.strokeStyle = col; ctx.beginPath(); for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, H); } for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(W, Y); } ctx.stroke(); }
   ctx.strokeStyle = C.edge; ctx.lineWidth = 1.2; ctx.strokeRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s);
   const [Ox, Oy] = originOf(st);
   ctx.lineWidth = 2; ctx.strokeStyle = C.pf; ctx.beginPath(); ctx.moveTo(sx(Ox), sy(Oy)); ctx.lineTo(sx(Ox) + 28, sy(Oy)); ctx.stroke();
@@ -194,13 +194,13 @@ function render() {
   }
   // cadre de sélection
   const ss = selShapes();
-  if (ss.length && S.ui.tool !== 'nodes' && !tpMode && !xfOn()) { const b = bbox(ss); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(sx(b.x0) - 4, sy(b.y1) - 4, b.w * S.view.s + 8, b.h * S.view.s + 8); ctx.setLineDash([]); ctx.globalAlpha = 1; const pa = anchorPt(b, S.ui.selAnchor), AX = sx(pa[0]), AY = sy(pa[1]); ctx.fillStyle = C.acc; ctx.beginPath(); ctx.moveTo(AX, AY - 6); ctx.lineTo(AX + 6, AY); ctx.lineTo(AX, AY + 6); ctx.lineTo(AX - 6, AY); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  if (ss.length && S.ui.tool !== 'nodes' && !tpMode && !xfOn()) { const b = bbox(ss); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(sx(b.x0) - 4, sy(b.y1) - 4, b.w * S.view.s + 8, b.h * S.view.s + 8); ctx.setLineDash([]); ctx.globalAlpha = 1; const pa = anchorPt(b, S.ui.selAnchor), AX = sx(pa[0]), AY = sy(pa[1]); ctx.fillStyle = C.acc; ctx.beginPath(); ctx.moveTo(AX, AY - 6); ctx.lineTo(AX + 6, AY); ctx.lineTo(AX, AY + 6); ctx.lineTo(AX - 6, AY); ctx.closePath(); ctx.fill(); ctx.strokeStyle = C.white; ctx.lineWidth = 1.5; ctx.stroke(); }
   drawImgHandles(C); drawRelHandles(C);
   drawXf(C); drawTxGhost(C);
   drawFitPrev(C);
   // cotes
   dimsSync(); for (const d of S.dims) drawDim(d, d.id === S.selDim ? C.acc : C.drawMuted, C.mono);
-  if (PCB_GAP.n && $('#pcbWin') && !$('#pcbWin').hidden) { ctx.save(); ctx.strokeStyle = '#e5322d'; ctx.lineWidth = 2; for (const [x, y] of PCB_GAP.pts) { ctx.beginPath(); ctx.arc(sx(x), sy(y), 9, 0, 7); ctx.stroke(); } ctx.restore(); } // circuit imprimé : écarts trop étroits pour la fraise d'isolation
+  if (PCB_GAP.n && $('#pcbWin') && !$('#pcbWin').hidden) { ctx.save(); ctx.strokeStyle = tok('--v-gap'); ctx.lineWidth = 2; for (const [x, y] of PCB_GAP.pts) { ctx.beginPath(); ctx.arc(sx(x), sy(y), 9, 0, 7); ctx.stroke(); } ctx.restore(); } // circuit imprimé : écarts trop étroits pour la fraise d'isolation
   // édition des nœuds
   if (S.ui.tool === 'nodes' && S.ne) drawNodeEdit(C);
   if (S.ui.tool === 'nodes') syncNe();
@@ -218,7 +218,7 @@ function render() {
   if (hoverCorner) { ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx(hoverCorner.p[0]), sy(hoverCorner.p[1]), 8, 0, 7); ctx.stroke(); }
   if (hoverEdge) { ctx.strokeStyle = C.danger; ctx.lineWidth = 3; ctx.globalAlpha = 0.6; pathOf(hoverEdge, false); ctx.stroke(); ctx.globalAlpha = 1; }
   drawSnapMark(C);
-  if (S.ui.tool === 'tabedit') { const tp = tabTpCur(); if (tp && tp.loops) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); for (const l of tp.loops) { pathOf(l, true); ctx.stroke(); } ctx.setLineDash([]); for (const t of tp.tabs || []) { ctx.beginPath(); ctx.arc(sx(t.x), sy(t.y), 7, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); } ctx.restore(); } }
+  if (S.ui.tool === 'tabedit') { const tp = tabTpCur(); if (tp && tp.loops) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); for (const l of tp.loops) { pathOf(l, true); ctx.stroke(); } ctx.setLineDash([]); for (const t of tp.tabs || []) { ctx.beginPath(); ctx.arc(sx(t.x), sy(t.y), 7, 0, 7); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); } ctx.restore(); } }
   drawRulers(C);
   placeCtx(); placeRelBar();
 }
@@ -270,7 +270,7 @@ function tpLinesLive(mv, col, active) {
     if (open && (lx !== ex || ly !== ey)) ctx.lineTo(ex, ey); ctx.stroke(); };
   let ex = NaN, ey = NaN; ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = active ? 1.4 : 1; ctx.globalAlpha = TPA * (0.9); poly(1); ctx.globalAlpha = TPA * (0.45); ctx.setLineDash([3, 4]); poly(0); ctx.restore();
 }
-function tpTabs(tp, tool, col) { if (!tp.tabs) return; const L = Math.max(1.5, (+tp.p.tabL || 0)) * S.view.s, Wd = Math.max(3, tool.dia * S.view.s); ctx.save(); for (const t of tp.tabs) { ctx.save(); ctx.translate(sx(t.x), sy(t.y)); ctx.rotate(-t.a); ctx.fillStyle = col; ctx.globalAlpha = TPA * (0.85); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.globalAlpha = TPA * (1); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); } ctx.restore(); }
+function tpTabs(tp, tool, col) { if (!tp.tabs) return; const L = Math.max(1.5, (+tp.p.tabL || 0)) * S.view.s, Wd = Math.max(3, tool.dia * S.view.s), white = tok('--v-white'); ctx.save(); for (const t of tp.tabs) { ctx.save(); ctx.translate(sx(t.x), sy(t.y)); ctx.rotate(-t.a); ctx.fillStyle = col; ctx.globalAlpha = TPA * (0.85); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.globalAlpha = TPA * (1); ctx.strokeStyle = white; ctx.lineWidth = 1.2; ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); } ctx.restore(); }
 /* préparation d'une image nette pour la vue actuelle : zone du parcours entière si elle tient dans 2,5 fois la vue, sinon la vue élargie d'un quart de chaque côté */
 function tpJobNew(tp, mv, tool, col, active, key) {
   const s = S.view.s, r = Math.max(+tool.dia || 0, 2) + 4 / s, bx = tpMovBox(mv), BX0 = sx(bx[0] - r), BX1 = sx(bx[2] + r), BY0 = sy(bx[3] + r), BY1 = sy(bx[1] - r), big = (BX1 - BX0) * (BY1 - BY0) > 2.5 * W * H;
@@ -337,8 +337,8 @@ function drawTP(tp, col, active) {
   if (!j && !tpcTimer && !tpJobWant) tpcSoon();
 }
 // entrées en rampe ou en hélice : tracées par-dessus le parcours, dans la couleur d'avertissement
-function tpNarrow(tp) { if (!tp.narrow || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * 0.55; ctx.fillStyle = tok('--danger') || '#c9402f'; ctx.beginPath(); for (const l of tp.narrow) { l.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); } ctx.fill('evenodd'); ctx.restore(); }
-function tpEntries(tp, active) { tpNarrow(tp); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn') || '#e0a020'; ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
+function tpNarrow(tp) { if (!tp.narrow || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * 0.55; ctx.fillStyle = tok('--danger'); ctx.beginPath(); for (const l of tp.narrow) { l.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); } ctx.fill('evenodd'); ctx.restore(); }
+function tpEntries(tp, active) { tpNarrow(tp); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn'); ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
 function drawTPDirect(tp, col, active) {
   const tool = S.tools.find(t => t.id === tp.toolId); if (!tool) return;
   const th = tool.type === 'v' ? Math.tan((+tool.angle || 90) * Math.PI / 360) : 0;
@@ -346,7 +346,7 @@ function drawTPDirect(tp, col, active) {
   const mv = tp.dmoves || tp.moves; if (!mv.length) return; if (!faceShown(tp.face === 2 ? 2 : 1)) return;
   if (tp.holes) { const r = Math.max(2, tool.dia / 2 * S.view.s); ctx.save(); for (const h of tp.holes) { const X = sx(h[0]), Y = sy(h[1]); if (S.ui.showCut) { ctx.globalAlpha = TPA * (active ? 0.45 : 0.3); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill(); } ctx.globalAlpha = TPA * (1); ctx.strokeStyle = col; ctx.lineWidth = active ? 1.6 : 1.1; ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.moveTo(X - r - 3, Y); ctx.lineTo(X + r + 3, Y); ctx.moveTo(X, Y - r - 3); ctx.lineTo(X, Y + r + 3); ctx.stroke(); } ctx.globalAlpha = TPA * (0.45); ctx.setLineDash([3, 4]); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if (b.g === 0 && (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) > 1e-6) { ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); return; }
   if (S.ui.showCut) drawTPCut(ctx, mv, col, TPA * (active ? 0.3 : 0.17), wOf);
-  if (tp.tabs) { const L = Math.max(1.5, (+tp.p.tabL || 0)) * S.view.s, Wd = Math.max(3, tool.dia * S.view.s); ctx.save(); for (const t of tp.tabs) { ctx.save(); ctx.translate(sx(t.x), sy(t.y)); ctx.rotate(-t.a); ctx.fillStyle = col; ctx.globalAlpha = TPA * (0.85); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.globalAlpha = TPA * (1); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); } ctx.restore(); }
+  if (tp.tabs) { const L = Math.max(1.5, (+tp.p.tabL || 0)) * S.view.s, Wd = Math.max(3, tool.dia * S.view.s), white = tok('--v-white'); ctx.save(); for (const t of tp.tabs) { ctx.save(); ctx.translate(sx(t.x), sy(t.y)); ctx.rotate(-t.a); ctx.fillStyle = col; ctx.globalAlpha = TPA * (0.85); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.globalAlpha = TPA * (1); ctx.strokeStyle = white; ctx.lineWidth = 1.2; ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); } ctx.restore(); }
   ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = active ? 1.4 : 1; ctx.globalAlpha = TPA * (0.9); ctx.beginPath();
   for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if (b.g === 1 && !b.lk && !b.lk) { ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } }
   ctx.stroke(); ctx.globalAlpha = TPA * (0.45); ctx.setLineDash([3, 4]); ctx.beginPath();
@@ -397,10 +397,10 @@ function drawNodeEdit(C) {
   const s = shapeById(S.ne.sid); if (!s) { S.ne = null; return; }
   if (S.ne.seg !== null) { const k = S.ne.seg, pts = s.pts.filter((_, j) => s.map[j] >= k - 1e-9 && s.map[j] <= k + 1 + 1e-9); const g = segOf(s, k); pts.push(g.p3); ctx.strokeStyle = C.danger; ctx.lineWidth = 3; pathOf(pts, false); ctx.stroke(); }
   ctx.lineWidth = 1; ctx.strokeStyle = C.drawMuted;
-  for (const h of visibleHandles(s)) { if (h.w === 'arc') { const X = sx(h.p[0]), Y = sy(h.p[1]); ctx.save(); ctx.fillStyle = S.ne.seg === h.i ? C.acc : '#ffffff'; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); continue; } // point de contrôle d'un arc : losange
-    const nd = s.nodes[h.i], on = S.ne.h && S.ne.h.i === h.i && S.ne.h.w === h.w; ctx.beginPath(); ctx.moveTo(sx(nd.x), sy(nd.y)); ctx.lineTo(sx(h.p[0]), sy(h.p[1])); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(h.p[0]), sy(h.p[1]), on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? '#ff9f1c' : '#ffffff'; ctx.fill(); ctx.stroke(); }
+  for (const h of visibleHandles(s)) { if (h.w === 'arc') { const X = sx(h.p[0]), Y = sy(h.p[1]); ctx.save(); ctx.fillStyle = S.ne.seg === h.i ? C.acc : C.white; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); continue; } // point de contrôle d'un arc : losange
+    const nd = s.nodes[h.i], on = S.ne.h && S.ne.h.i === h.i && S.ne.h.w === h.w; ctx.beginPath(); ctx.moveTo(sx(nd.x), sy(nd.y)); ctx.lineTo(sx(h.p[0]), sy(h.p[1])); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(h.p[0]), sy(h.p[1]), on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? C.hi : C.white; ctx.fill(); ctx.stroke(); }
   const neS = new Set(neSel());
-  s.nodes.forEach((nd, i) => { const X = sx(nd.x), Y = sy(nd.y), selN = neS.has(i); ctx.fillStyle = selN ? C.acc : '#ffffff'; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); if (nd.sm) { ctx.arc(X, Y, 4.5, 0, 7); if (nd.sym) { ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = selN ? '#ffffff' : C.acc; ctx.arc(X, Y, 1.8, 0, 7); } } else if (nd.i || nd.o) { ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); } else ctx.rect(X - 4, Y - 4, 8, 8); ctx.fill(); ctx.stroke(); });
+  s.nodes.forEach((nd, i) => { const X = sx(nd.x), Y = sy(nd.y), selN = neS.has(i); ctx.fillStyle = selN ? C.acc : C.white; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); if (nd.sm) { ctx.arc(X, Y, 4.5, 0, 7); if (nd.sym) { ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = selN ? C.white : C.acc; ctx.arc(X, Y, 1.8, 0, 7); } } else if (nd.i || nd.o) { ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); } else ctx.rect(X - 4, Y - 4, 8, 8); ctx.fill(); ctx.stroke(); });
 }
 
 // ===== réglages chiffrés des outils de dessin (comme dans Aspire) =====
@@ -549,12 +549,12 @@ function extClick(p) {
   toast(tr('Cliquez d’abord le trait ouvert à prolonger.'));
 }
 function drawExt() {
-  if (S.ui.tool !== 'extend' || !extSt) return; const sh = shapeById(extSt.sid); if (!sh) return; const ac = tok('--accent');
+  if (S.ui.tool !== 'extend' || !extSt) return; const sh = shapeById(extSt.sid); if (!sh) return; const ac = tok('--accent'), white = tok('--v-white');
   ctx.save(); ctx.strokeStyle = ac; ctx.lineWidth = 3; pathOf(sh.pts, sh.closed); ctx.stroke();
   const r = extHov; if (r) { const end = r.hits.length ? r.hits[r.hits.length - 1].t : 0, Lv = Math.max(end + 20, 80 / S.view.s), P = r.P;
     ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(P[0]), sy(P[1])); ctx.lineTo(sx(P[0] + r.d[0] * Lv), sy(P[1] + r.d[1] * Lv)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(sx(P[0]), sy(P[1]), 4, 0, 7); ctx.fill();
-    r.hits.forEach((h, i) => { ctx.beginPath(); ctx.arc(sx(h.X[0]), sy(h.X[1]), i === r.near ? 7 : 4.5, 0, 7); ctx.fillStyle = i === r.near ? ac : '#fff'; ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.fill(); ctx.stroke(); });
+    r.hits.forEach((h, i) => { ctx.beginPath(); ctx.arc(sx(h.X[0]), sy(h.X[1]), i === r.near ? 7 : 4.5, 0, 7); ctx.fillStyle = i === r.near ? ac : white; ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.fill(); ctx.stroke(); });
     if (r.near >= 0) { const X = r.hits[r.near].X; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx(P[0]), sy(P[1])); ctx.lineTo(sx(X[0]), sy(X[1])); ctx.stroke(); } }
   ctx.restore();
 }

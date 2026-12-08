@@ -52,11 +52,11 @@ function vzSync(im) {
   cancelAnimationFrame(vzRaf); vzRaf = requestAnimationFrame(() => {
     const lines = ctr ? vzCenter(G, p.t, p.inv, p.l) : null, loops = ctr ? [] : vzTrace(G, p.t, p.inv, p.l), Wc = Math.max(80, Math.min(Math.round(cvs.parentElement.clientWidth - 22 || 280), Math.round(170 * G.W / G.H))), k = Wc / G.W, Hc = Math.round(G.H * k);
     cvs.width = Wc * devicePixelRatio; cvs.height = Hc * devicePixelRatio; cvs.style.height = Hc + 'px';
-    const c = cvs.getContext('2d'); c.setTransform(devicePixelRatio * k, 0, 0, devicePixelRatio * k, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, G.W, G.H);
+    const c = cvs.getContext('2d'); c.setTransform(devicePixelRatio * k, 0, 0, devicePixelRatio * k, 0, 0); c.fillStyle = tok('--v-white'); c.fillRect(0, 0, G.W, G.H);
     c.globalAlpha = 0.35; c.drawImage(ensureImg(im.id), 0, 0, G.W, G.H); c.globalAlpha = 1;
     c.beginPath(); for (const lp of loops) { c.moveTo(lp[0][0], lp[0][1]); for (const q of lp) c.lineTo(q[0], q[1]); c.closePath(); }
-    c.fillStyle = 'rgba(30,30,30,.55)'; c.fill('evenodd'); c.lineWidth = 1.4 / k; c.strokeStyle = '#e8590c'; c.stroke();
-    if (lines) { c.beginPath(); for (const L of lines) { c.moveTo(L.pts[0][0], L.pts[0][1]); for (const q of L.pts) c.lineTo(q[0], q[1]); if (L.closed) c.closePath(); } c.lineWidth = 2 / k; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#e8590c'; c.stroke(); c.fillStyle = '#1c7ed6'; for (const L of lines) if (!L.closed) for (const q of [L.pts[0], L.pts[L.pts.length - 1]]) { c.beginPath(); c.arc(q[0], q[1], 2.2 / k, 0, 7); c.fill(); } }
+    c.fillStyle = tok('--v-trace-dim'); c.fill('evenodd'); c.lineWidth = 1.4 / k; const trace = tok('--v-trace'), traceEnd = tok('--v-trace-end'); c.strokeStyle = trace; c.stroke();
+    if (lines) { c.beginPath(); for (const L of lines) { c.moveTo(L.pts[0][0], L.pts[0][1]); for (const q of L.pts) c.lineTo(q[0], q[1]); if (L.closed) c.closePath(); } c.lineWidth = 2 / k; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = trace; c.stroke(); c.fillStyle = traceEnd; for (const L of lines) if (!L.closed) for (const q of [L.pts[0], L.pts[L.pts.length - 1]]) { c.beginPath(); c.arc(q[0], q[1], 2.2 / k, 0, 7); c.fill(); } }
     const nn = (lines || loops).reduce((a, lp) => a + (lp.pts || lp).length, 0); $('#vzInfo').textContent = lines ? trf('{n} traits · {m} points', { n: lines.length, m: nn }) : trf('{n} contours · {m} points', { n: loops.length, m: nn });
   });
 }
@@ -344,9 +344,9 @@ function projThumb(o, W = 220, H = 140) {
     const sh = (o.shapes || []).map(s => { try { return { pts: refresh({ nodes: s.nodes.map(n => ({ ...n })), closed: s.closed }).pts, closed: s.closed, c: col[s.layer] } } catch { return null; } }).filter(q => q && q.pts.length);
     let x0 = 0, y0 = 0, x1 = st.w, y1 = st.h; for (const s of sh) for (const p of s.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
     const m = 10, k = Math.min((W - 2 * m) / Math.max(1e-6, x1 - x0), (H - 2 * m) / Math.max(1e-6, y1 - y0)), ox = (W - (x1 - x0) * k) / 2 - x0 * k, oy = (H + (y1 - y0) * k) / 2 + y0 * k, X = v => ox + v * k, Y = v => oy - v * k;
-    x.fillStyle = '#3a3d42'; x.fillRect(0, 0, W, H); x.fillStyle = '#efe7d6'; x.fillRect(X(0), Y(st.h), st.w * k, st.h * k); x.strokeStyle = '#b9ab90'; x.lineWidth = 1; x.strokeRect(X(0) + 0.5, Y(st.h) + 0.5, st.w * k - 1, st.h * k - 1);
-    x.lineJoin = 'round'; x.lineWidth = 1.1;
-    for (const s of sh) { x.beginPath(); s.pts.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))); if (s.closed) x.closePath(); x.strokeStyle = s.c || '#2b2f36'; x.stroke(); }
+    x.fillStyle = tok('--v-thumb-bg'); x.fillRect(0, 0, W, H); x.fillStyle = tok('--v-thumb-stock'); x.fillRect(X(0), Y(st.h), st.w * k, st.h * k); x.strokeStyle = tok('--v-thumb-edge'); x.lineWidth = 1; x.strokeRect(X(0) + 0.5, Y(st.h) + 0.5, st.w * k - 1, st.h * k - 1);
+    x.lineJoin = 'round'; x.lineWidth = 1.1; const thLine = tok('--v-thumb-line');
+    for (const s of sh) { x.beginPath(); s.pts.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))); if (s.closed) x.closePath(); x.strokeStyle = s.c || thLine; x.stroke(); }
     return c.toDataURL('image/png');
   } catch { return ''; }
 }
@@ -629,7 +629,7 @@ function drawRotGuides(C) { // 2D : lignes tous les 90° et jonction (0° = 360�
   const st = S.stock, R = st.rotary || {}; if (!R.on || !(st.t > 0)) return; const ax = R.axis === 'y', tour = Math.PI * st.t, o = originOf(st), z = ax ? o[0] : o[1], len = ax ? st.w : st.h;
   ctx.save(); ctx.font = '600 10px ' + C.mono; ctx.lineWidth = 1;
   for (let k = -8; k <= 8; k++) { const v = z + k * tour / 4; if (v < -1e-6 || v > len + 1e-6) continue; const ang = ((k * 90) % 360 + 360) % 360, seam = Math.abs(v) < 1e-6 || Math.abs(v - len) < 1e-6;
-    ctx.strokeStyle = seam ? C.acc : 'rgba(80,120,220,.55)'; ctx.setLineDash(seam ? [] : [6, 5]); ctx.beginPath(); if (ax) { ctx.moveTo(sx(v), sy(0)); ctx.lineTo(sx(v), sy(st.h)); } else { ctx.moveTo(sx(0), sy(v)); ctx.lineTo(sx(st.w), sy(v)); } ctx.stroke();
+    ctx.strokeStyle = seam ? C.acc : tok('--v-seam'); ctx.setLineDash(seam ? [] : [6, 5]); ctx.beginPath(); if (ax) { ctx.moveTo(sx(v), sy(0)); ctx.lineTo(sx(v), sy(st.h)); } else { ctx.moveTo(sx(0), sy(v)); ctx.lineTo(sx(st.w), sy(v)); } ctx.stroke();
     ctx.fillStyle = C.acc; const lbl = ang + '°'; if (ax) ctx.fillText(lbl, sx(v) + 3, sy(st.h) + 12); else ctx.fillText(lbl, sx(st.w) + 4, sy(v) + 3); }
   ctx.restore();
 }
