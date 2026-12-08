@@ -714,7 +714,8 @@ function machImportText(txt, fn) {
   if (!n) return toast(tr('Aucune machine dans ce fichier.')); machStore(); machUi(); toast(trf('{n} machine(s) importée(s) : cliquez sur une machine pour la choisir.', { n }));
 }
 $('#fMach').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) f.text().then(t => machImportText(t, f.name)); });
-copoReadyGo();
+/* 1.590 : prêt une fois le module Voronoï compilé (au plus 3 s), pour que les V-carvings calculés sur la page utilisent toujours le même axe médian */
+(typeof VOR_P !== 'undefined' && VOR_P ? Promise.race([VOR_P, new Promise(r => setTimeout(r, 3000))]) : Promise.resolve()).then(() => copoReadyGo(), () => copoReadyGo());
 
 
 // ---------- raccourcis clavier personnalisables (Paramètres › Raccourcis clavier) ----------

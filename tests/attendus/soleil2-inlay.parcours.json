@@ -21,17 +21,17 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 4,00 mm",
-  "mouvements": 8246,
-  "longueur": 5333,
+  "mouvements": 8198,
+  "longueur": 5320,
   "encombrement": [
    58.2,
-   22.52,
+   22.32,
    -4,
-   191.61,
-   157.61,
+   191.8,
+   157.72,
    0
   ],
-  "empreinte": "df073b9d"
+  "empreinte": "c07e38f3"
  },
  {
   "nom": "mâle_degagement_5mm",
@@ -55,8 +55,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 2 paliers · mâle : paroi calée pour s’enfoncer de 3,50 mm",
-  "mouvements": 9768,
-  "longueur": 5517,
+  "mouvements": 9758,
+  "longueur": 5516,
   "encombrement": [
    216.31,
    20.78,
@@ -65,6 +65,6 @@
    159.22,
    0
   ],
-  "empreinte": "0f687c71"
+  "empreinte": "50fcc9ea"
  }
 ]

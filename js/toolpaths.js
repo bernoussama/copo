@@ -228,7 +228,55 @@ function sharpCorners(loops) {
   for (const l of loops) { const n = l.length; for (let i = 0; i < n; i++) { const P = l[(i - 1 + n) % n], V = l[i], N = l[(i + 1) % n]; const a = sub(V, P), b = sub(N, V); if (a[0] * b[1] - a[1] * b[0] > 1e-9 && cornerTh(l, true, i) < Math.PI * 0.94) out.push({ p: V, th: cornerTh(l, true, i) }); } }
   return out;
 }
+/* 1.590 : axe médian exact par le diagramme de Voronoï des segments du contour (Boost.Polygon compilé en WebAssembly, lib/vor-wasm.js).
+   Avant : points posés tous les h sur le contour et triangulation de Delaunay (approché, lourd, fragile sur les points cocycliques). L'ancien calcul reste en secours (module absent, ou S.ui.vorOld). */
+let VOR = null, VOR_P = null;
+function vorInit(sync) {
+  if (VOR || typeof VOR_WASM_B64 === 'undefined' || typeof WebAssembly === 'undefined') return VOR;
+  const st = () => 0, imp = { wasi_snapshot_preview1: { fd_close: st, fd_seek: st, fd_write: st } }, done = I => { I.exports.__wasm_call_ctors(); VOR = I.exports; return VOR; };
+  let bytes; try { bytes = Uint8Array.from(atob(VOR_WASM_B64), c => c.charCodeAt(0)); } catch (e) { return null; }
+  if (sync) { try { return done(new WebAssembly.Instance(new WebAssembly.Module(bytes), imp)); } catch (e) { } } // permis dans un travailleur ; refusé sur le fil principal au-delà de 4 Ko (compilation asynchrone)
+  if (!VOR_P) VOR_P = WebAssembly.instantiate(bytes, imp).then(r => done(r.instance)).catch(() => null);
+  return VOR;
+}
+function medialAxisV(loops, h) {
+  const X = vorInit(true); if (!X) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const l of loops) for (const q of l) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+  if (!(x1 > x0)) return [];
+  const K = Math.min(1e4, 4e8 / Math.max(x1 - x0, y1 - y0, 1)), I = [], SA = [], SB = [], SL = [], SS = [], per = [];
+  loops.forEach((l, li) => { let s = 0; const n = l.length; for (let i = 0; i < n; i++) { const a = l[i], b = l[(i + 1) % n], ia = [Math.round((a[0] - x0) * K), Math.round((a[1] - y0) * K)], ib = [Math.round((b[0] - x0) * K), Math.round((b[1] - y0) * K)], len = hyp(a, b);
+    if (ia[0] !== ib[0] || ia[1] !== ib[1]) { I.push(ia[0], ia[1], ib[0], ib[1]); SA.push([ia[0] / K + x0, ia[1] / K + y0]); SB.push([ib[0] / K + x0, ib[1] / K + y0]); SL.push(li); SS.push(s); } s += len; } per[li] = s; });
+  const ns = SA.length; if (ns < 3) return [];
+  let ne; try { const p = X.vin(I.length); new Int32Array(X.memory.buffer, p, I.length).set(I); ne = X.vbuild(ns); } catch (e) { return null; }
+  const O = new Float64Array(X.memory.buffer, X.vout(), ne * 9).slice(), inside = pipIndex(loops);
+  const site = (c, i) => c === 2 ? { a: SA[i], b: SB[i], i } : { p: c === 0 ? SA[i] : SB[i], i, c };
+  const foot = (S, q) => { if (S.p) return { f: S.p, s: SS[S.i] + (S.c === 1 ? hyp(SA[S.i], SB[S.i]) : 0), l: SL[S.i] }; const dx = S.b[0] - S.a[0], dy = S.b[1] - S.a[1], L2 = dx * dx + dy * dy; let t = L2 ? ((q[0] - S.a[0]) * dx + (q[1] - S.a[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; return { f: [S.a[0] + dx * t, S.a[1] + dy * t], s: SS[S.i] + t * Math.sqrt(L2), l: SL[S.i] }; };
+  const E = [], nodes = new Map(), nk = q => Math.round(q[0] * 1e5) + ',' + Math.round(q[1] * 1e5), addN = (k, e) => { if (!nodes.has(k)) nodes.set(k, []); nodes.get(k).push(e); };
+  for (let e = 0; e < ne; e++) {
+    const o = 9 * e, p0 = [O[o] / K + x0, O[o + 1] / K + y0], p1 = [O[o + 2] / K + x0, O[o + 3] / K + y0], A = site(O[o + 5], O[o + 6]), B = site(O[o + 7], O[o + 8]);
+    const len = hyp(p0, p1); if (len < 1e-9) continue;
+    let pts;
+    if (O[o + 4]) { const P = A.p ? A : B, G = A.p ? B : A, dx = G.b[0] - G.a[0], dy = G.b[1] - G.a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L; let nx = -uy, ny = ux; if ((P.p[0] - G.a[0]) * nx + (P.p[1] - G.a[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      const tp = q => (q[0] - G.a[0]) * ux + (q[1] - G.a[1]) * uy, t0 = tp(p0), t1 = tp(p1), k = Math.max(2, Math.ceil(Math.abs(t1 - t0) / h)); pts = [p0];
+      for (let j = 1; j < k; j++) { const t = t0 + (t1 - t0) * j / k, Lx = G.a[0] + ux * t, Ly = G.a[1] + uy * t, wx = Lx - P.p[0], wy = Ly - P.p[1], un = wx * nx + wy * ny; if (un >= -1e-12) continue; const d = -(wx * wx + wy * wy) / (2 * un); pts.push([Lx + nx * d, Ly + ny * d]); }
+      pts.push(p1);
+    } else if (A.p && B.p) { const k = Math.max(1, Math.ceil(len / h)); pts = []; for (let j = 0; j <= k; j++) pts.push([p0[0] + (p1[0] - p0[0]) * j / k, p0[1] + (p1[1] - p0[1]) * j / k]); }
+    else pts = [p0, p1];
+    const mid = pts.length > 2 ? pts[pts.length >> 1] : [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+    if (!inside(mid[0], mid[1])) continue;
+    const fa = foot(A, mid), fb = foot(B, mid); if (fa.l === fb.l) { const ds = Math.abs(fa.s - fb.s), arc = Math.min(ds, per[fa.l] - ds); if (arc <= hyp(fa.f, fb.f) * 1.02 + 1e-9) continue; }
+    const P3 = pts.map(q => { const f = foot(A, q).f; return [q[0], q[1], hyp(q, f)]; }); P3[0][2] = Math.min(P3[0][2], hyp(p0, foot(B, p0).f)); P3[P3.length - 1][2] = Math.min(P3[P3.length - 1][2], hyp(p1, foot(B, p1).f));
+    const id = E.length; E.push({ pts: P3, k0: nk(p0), k1: nk(p1) }); addN(E[id].k0, id); addN(E[id].k1, id);
+  }
+  // chaînage : on suit les nœuds de degré 2
+  const used = new Uint8Array(E.length), chains = [], deg = k => nodes.get(k).length;
+  const walk = (start, e0) => { let pts = [], k = start, e = e0; for (;;) { used[e] = 1; const ed = E[e], fw = ed.k0 === k, seg = fw ? ed.pts : ed.pts.slice().reverse(); pts = pts.length ? pts.concat(seg.slice(1)) : seg.slice(); k = fw ? ed.k1 : ed.k0; if (deg(k) !== 2 || k === start) break; const nx = nodes.get(k).find(x => !used[x]); if (nx === undefined) break; e = nx; } return pts; };
+  for (const [k, es] of nodes) if (es.length !== 2) for (const e of es) if (!used[e]) chains.push(walk(k, e));
+  for (const [k, es] of nodes) for (const e of es) if (!used[e]) chains.push(walk(k, e));
+  return chains.filter(c => c.length > 1);
+}
 function medialAxis(loops, h, Delaunay) {
+  if (!(typeof S !== 'undefined' && S && S.ui && S.ui.vorOld)) { const v = medialAxisV(loops, h); if (v) return v; }
   const P = [], L = [], Sx = [], per = [];
   loops.forEach((l, li) => {
     const n = l.length; let s = 0, tot = 0; for (let i = 0; i < n; i++) tot += hyp(l[i], l[(i + 1) % n]); per[li] = tot;
@@ -1213,3 +1261,4 @@ function ilRelMale(tp, tool, M) {
   const F2 = v => LANG === 'fr' ? fr(v, 2) : v.toFixed(2), info = trf('mâle calculé d’après la cavité de la femelle · prof. max {d} mm · pas {s} mm ({f} mm le long des parois) · après collage, refaites la finition du relief pour araser le mâle', { d: F2(need), s: F2(st), f: F2(sj * c) });
   return { moves: mb.m, warns, info };
 }
+try { vorInit(false); } catch (e) { } // 1.590 : module Voronoï préparé dès le chargement (compilation asynchrone sur le fil principal)

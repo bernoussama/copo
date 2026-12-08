@@ -1,0 +1,10 @@
+Voronoï de segments pour le V-carving (COPO 1.590)
+
+vor.cpp enveloppe le diagramme de Voronoï de Boost.Polygon (en-têtes seuls, licence Boost 1.0).
+Compilation (clang 18, wasi-sysroot 25 de wasi-sdk, en-têtes de github.com/boostorg/polygon) :
+
+  clang++ --target=wasm32-wasi --sysroot=$S -Oz -fno-exceptions -fno-rtti -I. -I<boostorg/polygon>/include -std=c++17 -c vor.cpp -o vor.o
+  wasm-ld --no-entry --export=__wasm_call_ctors --export=vin --export=vout --export=vbuild \
+    -L$S/lib/wasm32-wasi -lc++ -lc++abi -lc libclang_rt.builtins-wasm32.a vor.o -o vor.wasm --strip-all --gc-sections
+
+(cstdint.hpp va dans boost/cstdint.hpp à côté de vor.cpp.) Puis lib/vor-wasm.js = vor.wasm en base64 (VOR_WASM_B64).

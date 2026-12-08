@@ -55,17 +55,17 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 3 paliers · prof. max 16,00 mm · départ à 12,00 mm",
-  "mouvements": 25372,
-  "longueur": 13264,
+  "mouvements": 25319,
+  "longueur": 13237,
   "encombrement": [
    65,
-   29.39,
+   29.21,
    -16,
-   184.92,
-   150.72,
+   184.99,
+   150.83,
    -12
   ],
-  "empreinte": "cdd0f89c"
+  "empreinte": "ce236a16"
  },
  {
   "nom": "Calque-1_profil-ext_6mm",
@@ -106,8 +106,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 4 paliers · mâle : paroi calée pour s’enfoncer de 3,50 mm",
-  "mouvements": 12951,
-  "longueur": 7502,
+  "mouvements": 12917,
+  "longueur": 7501,
   "encombrement": [
    201.08,
    28.77,
@@ -116,6 +116,6 @@
    151.22,
    0
   ],
-  "empreinte": "41c0639b"
+  "empreinte": "c1d0ab4b"
  }
 ]
