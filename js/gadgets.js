@@ -52,8 +52,8 @@ function boxDraw() {
   const Wc = Math.max(200, cv2.parentElement.clientWidth - 30), k = Wc / Lw.w, Hc = Math.max(60, Math.round(Lw.h * k));
   cv2.width = Wc * devicePixelRatio; cv2.height = Hc * devicePixelRatio; cv2.style.height = Hc + 'px';
   const c = cv2.getContext('2d'); c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); c.clearRect(0, 0, Wc, Hc);
-  for (const p of G.P) { c.beginPath(); p.pts.forEach((q, i) => { const X = (p.ox + q[0]) * k, Y = Hc - (p.oy + q[1]) * k; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); c.fillStyle = 'rgba(196,160,112,.45)'; c.fill(); c.strokeStyle = '#5a4630'; c.lineWidth = 1; c.stroke();
-    c.fillStyle = '#3b2a1e'; c.font = '600 11px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(tr(p.name), (p.ox + p.w / 2) * k, Hc - (p.oy + p.h / 2) * k + 4); }
+  const pFill = tok('--pv-part-fill'), pEdge = tok('--pv-part-edge'), pInk = tok('--pv-wood-ink'), pFont = tok('--v-f-sys-sans'); for (const p of G.P) { c.beginPath(); p.pts.forEach((q, i) => { const X = (p.ox + q[0]) * k, Y = Hc - (p.oy + q[1]) * k; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); c.fillStyle = pFill; c.fill(); c.strokeStyle = pEdge; c.lineWidth = 1; c.stroke();
+    c.fillStyle = pInk; c.font = '600 11px ' + pFont; c.textAlign = 'center'; c.fillText(tr(p.name), (p.ox + p.w / 2) * k, Hc - (p.oy + p.h / 2) * k + 4); }
   const F = v => LANG === 'fr' ? fr(v, 1) : v.toFixed(1);
   info.textContent = trf('{n} panneaux · tenons : {a} × {b} × {c} · surface utile {w} × {h} mm', { n: G.P.length, a: G.nW, b: G.nD, c: G.nH, w: F(Lw.w), h: F(Lw.h) }) + (Lw.w > S.stock.w + 1e-6 || Lw.h > S.stock.h + 1e-6 ? ' · ' + tr('plus grand que le brut') : '') + (Math.abs(o.t - S.stock.t) > 1e-6 ? ' · ' + tr('épaisseur différente de celle du brut') : '') + (tool && boxMinSeg(o, G) < tool.dia * 1.05 ? ' · ' + tr('creux plus étroits que la fraise : augmentez la largeur des tenons') : '');
 }
@@ -120,14 +120,14 @@ function grDraw() {
   cv2.width = W * devicePixelRatio; cv2.height = H * devicePixelRatio; cv2.style.height = H + 'px';
   c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); c.clearRect(0, 0, W, H);
   const X0 = (W - st.w * k) / 2 - 12, X = x => X0 + x * k, Y = y => H - pad - y * k;
-  c.fillStyle = '#f3efe4'; c.fillRect(X(0), Y(st.h), st.w * k, st.h * k); c.strokeStyle = '#9a8f78'; c.lineWidth = 1; c.strokeRect(X(0), Y(st.h), st.w * k, st.h * k);
+  c.fillStyle = tok('--pv-stock'); c.fillRect(X(0), Y(st.h), st.w * k, st.h * k); c.strokeStyle = tok('--pv-stock-edge'); c.lineWidth = 1; c.strokeRect(X(0), Y(st.h), st.w * k, st.h * k);
   /* repères tous les 90°, comme dans la vue 2D */
-  c.font = '600 10px ui-monospace, monospace'; c.setLineDash([5, 4]);
-  for (let q = -8; q <= 8; q++) { const v = r.vo + q * r.tour / 4; if (v < -1e-6 || v > r.vlen + 1e-6) continue; c.strokeStyle = 'rgba(80,120,220,.6)'; c.beginPath(); if (r.ax) { c.moveTo(X(v), Y(0)); c.lineTo(X(v), Y(st.h)); } else { c.moveTo(X(0), Y(v)); c.lineTo(X(st.w), Y(v)); } c.stroke(); c.fillStyle = '#3a6fd8'; const lb = (((q * 90) % 360) + 360) % 360 + '°'; if (r.ax) c.fillText(lb, X(v) + 3, Y(st.h) - 3); else c.fillText(lb, X(st.w) + 4, Y(v) + 3); }
+  c.font = '600 10px ' + tok('--v-f-mono'); c.setLineDash([5, 4]);
+  const tLine = tok('--pv-turn-line'), tLab = tok('--pv-turn-label'); for (let q = -8; q <= 8; q++) { const v = r.vo + q * r.tour / 4; if (v < -1e-6 || v > r.vlen + 1e-6) continue; c.strokeStyle = tLine; c.beginPath(); if (r.ax) { c.moveTo(X(v), Y(0)); c.lineTo(X(v), Y(st.h)); } else { c.moveTo(X(0), Y(v)); c.lineTo(X(st.w), Y(v)); } c.stroke(); c.fillStyle = tLab; const lb = (((q * 90) % 360) + 360) % 360 + '°'; if (r.ax) c.fillText(lb, X(v) + 3, Y(st.h) - 3); else c.fillText(lb, X(st.w) + 4, Y(v) + 3); }
   c.setLineDash([]); c.lineCap = 'round';
-  for (const g of G.segs) { c.strokeStyle = g.lvl === 2 ? '#1b1b1b' : g.lvl === 1 ? '#3a3a3a' : '#555'; c.lineWidth = g.lvl === 2 ? 1.8 : g.lvl === 1 ? 1.4 : 1.1; c.beginPath(); c.moveTo(X(g.p[0][0]), Y(g.p[0][1])); c.lineTo(X(g.p[1][0]), Y(g.p[1][1])); c.stroke(); }
+  const sg = [tok('--pv-seg-0'), tok('--pv-seg-1'), tok('--pv-seg-2')]; for (const g of G.segs) { c.strokeStyle = sg[g.lvl === 2 ? 2 : g.lvl === 1 ? 1 : 0]; c.lineWidth = g.lvl === 2 ? 1.8 : g.lvl === 1 ? 1.4 : 1.1; c.beginPath(); c.moveTo(X(g.p[0][0]), Y(g.p[0][1])); c.lineTo(X(g.p[1][0]), Y(g.p[1][1])); c.stroke(); }
   /* origine */
-  const oo = originOf(st); c.fillStyle = '#1f6fe0'; c.beginPath(); c.arc(X(oo[0]), Y(oo[1]), 3, 0, 7); c.fill();
+  const oo = originOf(st); c.fillStyle = tok('--pv-origin'); c.beginPath(); c.arc(X(oo[0]), Y(oo[1]), 3, 0, 7); c.fill();
   const F = (v, d) => LANG === 'fr' ? fr(v, d) : v.toFixed(d);
   info.textContent = trf('{n} traits (dont {m} moyens, {l} longs) · pas {a}° = {p} mm sur la surface', { n: G.cnt, m: G.nM, l: G.nL, a: F(G.step, 3).replace(/[.,]?0+$/, ''), p: F(G.pitch, 3) })
     + (G.out ? ' · ' + trf('{k} traits sortent du brut', { k: G.out }) : '')
@@ -193,10 +193,10 @@ function fbDraw() {
   cv2.width = W * devicePixelRatio; cv2.height = H * devicePixelRatio; cv2.style.height = H + 'px';
   const c = cv2.getContext('2d'); c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); c.clearRect(0, 0, W, H);
   const X = x => pad + (x - G.x0) * k, Y = y => H / 2 - y * k;
-  c.beginPath(); G.outline.forEach((q, i) => i ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = '#3b2a1e'; c.fill(); c.strokeStyle = '#1b120c'; c.lineWidth = 1; c.stroke();
-  c.strokeStyle = '#e9d9b0'; c.lineWidth = Math.max(1, 0.6 * k); for (const f of G.frets) { c.beginPath(); c.moveTo(X(f.x), Y(f.y0)); c.lineTo(X(f.x), Y(f.y1)); c.stroke(); }
-  c.fillStyle = '#f4efe6'; for (const d of G.dots) { c.beginPath(); c.arc(X(d.x), Y(d.y), Math.max(1.5, d.r * k), 0, 7); c.fill(); }
-  if (G.scale) { c.strokeStyle = '#1f6fe0'; c.lineWidth = 1.2; c.setLineDash([6, 4]); for (const ln of [G.scale.line, G.scale.tick, G.scale.nut]) { c.beginPath(); c.moveTo(X(ln[0][0]), Y(ln[0][1])); c.lineTo(X(ln[1][0]), Y(ln[1][1])); c.stroke(); } c.setLineDash([]); }
+  c.beginPath(); G.outline.forEach((q, i) => i ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = tok('--pv-wood-ink'); c.fill(); c.strokeStyle = tok('--pv-neck-edge'); c.lineWidth = 1; c.stroke();
+  c.strokeStyle = tok('--pv-fret'); c.lineWidth = Math.max(1, 0.6 * k); for (const f of G.frets) { c.beginPath(); c.moveTo(X(f.x), Y(f.y0)); c.lineTo(X(f.x), Y(f.y1)); c.stroke(); }
+  c.fillStyle = tok('--pv-dot'); for (const d of G.dots) { c.beginPath(); c.arc(X(d.x), Y(d.y), Math.max(1.5, d.r * k), 0, 7); c.fill(); }
+  if (G.scale) { c.strokeStyle = tok('--pv-origin'); c.lineWidth = 1.2; c.setLineDash([6, 4]); for (const ln of [G.scale.line, G.scale.tick, G.scale.nut]) { c.beginPath(); c.moveTo(X(ln[0][0]), Y(ln[0][1])); c.lineTo(X(ln[1][0]), Y(ln[1][1])); c.stroke(); } c.setLineDash([]); }
   const F = v => LANG === 'fr' ? fr(v, 1) : v.toFixed(1);
   info.textContent = trf('Longueur de la touche {l} mm · 12e frette à {f} mm · largeur au bout {w} mm', { l: F(G.xEnd - G.x0), f: F(G.f12), w: F(G.wE) }) + (G.x0 < 0 ? ' · ' + trf('largeur au début {w} mm', { w: F(G.w0) }) : '') + (G.xEnd - G.x0 > S.stock.w ? ' · ' + tr('plus longue que le brut') : (G.scale && G.L > S.stock.w ? ' · ' + tr('le trait du diapason dépasse du brut') : ''));
 }
@@ -348,8 +348,8 @@ function ipInfo() { pickSync();
     const W = Math.max(160, cv2.parentElement.clientWidth || 300), pad = 8, k = Math.min((W - 2 * pad) / Math.max(1e-6, x1 - x0), 150 / Math.max(1e-6, y1 - y0)), H = Math.round((y1 - y0) * k + 2 * pad);
     cv2.width = W * devicePixelRatio; cv2.height = H * devicePixelRatio; cv2.style.height = H + 'px'; const c = cv2.getContext('2d'); c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); c.clearRect(0, 0, W, H);
     const X = x => pad + (x - x0) * k + (W - 2 * pad - (x1 - x0) * k) / 2, Y = y => H - pad - (y - y0) * k, path = L => { c.beginPath(); for (const l of L) l.forEach((q, i) => i ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); };
-    path(G.C); c.closePath(); c.fillStyle = '#c99a6b'; c.fill('evenodd'); c.strokeStyle = '#4f7dff'; c.lineWidth = 1.5; c.stroke();
-    c.setLineDash([4, 3]); c.strokeStyle = '#e5534b'; c.lineWidth = 1; path(G.base); c.stroke(); c.setLineDash([]); }
+    path(G.C); c.closePath(); c.fillStyle = tok('--pv-inc-fill'); c.fill('evenodd'); c.strokeStyle = tok('--pv-inc-edge'); c.lineWidth = 1.5; c.stroke();
+    c.setLineDash([4, 3]); c.strokeStyle = tok('--pv-inc-base'); c.lineWidth = 1; path(G.base); c.stroke(); c.setLineDash([]); }
   const F = x => LANG === 'fr' ? fr(x, 2) : x.toFixed(2), lost = a0 > 0 ? Math.abs(a0 - a1) / a0 * 100 : 0, gone = G.base.filter(l => area(l) > 0).length - G.C.filter(l => area(l) > 0).length;
   info.textContent = trf('Rayon de la fraise {r} mm : tous les angles sont arrondis à au moins {r} mm (en bleu ; en pointillés rouges, le dessin d’origine). Surface modifiée : {p} %.', { r: F(G.r), p: lost < 0.05 ? '0' : (LANG === 'fr' ? fr(lost, 1) : lost.toFixed(1)) })
     + (gone > 0 ? ' ' + trf('Attention : {n} partie(s) plus fine(s) que la fraise disparaissent.', { n: gone }) : '')

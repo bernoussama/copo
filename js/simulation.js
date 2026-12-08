@@ -635,19 +635,19 @@ function v3Cube(cvEl, ST = V3) {
   const cv = cvEl || $('#v3cube'); if (!cv || (ST === V3 && !V3.S3)) return; const dpr = window.devicePixelRatio || 1; if (cv.width !== 120 * dpr) { cv.width = cv.height = 120 * dpr; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 120, 120);
   const B = v3CubeBasis(ST), K = 30, P = q => [60 + K * (q[0] * B.rt[0] + q[1] * B.rt[1] + q[2] * B.rt[2]), 60 - K * (q[0] * B.up[0] + q[1] * B.up[1] + q[2] * B.up[2])];
-  const ink = tok('--ink'), acc = tok('--accent'), raised = tok('--raised'), line = tok('--line'), hv = ST.cubeHover;
+  const ink = tok('--ink'), acc = tok('--accent'), raised = tok('--raised'), line = tok('--line'), hv = ST.cubeHover, white = tok('--v-white'), fUI = tok('--f-ui') || 'sans-serif';
   const fs = V3CUBE.map(f => ({ f, d: f.n[0] * B.e[0] + f.n[1] * B.e[1] + f.n[2] * B.e[2] })).filter(o => o.d > 0.02).sort((a, b) => a.d - b.d);
   for (const { f, d } of fs) {
     const c = f.n, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P([c[0] + a * f.u[0] + b * f.v[0], c[1] + a * f.u[1] + b * f.v[1], c[2] + a * f.u[2] + b * f.v[2]]));
     g.beginPath(); Q.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath();
     g.fillStyle = hv === f.l ? acc : raised; g.globalAlpha = 0.55 + 0.45 * d; g.fill(); g.globalAlpha = 1; g.strokeStyle = line; g.lineWidth = 1; g.stroke();
-    if (d > 0.2) { const o = P(c), U = P([c[0] + f.u[0], c[1] + f.u[1], c[2] + f.u[2]]), Vv = P([c[0] + f.v[0], c[1] + f.v[1], c[2] + f.v[2]]); g.save(); g.transform(U[0] - o[0], U[1] - o[1], Vv[0] - o[0], Vv[1] - o[1], o[0], o[1]); const t = tr(f.l); g.font = '600 0.42px ' + (tok('--f-ui') || 'sans-serif'); const w = g.measureText(t).width; const k = w > 1.75 ? 1.75 / w : 1; g.scale(k, k); g.fillStyle = hv === f.l ? '#fff' : ink; g.globalAlpha = Math.min(1, (d - 0.2) * 2.5); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0.02); g.restore(); g.globalAlpha = 1; }
+    if (d > 0.2) { const o = P(c), U = P([c[0] + f.u[0], c[1] + f.u[1], c[2] + f.u[2]]), Vv = P([c[0] + f.v[0], c[1] + f.v[1], c[2] + f.v[2]]); g.save(); g.transform(U[0] - o[0], U[1] - o[1], Vv[0] - o[0], Vv[1] - o[1], o[0], o[1]); const t = tr(f.l); g.font = '600 0.42px ' + fUI; const w = g.measureText(t).width; const k = w > 1.75 ? 1.75 / w : 1; g.scale(k, k); g.fillStyle = hv === f.l ? white : ink; g.globalAlpha = Math.min(1, (d - 0.2) * 2.5); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0.02); g.restore(); g.globalAlpha = 1; }
   }
   // coins cliquables
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) { if (sx * B.e[0] + sy * B.e[1] + sz * B.e[2] <= 0.25) continue; const q = P([sx, sy, sz]), k = 'c' + sx + sy + sz; g.beginPath(); g.arc(q[0], q[1], hv === k ? 5 : 3, 0, 7); g.fillStyle = hv === k ? acc : line; g.fill(); }
   // axes X (rouge) Y (vert) depuis le coin avant gauche bas
-  const o = P([-1.35, -1.35, -1.35]), ax = [[[1, 0, 0], '#e5484d', 'X'], [[0, 1, 0], '#30a46c', 'Y'], [[0, 0, 1], '#3e7bfa', 'Z']];
-  for (const [v, col, l] of ax) { const q = P([-1.35 + v[0] * 0.9, -1.35 + v[1] * 0.9, -1.35 + v[2] * 0.9]); g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(q[0], q[1]); g.strokeStyle = col; g.lineWidth = 2; g.stroke(); g.fillStyle = col; g.font = '700 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(l, q[0] + (q[0] - o[0]) * 0.25, q[1] + (q[1] - o[1]) * 0.25); }
+  const o = P([-1.35, -1.35, -1.35]), ax = [[[1, 0, 0], tok('--v-axis-x'), 'X'], [[0, 1, 0], tok('--v-axis-y'), 'Y'], [[0, 0, 1], tok('--v-axis-z'), 'Z']], fSans = tok('--v-f-sans');
+  for (const [v, col, l] of ax) { const q = P([-1.35 + v[0] * 0.9, -1.35 + v[1] * 0.9, -1.35 + v[2] * 0.9]); g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(q[0], q[1]); g.strokeStyle = col; g.lineWidth = 2; g.stroke(); g.fillStyle = col; g.font = '700 9px ' + fSans; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(l, q[0] + (q[0] - o[0]) * 0.25, q[1] + (q[1] - o[1]) * 0.25); }
 }
 function v3AnimTo(yaw, pitch, ST = V3, req = v3Req) {
   let y0 = ST.yaw, d = yaw - y0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
@@ -739,28 +739,28 @@ function sheetSvg2D(face, tps) {
   const sz = Math.max(x1 - x0, y1 - y0), pad = sz * 0.1, fs = sz * 0.042, X = x => (x - x0 + pad), Y = y => (y1 - y + pad), Wv = x1 - x0 + 2 * pad, Hv = y1 - y0 + 2 * pad;
   const col = { profile: tok('--pf'), pocket: tok('--pk'), vcarve: tok('--vc'), drill: tok('--dr'), thread: tok('--th'), relief: tok('--rl') };
   const poly = (pts, closed) => pts.length ? 'M' + pts.map(q => X(q[0]).toFixed(2) + ' ' + Y(q[1]).toFixed(2)).join('L') + (closed ? 'Z' : '') : '';
-  let g = '<rect x="' + X(0) + '" y="' + Y(st.h) + '" width="' + st.w + '" height="' + st.h + '" fill="#f4eee2" stroke="#a8977a" stroke-width="1.2" vector-effect="non-scaling-stroke"/>';
-  for (const tp of tps.filter(t => (t.face === 2) === f2)) {
+  let g = '<rect x="' + X(0) + '" y="' + Y(st.h) + '" width="' + st.w + '" height="' + st.h + '" fill="' + tok('--sheet-stock') + '" stroke="' + tok('--sheet-stock-edge') + '" stroke-width="1.2" vector-effect="non-scaling-stroke"/>';
+  const fb = tok('--sheet-fallback'); for (const tp of tps.filter(t => (t.face === 2) === f2)) {
     let d = '', cur = []; for (const m of tp.moves) { if (m.z < -1e-6 && m.g !== 0) { cur.push([m.x, m.y]); } else { if (cur.length > 1) d += poly(cur, false); cur = m.z < -1e-6 ? [[m.x, m.y]] : []; } }
     if (cur.length > 1) d += poly(cur, false);
     if (tp.type === 'drill') for (const m of tp.moves) if (m.z < -1e-6) d += 'M' + (X(m.x) - fs * 0.15).toFixed(2) + ' ' + Y(m.y).toFixed(2) + 'h' + (fs * 0.3).toFixed(2);
-    g += '<path d="' + d + '" fill="none" stroke="' + (col[tp.type] || '#888') + '" stroke-opacity=".55" stroke-width="1.1" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    g += '<path d="' + d + '" fill="none" stroke="' + (col[tp.type] || fb) + '" stroke-opacity=".55" stroke-width="1.1" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
   }
-  for (const s of shapes) g += '<path d="' + poly(s.pts.map(P), s.closed) + '" fill="none" stroke="#1b1b1b" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+  const shShape = tok('--sheet-shape'); for (const s of shapes) g += '<path d="' + poly(s.pts.map(P), s.closed) + '" fill="none" stroke="' + shShape + '" stroke-width="1" vector-effect="non-scaling-stroke"/>';
   // cotes du brut
   const dy = Y(0) + pad * 0.45, dx = X(0) - pad * 0.45, ar = fs * 0.35;
-  g += '<g stroke="#555" stroke-width=".8" vector-effect="non-scaling-stroke" fill="none"><path d="M' + X(0) + ' ' + (Y(0) + pad * 0.12) + 'V' + (dy + ar) + 'M' + X(st.w) + ' ' + (Y(0) + pad * 0.12) + 'V' + (dy + ar) + 'M' + X(0) + ' ' + dy + 'H' + X(st.w) + '"/>'
+  g += '<g stroke="' + tok('--sheet-muted') + '" stroke-width=".8" vector-effect="non-scaling-stroke" fill="none"><path d="M' + X(0) + ' ' + (Y(0) + pad * 0.12) + 'V' + (dy + ar) + 'M' + X(st.w) + ' ' + (Y(0) + pad * 0.12) + 'V' + (dy + ar) + 'M' + X(0) + ' ' + dy + 'H' + X(st.w) + '"/>'
     + '<path d="M' + (X(0) - pad * 0.12) + ' ' + Y(0) + 'H' + (dx - ar) + 'M' + (X(0) - pad * 0.12) + ' ' + Y(st.h) + 'H' + (dx - ar) + 'M' + dx + ' ' + Y(0) + 'V' + Y(st.h) + '"/></g>';
-  g += '<text x="' + X(st.w / 2) + '" y="' + (dy - fs * 0.35) + '" font-size="' + fs + '" text-anchor="middle" fill="#333">' + fn(st.w, 1) + ' mm</text>';
-  g += '<text x="' + (dx - fs * 0.35) + '" y="' + Y(st.h / 2) + '" font-size="' + fs + '" text-anchor="middle" fill="#333" transform="rotate(-90 ' + (dx - fs * 0.35) + ' ' + Y(st.h / 2) + ')">' + fn(st.h, 1) + ' mm</text>';
+  g += '<text x="' + X(st.w / 2) + '" y="' + (dy - fs * 0.35) + '" font-size="' + fs + '" text-anchor="middle" fill="' + tok('--sheet-ink-2') + '">' + fn(st.w, 1) + ' mm</text>';
+  g += '<text x="' + (dx - fs * 0.35) + '" y="' + Y(st.h / 2) + '" font-size="' + fs + '" text-anchor="middle" fill="' + tok('--sheet-ink-2') + '" transform="rotate(-90 ' + (dx - fs * 0.35) + ' ' + Y(st.h / 2) + ')">' + fn(st.h, 1) + ' mm</text>';
   // origine
   const L0 = sz * 0.09, oxs = X(ox), oys = Y(oy);
-  g += '<g stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"><path d="M' + oxs + ' ' + oys + 'h' + L0 + 'm' + (-fs * 0.4) + ' ' + (-fs * 0.25) + 'l' + (fs * 0.4) + ' ' + (fs * 0.25) + 'l' + (-fs * 0.4) + ' ' + (fs * 0.25) + '" stroke="#d93025" fill="none" vector-effect="non-scaling-stroke"/>'
-    + '<path d="M' + oxs + ' ' + oys + 'v' + (-L0) + 'm' + (-fs * 0.25) + ' ' + (fs * 0.4) + 'l' + (fs * 0.25) + ' ' + (-fs * 0.4) + 'l' + (fs * 0.25) + ' ' + (fs * 0.4) + '" stroke="#188038" fill="none" vector-effect="non-scaling-stroke"/></g>'
-    + '<circle cx="' + oxs + '" cy="' + oys + '" r="' + (fs * 0.32) + '" fill="#1a73e8" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
-    + '<text x="' + (oxs + L0 + fs * 0.3) + '" y="' + (oys + fs * 0.35) + '" font-size="' + (fs * 0.9) + '" fill="#d93025" font-weight="700">X</text><text x="' + (oxs - fs * 0.3) + '" y="' + (oys - L0 - fs * 0.4) + '" font-size="' + (fs * 0.9) + '" fill="#188038" font-weight="700">Y</text>'
-    + '<text x="' + (oxs + fs * 0.55) + '" y="' + (oys - fs * 0.55) + '" font-size="' + (fs * 0.85) + '" fill="#1a73e8" font-weight="700">X0 Y0</text>';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + Wv.toFixed(2) + ' ' + Hv.toFixed(2) + '" font-family="Arial,Helvetica,sans-serif">' + g + '</svg>';
+  g += '<g stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"><path d="M' + oxs + ' ' + oys + 'h' + L0 + 'm' + (-fs * 0.4) + ' ' + (-fs * 0.25) + 'l' + (fs * 0.4) + ' ' + (fs * 0.25) + 'l' + (-fs * 0.4) + ' ' + (fs * 0.25) + '" stroke="' + tok('--sheet-x') + '" fill="none" vector-effect="non-scaling-stroke"/>'
+    + '<path d="M' + oxs + ' ' + oys + 'v' + (-L0) + 'm' + (-fs * 0.25) + ' ' + (fs * 0.4) + 'l' + (fs * 0.25) + ' ' + (-fs * 0.4) + 'l' + (fs * 0.25) + ' ' + (fs * 0.4) + '" stroke="' + tok('--sheet-green') + '" fill="none" vector-effect="non-scaling-stroke"/></g>'
+    + '<circle cx="' + oxs + '" cy="' + oys + '" r="' + (fs * 0.32) + '" fill="' + tok('--sheet-origin') + '" stroke="' + tok('--sheet-paper') + '" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+    + '<text x="' + (oxs + L0 + fs * 0.3) + '" y="' + (oys + fs * 0.35) + '" font-size="' + (fs * 0.9) + '" fill="' + tok('--sheet-x') + '" font-weight="700">X</text><text x="' + (oxs - fs * 0.3) + '" y="' + (oys - L0 - fs * 0.4) + '" font-size="' + (fs * 0.9) + '" fill="' + tok('--sheet-green') + '" font-weight="700">Y</text>'
+    + '<text x="' + (oxs + fs * 0.55) + '" y="' + (oys - fs * 0.55) + '" font-size="' + (fs * 0.85) + '" fill="' + tok('--sheet-origin') + '" font-weight="700">X0 Y0</text>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + Wv.toFixed(2) + ' ' + Hv.toFixed(2) + '" font-family="' + tok('--sheet-font-svg') + '">' + g + '</svg>';
 }
 function sheetData() {
   const tps = gcTps(), st = S.stock, [ox, oy] = originOf(st), oz = st.originZ === 'bottom' ? st.t : 0, rows = [], warns = [], order = [];
@@ -802,20 +802,20 @@ function sheetHTML(meta) {
   const zTxt = st.originZ === 'bottom' ? T('Table (dessous)') : T('Dessus du brut');
   let h = '<!doctype html><html lang="' + LANG + '"><head><meta charset="utf-8"><title>' + escH(T('Fiche de gamme') + ' — ' + (meta.name || 'COPO')) + '</title><style>'
     + '@font-face{font-family:"COPO Sans";font-weight:200 900;src:local("Source Sans 3"),url("lib/fonts/SourceSans3.ttf") format("truetype")}@font-face{font-family:"COPO Sans";font-style:italic;font-weight:200 900;src:local("Source Sans 3 Italic"),url("lib/fonts/SourceSans3-Italic.ttf") format("truetype")}'
-    + '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:10pt/1.4 "Source Sans 3","COPO Sans","Segoe UI",Arial,sans-serif;color:#1a1a1a;margin:0;padding:18px;background:#fff}'
-    + 'header{display:flex;align-items:flex-start;gap:14px;border-bottom:2px solid #1a1a1a;padding-bottom:8px;margin-bottom:12px}header svg{width:34px;height:34px;flex:none}header h1{font-size:17pt;margin:0;line-height:1.1}header .sub{color:#555}header .meta{margin-left:auto;text-align:right;font-size:9pt;color:#333}'
-    + 'h2{font-size:11.5pt;margin:16px 0 6px;padding-bottom:3px;border-bottom:1px solid #bbb;break-after:avoid}'
+    + '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:10pt/1.4 ' + tok('--sheet-font') + ';color:' + tok('--sheet-ink') + ';margin:0;padding:18px;background:' + tok('--sheet-paper') + '}'
+    + 'header{display:flex;align-items:flex-start;gap:14px;border-bottom:2px solid ' + tok('--sheet-ink') + ';padding-bottom:8px;margin-bottom:12px}header svg{width:34px;height:34px;flex:none}header h1{font-size:17pt;margin:0;line-height:1.1}header .sub{color:' + tok('--sheet-muted') + '}header .meta{margin-left:auto;text-align:right;font-size:9pt;color:' + tok('--sheet-ink-2') + '}'
+    + 'h2{font-size:11.5pt;margin:16px 0 6px;padding-bottom:3px;border-bottom:1px solid ' + tok('--sheet-rule') + ';break-after:avoid}'
     + '.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}table{border-collapse:collapse;width:100%}'
-    + '.kv th{text-align:left;font-weight:600;color:#444;padding:3px 8px 3px 0;width:44%;vertical-align:top}.kv td{padding:3px 0;font-variant-numeric:tabular-nums}'
-    + '.tb{font-size:8.4pt}.tb td:nth-child(2),.tb td:nth-child(5){min-width:22mm}.tb td:nth-child(4){min-width:20mm}.tb th{background:#eef0f3;text-align:left;padding:4px 5px;border:1px solid #c9ced6;font-weight:600}.tb td{padding:4px 5px;border:1px solid #d5d9e0;vertical-align:top;font-variant-numeric:tabular-nums}.tb td.n{text-align:right;white-space:nowrap}'
-    + 'figure{margin:0;break-inside:avoid}figure .img{border:1px solid #ccc;border-radius:4px;padding:4px;background:#fff}figure img,figure svg{display:block;width:100%;height:auto}figcaption{font-size:8.5pt;color:#555;margin-top:3px}'
-    + '.warn{border-left:3px solid #e8710a;background:#fff6ec;padding:6px 10px;margin:4px 0;break-inside:avoid}.ok{color:#188038}'
-    + '.chk{list-style:none;padding:0;margin:0;columns:2;column-gap:20px}.chk li{padding:3px 0 3px 22px;position:relative;break-inside:avoid}.chk li::before{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border:1.5px solid #333;border-radius:2px}'
-    + '.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:10px}.sign div{border-top:1px solid #333;padding-top:3px;font-size:8.5pt;color:#555;height:34px}'
-    + '.notes{border:1px solid #ccc;border-radius:4px;padding:8px;min-height:50px;white-space:pre-wrap;break-inside:avoid}.leg span{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}'
-    + '.pb{break-before:page}footer{margin-top:14px;font-size:8pt;color:#777;border-top:1px solid #ddd;padding-top:5px}'
+    + '.kv th{text-align:left;font-weight:600;color:' + tok('--sheet-th') + ';padding:3px 8px 3px 0;width:44%;vertical-align:top}.kv td{padding:3px 0;font-variant-numeric:tabular-nums}'
+    + '.tb{font-size:8.4pt}.tb td:nth-child(2),.tb td:nth-child(5){min-width:22mm}.tb td:nth-child(4){min-width:20mm}.tb th{background:' + tok('--sheet-th-bg') + ';text-align:left;padding:4px 5px;border:1px solid ' + tok('--sheet-th-line') + ';font-weight:600}.tb td{padding:4px 5px;border:1px solid ' + tok('--sheet-td-line') + ';vertical-align:top;font-variant-numeric:tabular-nums}.tb td.n{text-align:right;white-space:nowrap}'
+    + 'figure{margin:0;break-inside:avoid}figure .img{border:1px solid ' + tok('--sheet-box') + ';border-radius:4px;padding:4px;background:' + tok('--sheet-paper') + '}figure img,figure svg{display:block;width:100%;height:auto}figcaption{font-size:8.5pt;color:' + tok('--sheet-muted') + ';margin-top:3px}'
+    + '.warn{border-left:3px solid ' + tok('--sheet-warn') + ';background:' + tok('--sheet-warn-bg') + ';padding:6px 10px;margin:4px 0;break-inside:avoid}.ok{color:' + tok('--sheet-green') + '}'
+    + '.chk{list-style:none;padding:0;margin:0;columns:2;column-gap:20px}.chk li{padding:3px 0 3px 22px;position:relative;break-inside:avoid}.chk li::before{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border:1.5px solid ' + tok('--sheet-ink-2') + ';border-radius:2px}'
+    + '.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:10px}.sign div{border-top:1px solid ' + tok('--sheet-ink-2') + ';padding-top:3px;font-size:8.5pt;color:' + tok('--sheet-muted') + ';height:34px}'
+    + '.notes{border:1px solid ' + tok('--sheet-box') + ';border-radius:4px;padding:8px;min-height:50px;white-space:pre-wrap;break-inside:avoid}.leg span{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}'
+    + '.pb{break-before:page}footer{margin-top:14px;font-size:8pt;color:' + tok('--sheet-foot') + ';border-top:1px solid ' + tok('--sheet-foot-line') + ';padding-top:5px}'
     + '@media print{body{padding:0}}</style></head><body>';
-  h += '<header><svg viewBox="0 0 32 32" fill="none" stroke="#3560e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg>'
+  h += '<header><svg viewBox="0 0 32 32" fill="none" stroke="' + tok('--sheet-logo') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg>'
     + '<div><h1>' + escH(meta.name || T('Projet COPO')) + '</h1><div class="sub">' + T('Fiche de gamme') + ' · ' + T('Usinage CNC') + '</div></div>'
     + '<div class="meta">' + escH(date) + '<br>' + T('Programme') + SEP() + escH(gcName()) + '<br>' + T('Post-processeur') + SEP() + escH(postL) + '</div></header>';
   h += '<div class="grid2"><div><h2>' + T('Brut et origine') + '</h2><table class="kv">'
@@ -827,12 +827,12 @@ function sheetHTML(meta) {
     + kv('Z de sécurité', fn(M.safeZ, 1) + ' mm') + '</table></div>'
     + '<div><h2>' + T('Résumé') + '</h2><table class="kv">'
     + kv('Temps estimé', fmtTime(D.tot)) + kv('Parcours', String(D.rows.length)) + kv('Montages d’outil', String(D.changes))
-    + kv('Profondeur maximale', fn(-D.zmin, 2) + ' mm' + (-D.zmin > st.t + 1e-6 ? ' <b style="color:#c5221f">(' + T('traverse le brut') + ')</b>' : ''))
+    + kv('Profondeur maximale', fn(-D.zmin, 2) + ' mm' + (-D.zmin > st.t + 1e-6 ? ' <b style="color:' + tok('--sheet-err') + '">(' + T('traverse le brut') + ')</b>' : ''))
     + kv('Emprise usinée (depuis l’origine)', ext)
     + kv('Longueur de coupe', (UNIT.len === 'in' ? fn(D.cut / 304.8, 1) + ' ft' : fn(D.cut / 1000, 2) + ' m'))
     + (sim ? kv('Volume enlevé (simulation)', (UNIT.len === 'in' ? fn(sim.vol / 16387.064, 1) + ' in³' : fn(sim.vol / 1000, 1) + ' cm³')) : '') + '</table></div></div>';
   h += '<h2>' + T('Vues de la pièce') + '</h2><div class="grid2">' + fig(sheetSvg2D(1, D.tps), 'Face 1 (dessus) · dessin, parcours et origine') + (has2 ? fig(sheetSvg2D(2, D.tps), 'Face 2 (dessous) · pièce retournée, telle que sur la machine') : (sim ? fig('<img src="' + sim.f1 + '" alt="">', 'Face 1 · vue dimétrique de la simulation') : '')) + '</div>';
-  h += '<p class="leg" style="font-size:8.5pt;color:#555;margin:4px 0 0">' + T('Parcours') + ' :<span style="background:' + tok('--pf') + '"></span>' + T('Profil') + '<span style="background:' + tok('--pk') + '"></span>' + T('Poche') + '<span style="background:' + tok('--vc') + '"></span>V-carving<span style="background:' + tok('--dr') + '"></span>' + T('Perçage') + (S.tps.some(t => t.type === 'thread') ? '<span style="background:' + tok('--th') + '"></span>' + T('Filetage') : '') + '</p>';
+  h += '<p class="leg" style="font-size:8.5pt;color:' + tok('--sheet-muted') + ';margin:4px 0 0">' + T('Parcours') + ' :<span style="background:' + tok('--pf') + '"></span>' + T('Profil') + '<span style="background:' + tok('--pk') + '"></span>' + T('Poche') + '<span style="background:' + tok('--vc') + '"></span>V-carving<span style="background:' + tok('--dr') + '"></span>' + T('Perçage') + (S.tps.some(t => t.type === 'thread') ? '<span style="background:' + tok('--th') + '"></span>' + T('Filetage') : '') + '</p>';
   if (sim) h += '<div class="grid2" style="margin-top:10px">' + (has2 ? fig('<img src="' + sim.f1 + '" alt="">', 'Face 1 · vue dimétrique de la simulation') : '') + fig('<img src="' + sim.f2 + '" alt="">', 'Face 2 · vue dimétrique de la simulation (pièce retournée)') + '</div>';
   h += '<h2 class="pb">' + T('Ordre de montage des outils') + '</h2><table class="tb"><thead><tr><th>#</th><th>' + T('Outil') + '</th><th>T</th><th>' + T('Type') + '</th><th>Ø mm</th><th>' + T('Broche tr/min') + '</th><th>' + T('Avance mm/min') + '</th><th>' + T('Plongée mm/min') + '</th><th>' + T('Parcours') + '</th></tr></thead><tbody>';
   D.order.forEach((o, i) => { const t = o.tool; h += '<tr><td class="n">' + (i + 1) + '</td><td><b>' + escH(t.name) + '</b>' + (o.face === 2 ? ' <i>(F2)</i>' : '') + '</td><td class="n">' + (t.num || '—') + '</td><td>' + T(TOOLTYPE_LBL[t.type] || '') + (t.type === 'v' ? ' ' + (t.angle || 90) + '°' : '') + '</td><td class="n">' + fL(+t.dia || 0, 2) + '</td><td class="n">' + Math.round(t.rpm || 0) + '</td><td class="n">' + fFd(t.feed || 0) + '</td><td class="n">' + fFd(t.plunge || 0) + '</td><td>' + o.names.map(escH).join(', ') + '</td></tr>'; });
@@ -840,7 +840,7 @@ function sheetHTML(meta) {
   h += '<h2>' + T('Parcours d’outils') + '</h2><table class="tb"><thead><tr><th>#</th><th>' + T('Parcours') + '</th><th>F</th><th>' + T('Opération') + '</th><th>' + T('Outil') + '</th><th>' + T('Prof. mm') + '</th><th>' + T('Passes') + '</th><th>' + T('Surép.') + '</th><th>' + T('Entrée') + '</th><th>' + T('Ponts') + '</th><th>' + T('Avance / plongée') + '</th><th>' + T('Temps') + '</th></tr></thead><tbody>';
   for (const r of D.rows) h += '<tr><td class="n">' + r.n + '</td><td><b>' + escH(r.name) + '</b></td><td class="n">' + r.face + '</td><td>' + escH(r.kind) + '</td><td>' + escH(r.tool.name || '?') + ' <small>(T' + (r.tool.num || '—') + ')</small></td><td class="n">' + r.depth + '</td><td class="n">' + r.nP + '</td><td class="n">' + r.allow + '</td><td>' + escH(r.entry) + '</td><td class="n">' + r.tabs + '</td><td class="n">' + fFd(r.tool.feed || 0) + ' / ' + fFd(r.tool.plunge || 0) + '</td><td class="n">' + fmtTime(r.time) + '</td></tr>';
   h += '<tr><td colspan="11" style="text-align:right;font-weight:600">' + T('Total') + '</td><td class="n"><b>' + fmtTime(D.tot) + '</b></td></tr></tbody></table>';
-  h += '<p style="font-size:8.5pt;color:#555;margin:4px 0">' + T('Passes : nombre × profondeur de passe (mm). Ponts : nombre × longueur × épaisseur (mm). Temps estimé avec les rapides à ') + Math.round(M.rapid) + ' mm/min.</p>';
+  h += '<p style="font-size:8.5pt;color:' + tok('--sheet-muted') + ';margin:4px 0">' + T('Passes : nombre × profondeur de passe (mm). Ponts : nombre × longueur × épaisseur (mm). Temps estimé avec les rapides à ') + Math.round(M.rapid) + ' mm/min.</p>';
   h += '<h2>' + T('Points de vigilance') + '</h2>' + (D.warns.length ? D.warns.map(w => '<div class="warn">' + escH(w) + '</div>').join('') : '<p class="ok">' + T('Aucun point particulier détecté.') + '</p>');
   const ck = [T('Brut fixé, brides et vis hors des parcours'), T('Planche martyr en place si l’usinage traverse'), ...[...new Map(D.order.map(o => [o.tool.id, o.tool])).values()].map(t => T('Outil monté et serré') + SEP() + t.name), T('Zéro X Y pris au point') + SEP() + T(originLabel(st)), T('Zéro Z pris sur') + SEP() + zTxt.toLowerCase(), T('Aspiration en marche'), T('Passage à vide effectué, outil au-dessus du brut'), T('Lunettes et protection auditive')];
   if (has2) ck.splice(5, 0, T('Repères ou pions de centrage pour le retournement'));
@@ -880,7 +880,7 @@ async function sheetPdf() {
   const fr0 = document.createElement('iframe'); fr0.setAttribute('aria-hidden', 'true'); fr0.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + PX + 'px;height:1200px;border:0;visibility:hidden';
   document.body.appendChild(fr0);
   try {
-    await new Promise(res => { fr0.onload = res; fr0.srcdoc = html.replace('</head>', '<style>@page{margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}body,body *{font-family:Arial,"Liberation Sans",Helvetica,sans-serif!important}.mono,code,kbd{font-family:"Courier New","Liberation Mono",monospace!important}</style></head>'); });
+    await new Promise(res => { fr0.onload = res; fr0.srcdoc = html.replace('</head>', '<style>@page{margin:0}html,body{margin:0!important;padding:0!important;background:' + tok('--sheet-paper') + '!important}body,body *{font-family:' + tok('--sheet-font-pdf') + '!important}.mono,code,kbd{font-family:' + tok('--sheet-mono-pdf') + '!important}</style></head>'); });
     const doc = fr0.contentDocument; await Promise.all([...doc.images].map(im => im.decode ? im.decode().catch(() => { }) : null)); if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
     // contenu plus large que la page (grand tableau) : on le met à l'échelle comme le ferait l'impression
     const wide = Math.ceil(doc.documentElement.scrollWidth); if (wide > PX) { PX = wide; pageH = PX * MH / MW; fr0.style.width = PX + 'px'; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }
@@ -900,10 +900,10 @@ async function sheetPdf() {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PX + '" height="' + total + '"><foreignObject x="0" y="0" width="100%" height="100%">' + xml + '</foreignObject></svg>';
     const img = new Image(); img.decoding = 'sync'; await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
     const pdf = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
-    for (let i = 0; i < cuts.length - 1; i++) {
+    const paper = tok('--sheet-paper'); for (let i = 0; i < cuts.length - 1; i++) {
       const a = cuts[i], b = cuts[i + 1], h = b - a; if (h < 1) continue;
       const c = document.createElement('canvas'); c.width = Math.round(PX * scale); c.height = Math.round(h * scale); const g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, a, PX, h, 0, 0, c.width, c.height);
+      g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, a, PX, h, 0, 0, c.width, c.height);
       if (i) pdf.addPage('a4');
       pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', MX, MY, MW, h * MW / PX);
     }
