@@ -153,7 +153,7 @@ function relExactFn(it) {
   REX.set(it.id, { key, f }); return f;
 }
 function relHeightFn(items, f2) {
-  const L = items.map(it => { const g = relGrid[it.id], f = relSrc(it), r = (it.rot || 0) * Math.PI / 180; return g && f ? { it, g, f, ex: relExactFn(it), cs: Math.cos(r), sn: Math.sin(r), hw: it.w / 2, hh: it.h / 2, zH: relZH(it), topZ: -(+it.top || 0), inv: !!it.invert, mode: it.mode || 'add', fe: Math.max(1e-6, 0.2 * Math.min(it.w / 2, it.h / 2)) } : null; }).filter(Boolean);
+  const L = items.map(it => { const g = relGrid[it.id], f = relSrc(it), r = (it.rot || 0) * Math.PI / 180; return g && f ? { it, g, f, ex: relExactFn(it), cs: Math.cos(r), sn: Math.sin(r), hw: it.w / 2, hh: it.h / 2, zH: +it.zH || 0, topZ: -(+it.top || 0), inv: !!it.invert, mode: it.mode || 'add', fe: Math.max(1e-6, 0.2 * Math.min(it.w / 2, it.h / 2)) } : null; }).filter(Boolean);
   const exact = L.some(o => o.ex); let H0;
   const fn = (x, y) => { if (f2) [x, y] = flipPt([x, y]); let cur = NaN;
     for (const o of L) { const dx = x - o.it.x, dy = y - o.it.y, lu = dx * o.cs + dy * o.sn, lv = -dx * o.sn + dy * o.cs; if (Math.abs(lu) > o.hw || Math.abs(lv) > o.hh) continue;
