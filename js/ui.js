@@ -50,7 +50,7 @@ cv.addEventListener('pointerdown', e => {
       else { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel && !swKeep) { S.relSel = null; relPanel(); } if (!e.shiftKey) S.sel.clear(); renderSel(); drag = { mode: 'band', sx0: X, sy0: Y, sx1: X, sy1: Y }; }
     }
   } else if (t === 'nodes') nodesDown(p, e, X, Y);
-  else if (['rect', 'ellipse', 'circle', 'polygon'].includes(t)) { const q = snap(p); drag = { mode: t, p0: q, p1: q, shift: e.shiftKey }; }
+  else if (['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(t)) { const q = snap(p); drag = { mode: t, p0: q, p1: q, shift: e.shiftKey }; }
   else if (t === 'poly') {
     const q = snap(p);
     if (!pen.length) penCont = penContAt(snapMark);
@@ -190,9 +190,9 @@ cv.addEventListener('pointermove', e => {
     if (D.mode === 'pen' && penCont && D.node === pen[0]) { const d = penCont.dir, v = [p[0] - D.p0[0], p[1] - D.p0[1]], l = v[0] * d[0] + v[1] * d[1]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4 && l > 0) { penCont.len = l; } else penCont.len = null; draw(); return; }
     if (D.mode === 'pen') { const v = [p[0] - D.p0[0], p[1] - D.p0[1]]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4) { D.node.o = v; D.node.i = [-v[0], -v[1]]; D.node.sm = true; } else { D.node.o = null; D.node.i = null; D.node.sm = false; } draw(); return; } // petit tremblement au clic : point anguleux, pas de poignée
     if (D.mode === 'measure') { const q = snap(p); S.measure.b = q; showMeasure(); draw(); return; }
-    if (['rect', 'ellipse', 'circle', 'polygon'].includes(D.mode)) { D.p1 = snap(p); D.shift = e.shiftKey; const q = D.p1, a = D.p0; setCoords(q, D.mode === 'circle' || D.mode === 'polygon' ? 'R ' + fr(hyp(q, a)) + ' mm' : fr(Math.abs(q[0] - a[0])) + ' × ' + fr(Math.abs(q[1] - a[1])) + ' mm'); draw(); return; }
+    if (['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(D.mode)) { D.p1 = snap(p); D.shift = e.shiftKey; const q = D.p1, a = D.p0; setCoords(q, D.mode === 'slot' ? (() => { const g = slotFromDrag(D); return g ? fr(g.w) + ' × ' + fr(g.h) + ' mm · ' + fr(g.rot) + '°' : ''; })() : D.mode === 'circle' || D.mode === 'polygon' ? 'R ' + fr(hyp(q, a)) + ' mm' : fr(Math.abs(q[0] - a[0])) + ' × ' + fr(Math.abs(q[1] - a[1])) + ' mm'); draw(); return; }
   }
-  if (['poly', 'rect', 'ellipse', 'circle', 'polygon', 'text', 'arc', 'dim', 'measure'].includes(t)) {
+  if (['poly', 'rect', 'ellipse', 'circle', 'polygon', 'slot', 'text', 'arc', 'dim', 'measure'].includes(t)) {
     const q = snap(p); hover = q;
     if (pen.length) { const l = pen[pen.length - 1]; setCoords(q, fr(Math.hypot(q[0] - l.x, q[1] - l.y)) + ' mm · ' + fr(Math.atan2(q[1] - l.y, q[0] - l.x) * 180 / Math.PI, 1) + '°'); }
     else if (arcSt.length === 1 || dimSt.length === 1) { const a = (arcSt[0] || dimSt[0]); setCoords(q, fr(hyp(a, q)) + ' mm'); }
@@ -230,7 +230,7 @@ function endPointer(e) {
     if (Math.abs(D.sx1 - D.sx0) + Math.abs(D.sy1 - D.sy0) > 4) for (const s of S.shapes) { if (!editable(s)) continue; const bb = bbox([s]); if (bb.x0 >= a[0] && bb.x1 <= b[0] && bb.y0 >= a[1] && bb.y1 <= b[1]) groupIds(s).forEach(id => S.sel.add(id)); }
     renderSel();
   }
-  else if (['rect', 'ellipse', 'circle', 'polygon'].includes(D.mode)) { const tmp = previewShape(D); if (tmp && tmp.pts.length > 2) { const s = mkShape(tmp.nodes, true); if (s) { S.sel.clear(); S.sel.add(s.id); renderSel(); commit(); cfFromDrag(D, s); } } }
+  else if (['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(D.mode)) { const tmp = previewShape(D); if (tmp && tmp.pts.length > 2) { const s = mkShape(tmp.nodes, true); if (s) { S.sel.clear(); S.sel.add(s.id); renderSel(); commit(); cfFromDrag(D, s); } } }
   else if (D.mode === 'measure') showMeasure();
   snapMark = null; cenHint = []; draw();
 }
@@ -648,7 +648,7 @@ window.addEventListener('keydown', e => {
   if (k.startsWith('Arrow') && S.ui.tool === 'nodes' && neSel().length) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); if (neMove(k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0)) { commit(); syncNe(); draw(); } return; }
   if (k.startsWith('Arrow') && S.sel.size) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); const dx = k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, dy = k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0; selShapes().forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); commit(); renderSel(); draw(); return; }
   if (mod || typeof kbRun === 'function') return;
-  const map = { v: 'select', n: 'nodes', h: 'pan', r: 'rect', e: 'ellipse', c: 'circle', o: 'polygon', p: 'poly', a: 'arc', t: 'text', k: 'chamfer', f: 'fillet', b: 'dogbone', x: 'trim', u: 'cut', m: 'measure', d: 'dim' };
+  const map = { v: 'select', n: 'nodes', h: 'pan', r: 'rect', e: 'ellipse', c: 'circle', o: 'polygon', l: 'slot', p: 'poly', a: 'arc', t: 'text', k: 'chamfer', f: 'fillet', b: 'dogbone', x: 'trim', u: 'cut', m: 'measure', d: 'dim' };
   if (map[k.toLowerCase()]) setTool(map[k.toLowerCase()]);
 });
 window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
@@ -1746,7 +1746,7 @@ const DGRID = [ // [titre, zone de la grille, colonnes, icônes]
   ['Sélection', 'sel', 2, [['t', 'select'], ['t', 'nodes']]],
   ['Bibliothèque', 'lib', 1, [['a', 'dlibOpen', 'Bibliothèque de dessins et d’images', 0]]],
   ['Mesurer', 'mes', 3, [['t', 'measure'], ['t', 'dim'], ['s', 'guides', 'Repères']]],
-  ['Créer', 'cre', 4, [['t', 'poly'], ['t', 'rect'], ['t', 'circle'], ['t', 'arc'], ['t', 'ellipse'], ['t', 'polygon'], ['t', 'text'], ['s', 'offset', 'Contour décalé'], ['s', 'img', 'Importer (image / vectoriel)'], ['a', 'traceOutline', 'Contour : vectoriser l’image sélectionnée ou créer le contour du relief sélectionné', 0]]],
+  ['Créer', 'cre', 4, [['t', 'poly'], ['t', 'rect'], ['t', 'circle'], ['t', 'arc'], ['t', 'ellipse'], ['t', 'polygon'], ['t', 'slot'], ['t', 'text'], ['s', 'offset', 'Contour décalé'], ['s', 'img', 'Importer (image / vectoriel)'], ['a', 'traceOutline', 'Contour : vectoriser l’image sélectionnée ou créer le contour du relief sélectionné', 0]]],
   ['Modifier', 'mod', 3, [['t', 'chamfer'], ['t', 'fillet'], ['t', 'dogbone'], ['t', 'trim'], ['t', 'cut'], ['t', 'extend'], ['s', 'join', 'Joindre et relier des vecteurs'], ['s', 'fit', 'Lisser (adapter des courbes)'], ['a', 'neExplode', 'Scinder : couper le profil à chaque nœud', 1]]],
   ['Disposer', 'dis', 4, [['s', 'align', 'Aligner et répartir'], ['s', 'rotate', 'Rotation'], ['s', 'array', 'Copie en réseau'], ['a', 'arrPath', 'Répéter le long d’une courbe', 2], ['s', 'nest', 'Imbrication'], ['a', 'center', 'Centrer sur le brut', 1], ['s', 'mirror', 'Miroir']]],
   ['Combiner', 'com', 3, [['a', 'boolU', 'Souder', 2], ['a', 'boolS', 'Soustraire (à partir du premier vecteur sélectionné)', 2], ['a', 'boolI', 'Intersection (à partir du premier vecteur sélectionné)', 2], ['a', 'group', 'Grouper (Ctrl+G)', 2], ['a', 'ungroup', 'Dégrouper (Ctrl+Maj+G)', 1]]],

@@ -56,7 +56,7 @@ const S = {
   machine: { ...MACH_DEF },
   ui: {
     tool: 'select', chamfer: 3, fillet: 5, offDist: 3, offSide: 'out', offSharp: true, offDel: false, text: 'COPO', textH: 30, textOff: 0, showTP: true, showCut: true, showOver: true, showEnds: true, snapGrid: true, gridStep: 1, snapVert: true, snapEnd: true, snapMid: true, snapInt: true, snapCen: true, snapTan: true, snapOn: true, textMode: 'line', textSide: 'up', textSpace: 0,
-    rectCorner: 'none', rectR: 5, polyN: 6, polyStar: false, polyInner: 50, joinTol: 0.5, joinMode: 'line', fitType: 'arc', fitTol: 0.1, fitCorner: true, fitAng: 60, fitRepl: true, dsec: null, alignRef: 'sel', distGap: 10, dogKind: 'dogbone', dogDia: 6,
+    rectCorner: 'none', rectR: 5, polyN: 6, slotMode: 'cc', polyStar: false, polyInner: 50, joinTol: 0.5, joinMode: 'line', fitType: 'arc', fitTol: 0.1, fitCorner: true, fitAng: 60, fitRepl: true, dsec: null, alignRef: 'sel', distGap: 10, dogKind: 'dogbone', dogDia: 6,
     selAnchor: 'bl', arrMode: 'grid', arrNx: 3, arrNy: 2, arrGx: 10, arrGy: 10, arrN: 6, arrAng: 360, arrCx: 150, arrCy: 100, arrRot: true, arrPN: 5, arrPOff: 0, arrPFit: true, arrPGap: 20, arrPRot: true, arrPKeep: false, nestN: 1, nestGap: 8, nestMargin: 10, nestRot: '90', nestQ: 'normal', nestTp: true,
   },
   view: { s: 2, ox: 0, oy: 0 },
@@ -208,7 +208,7 @@ function render() {
   const D = drag;
   ctx.strokeStyle = C.acc; ctx.lineWidth = 1.6;
   if (D && (D.mode === 'band' || D.mode === 'nband')) { ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(D.sx0, D.sx1) + 0.5, Math.min(D.sy0, D.sy1) + 0.5, Math.abs(D.sx1 - D.sx0), Math.abs(D.sy1 - D.sy0)); ctx.setLineDash([]); }
-  if (D && ['rect', 'ellipse', 'circle', 'polygon'].includes(D.mode)) { const tmp = previewShape(D); if (tmp) { pathOf(tmp.pts, true); ctx.stroke(); } }
+  if (D && ['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(D.mode)) { const tmp = previewShape(D); if (tmp) { pathOf(tmp.pts, true); ctx.stroke(); } }
   if (pen.length) { const tmp = refresh({ nodes: penTan(pen.map(cloneNode).concat(hover && !(D && D.mode === 'pen') ? [NODE(hover[0], hover[1])] : [])), closed: false }); pathOf(tmp.pts, false); ctx.stroke(); ctx.fillStyle = C.acc; for (const n of pen) ctx.fillRect(sx(n.x) - 3, sy(n.y) - 3, 6, 6); }
   if (S.ui.tool === 'text' && textPick) { const ts = shapeById(textPick); if (ts) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 3; pathOf(ts.pts, ts.closed); ctx.stroke(); ctx.restore(); } } // courbe du bas choisie
   if (S.ui.tool === 'poly' && ciPrev) { ctx.save(); ctx.strokeStyle = C.acc; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.3; if (pen.length) { const l = pen[pen.length - 1]; ctx.beginPath(); ctx.moveTo(sx(l.x), sy(l.y)); ctx.lineTo(sx(ciPrev[0]), sy(ciPrev[1])); ctx.stroke(); } ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx(ciPrev[0]), sy(ciPrev[1]), 4.5, 0, 7); ctx.stroke(); ctx.restore(); } // aperçu du point saisi au clavier
@@ -404,11 +404,11 @@ function drawNodeEdit(C) {
 }
 
 // ===== réglages chiffrés des outils de dessin (comme dans Aspire) =====
-const CF_T = ['circle', 'ellipse', 'rect', 'polygon', 'arc'];
-const CF_DEF = { circle: { x: 0, y: 0, dm: 'r', v: 25 }, ellipse: { anc: 'mc', x: 0, y: 0, w: 60, h: 40 }, rect: { anc: 'bl', x: 0, y: 0, w: 80, h: 50 }, polygon: { x: 0, y: 0, r: 30, rot: 90 }, arc: { x0: -30, y0: 0, x1: 30, y1: 0, r: 30, h: 30 } };
+const CF_T = ['circle', 'ellipse', 'rect', 'polygon', 'slot', 'arc'];
+const CF_DEF = { circle: { x: 0, y: 0, dm: 'r', v: 25 }, ellipse: { anc: 'mc', x: 0, y: 0, w: 60, h: 40 }, rect: { anc: 'bl', x: 0, y: 0, w: 80, h: 50 }, polygon: { x: 0, y: 0, r: 30, rot: 90 }, slot: { x: 0, y: 0, w: 60, h: 20, rot: 0 }, arc: { x0: -30, y0: 0, x1: 30, y1: 0, r: 30, h: 30 } };
 let cfLast = null, cfT = 0;
 // chaque forme tracée avec ces outils garde ses réglages (s.cf) pour pouvoir les modifier plus tard
-const CF_UI = { circle: [], ellipse: [], rect: ['rectCorner', 'rectR'], polygon: ['polyN', 'polyStar', 'polyInner'], arc: ['arcMode'] };
+const CF_UI = { circle: [], ellipse: [], rect: ['rectCorner', 'rectR'], polygon: ['polyN', 'polyStar', 'polyInner'], slot: ['slotMode'], arc: ['arcMode'] };
 function cfStore(sh, t) { if (!sh) return; sh.cf = { t, P: JSON.parse(JSON.stringify(cfP(t))), u: Object.fromEntries(CF_UI[t].map(k => [k, S.ui[k]])) }; }
 const cfLinked = t => !!(cfLast && cfLast.t === t && S.sel.size === 1 && S.sel.has(cfLast.id) && shapeById(cfLast.id));
 function cfGen(t, P, u) { const keep = Object.fromEntries(CF_UI[t].map(k => [k, S.ui[k]])); Object.assign(S.ui, u || {}); try { return cfNodes(t, P); } finally { Object.assign(S.ui, keep); } }
@@ -439,6 +439,7 @@ function cfNodes(t, P) {
   if (t === 'ellipse') { const b = cfBox(P); return { nodes: ellipseNodes([b.x0 + b.w / 2, b.y0 + b.h / 2], b.w / 2, b.h / 2), closed: true }; }
   if (t === 'rect') { const b = cfBox(P); return { nodes: cfRectNodes(b.x0, b.y0, b.x0 + b.w, b.y0 + b.h), closed: true }; }
   if (t === 'polygon') { const r = +P.r || 0; if (!(r > 0)) return null; const c = inXY(+P.x || 0, +P.y || 0), n = Math.max(3, Math.min(100, Math.round(+S.ui.polyN) || 6)), rot = (+P.rot || 0) * Math.PI / 180; return { nodes: S.ui.polyStar ? starNodes(c, r, r * Math.max(0.05, Math.min(0.95, (+S.ui.polyInner || 50) / 100)), n, rot) : polyNodes(c, r, n, rot), closed: true }; }
+  if (t === 'slot') { const w = +P.w || 0, h = +P.h || 0; if (!(w > 0 && h > 0)) return null; return { nodes: slotNodes(inXY(+P.x || 0, +P.y || 0), w, h, (+P.rot || 0) * Math.PI / 180), closed: true }; }
   if (t === 'arc') return { nodes: arcFromChord(inXY(+P.x0 || 0, +P.y0 || 0), inXY(+P.x1 || 0, +P.y1 || 0), +P.h || 0), closed: false };
   return null;
 }
@@ -459,6 +460,7 @@ function cfFromDrag(D, s) {
   const t = D.mode; if (!CF_T.includes(t)) return; const P = cfP(t);
   if (t === 'rect' || t === 'ellipse') { const b = bbox([s]), q = anchorPt(b, P.anc), o = cfOut(q); P.x = o[0]; P.y = o[1]; P.w = +b.w.toFixed(3); P.h = +b.h.toFixed(3); }
   if (t === 'circle') { const o = cfOut(D.p0), r = hyp(D.p0, D.p1); P.x = o[0]; P.y = o[1]; P.v = +(P.dm === 'd' ? 2 * r : r).toFixed(3); }
+  if (t === 'slot') { const g = slotFromDrag(D); if (g) { const o = cfOut(g.c); P.x = o[0]; P.y = o[1]; P.w = +g.w.toFixed(3); P.h = +g.h.toFixed(3); P.rot = +g.rot.toFixed(2); } }
   if (t === 'polygon') { const o = cfOut(D.p0); P.x = o[0]; P.y = o[1]; P.r = +hyp(D.p0, D.p1).toFixed(3); P.rot = +(Math.atan2(D.p1[1] - D.p0[1], D.p1[0] - D.p0[0]) * 180 / Math.PI).toFixed(2); }
   cfLast = { t, id: s.id }; cfStore(s, t); cfFill(t);
 }
@@ -470,6 +472,7 @@ function cfHTML(t, extra) {
   if (t === 'circle') h = '<div class="cfh">Point central</div><div class="g2">' + L('X', 'x') + L('Y', 'y') + '</div><div class="seg cfseg" data-cfseg="dm"><button type="button" value="r">Rayon</button><button type="button" value="d">Diamètre</button></div><div class="g2">' + L('<span><span id="cfRL">Rayon</span> (mm)</span>', 'v', ' min="0"') + '</div>';
   if (t === 'ellipse' || t === 'rect') h = '<div class="cfh">Point</div><div class="orow">' + anc + '<div class="g2">' + L('X', 'x') + L('Y', 'y') + '</div></div><div class="cfh">Taille</div><div class="g2">' + L('Largeur (X)', 'w', ' min="0.01"') + L('Hauteur (Y)', 'h', ' min="0.01"') + '</div>' + (t === 'rect' ? '<div class="cfh">Type de coin</div>' + extra : '');
   if (t === 'polygon') h = extra + '<div class="cfh">Centre</div><div class="g2">' + L('X', 'x') + L('Y', 'y') + L('Rayon (mm)', 'r', ' min="0"') + '<label>Angle (°)<input type="number" data-cf="rot" step="1"></label></div>';
+  if (t === 'slot') h = '<label class="cfsel">Tracer par<select data-k="slotMode"><option value="cc">Centre à centre</option><option value="center">Point central</option><option value="ends">Bout à bout</option><option value="corners">Coins (rectangle)</option></select></label><div class="cfh">Centre</div><div class="g2">' + L('X', 'x') + L('Y', 'y') + '</div><div class="cfh">Taille</div><div class="g2">' + L('Largeur (mm)', 'w', ' min="0.01" title="Longueur hors tout, d’un bout à l’autre"') + L('Hauteur (mm)', 'h', ' min="0.01" title="Largeur de la rainure (diamètre des arrondis)"') + '<label>Angle (°)<input type="number" data-cf="rot" step="1"></label></div>';
   if (t === 'arc') h = '<div class="seg cfseg" data-cfseg="arcMode"><button type="button" value="3p">À travers 3 points</button><button type="button" value="center">Centre, départ, arrivée</button></div><div class="cfh">Point de départ</div><div class="g2">' + L('X', 'x0') + L('Y', 'y0') + '</div><div class="cfh">Point d’arrivée</div><div class="g2">' + L('X', 'x1') + L('Y', 'y1') + '</div><div class="g2">' + L('Rayon (mm)', 'r', ' min="0"') + L('Hauteur (mm)', 'h') + '</div>';
   return '<div class="cfform" data-cft="' + t + '">' + h + '<div class="row cfrow"><button type="button" class="primary" data-act="cfCreate">Créer</button><button type="button" class="primary" data-act="cfOk" hidden>Valider</button></div><p class="hint cfhint"></p></div>';
 }
@@ -673,11 +676,19 @@ function cm3D(e, mx, my) {
   cmOpen([{ label: 'Tout voir', ico: 'fit', fn: () => rvFit(true) }, { label: 'Vue de dessus', fn: () => v3AnimTo(-Math.PI / 2, 1.5703, RV, rvReq) }, { label: 'Vue de face', fn: () => v3AnimTo(-Math.PI / 2, 0, RV, rvReq) }], e.clientX, e.clientY);
 }
 
+/* 1.592 : trou oblong tracé à la souris, selon « Tracer par » : centre à centre (la hauteur vient du champ), point central → un bout, bout à bout, ou coins d'un rectangle */
+function slotFromDrag(D) { const a = D.p0, b = D.p1; if (!a || !b) return null; const m = S.ui.slotMode || 'cc', P = (S.ui.cf && S.ui.cf.slot) || CF_DEF.slot, H = Math.max(0.01, +P.h || 20), d = hyp(a, b), ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  if (m === 'corners') { const w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]); if (w < 1e-6 || h < 1e-6) return null; const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return w >= h ? { c, w, h, rot: 0 } : { c, w: h, h: w, rot: 90 }; }
+  if (d < 1e-6) return null;
+  if (m === 'center') return { c: a, w: Math.max(2 * d, H), h: H, rot: ang };
+  if (m === 'ends') return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w: Math.max(d, H), h: Math.min(H, d), rot: ang };
+  return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w: d + H, h: H, rot: ang }; }
 function previewShape(D) {
   const a = D.p0, b = D.p1; if (!a || !b) return null; let nodes = null;
   if (D.mode === 'rect') { if (Math.abs(b[0] - a[0]) < 1e-6 || Math.abs(b[1] - a[1]) < 1e-6) return null; return refresh({ nodes: cfRectNodes(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])), closed: true }); }
   if (D.mode === 'ellipse') { let rx = Math.abs(b[0] - a[0]) / 2, ry = Math.abs(b[1] - a[1]) / 2; if (D.shift) rx = ry = Math.max(rx, ry); if (rx < 1e-6 || ry < 1e-6) return null; const c = D.shift ? [a[0] + Math.sign(b[0] - a[0]) * rx, a[1] + Math.sign(b[1] - a[1]) * ry] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; nodes = ellipseNodes(c, rx, ry); }
   if (D.mode === 'circle') { const r = hyp(a, b); if (r < 1e-6) return null; nodes = ellipseNodes(a, r, r); }
+  if (D.mode === 'slot') { const g = slotFromDrag(D); if (!g) return null; nodes = slotNodes(g.c, g.w, g.h, g.rot * Math.PI / 180); }
   if (D.mode === 'polygon') { const r = hyp(a, b); if (r < 1e-6) return null; const rot = Math.atan2(b[1] - a[1], b[0] - a[0]), n = Math.max(3, Math.min(100, Math.round(+S.ui.polyN) || 6)); nodes = S.ui.polyStar ? starNodes(a, r, r * Math.max(0.05, Math.min(0.95, (+S.ui.polyInner || 50) / 100)), n, rot) : polyNodes(a, r, n, rot); }
   return nodes ? refresh({ nodes, closed: true }) : null;
 }

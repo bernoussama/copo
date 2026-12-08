@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.591">
-<link rel="stylesheet" href="css/copo.css?v=1.591">
+<link rel="stylesheet" href="css/machine.css?v=1.592">
+<link rel="stylesheet" href="css/copo.css?v=1.592">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -93,6 +93,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
       <button data-tool="ellipse" title="Ellipse (E)" aria-label="Ellipse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="9" ry="6"/></svg></button>
       <button data-tool="circle" title="Cercle par le centre (C)" aria-label="Cercle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
       <button data-tool="polygon" title="Polygone et étoile (O)" aria-label="Polygone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 5v8l-8 5-8-5V8z"/></svg></button>
+      <button data-tool="slot" title="Trou oblong (L)" aria-label="Trou oblong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="7.5" width="19" height="9" rx="4.5"/><circle cx="7" cy="12" r="1.3"/><circle cx="17" cy="12" r="1.3"/></svg></button>
       <button data-tool="arc" title="Arc par 3 points (A)" aria-label="Arc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18a9 9 0 0 1 16 0"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/><circle cx="20" cy="18" r="1.5" fill="currentColor"/><circle cx="12" cy="7.5" r="1.5" fill="currentColor"/></svg></button>
       <button data-tool="text" title="Texte (T)" aria-label="Texte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M12 6v13M9 19h6"/></svg></button>
       <div class="psep"></div>
@@ -769,7 +770,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.591</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.592</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1224,28 +1225,28 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.591', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.592', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.591"></script>
-<script src="js/core.js?v=1.591"></script>
-<script src="js/geometry.js?v=1.591"></script>
-<script src="js/toolpaths.js?v=1.591"></script>
-<script src="js/gcode.js?v=1.591"></script>
-<script src="js/shapes.js?v=1.591"></script>
-<script src="js/app.js?v=1.591"></script>
-<script src="js/drawing.js?v=1.591"></script>
-<script src="js/pcb.js?v=1.591"></script>
-<script src="js/ui.js?v=1.591"></script>
-<script src="js/gadgets.js?v=1.591"></script>
-<script src="js/panels.js?v=1.591"></script>
-<script src="js/simulation.js?v=1.591"></script>
-<script src="js/relief.js?v=1.591"></script>
-<script src="js/startup.js?v=1.591"></script>
-<script src="js/machine.js?v=1.591"></script>
+<script src="lang/en.js?v=1.592"></script>
+<script src="js/core.js?v=1.592"></script>
+<script src="js/geometry.js?v=1.592"></script>
+<script src="js/toolpaths.js?v=1.592"></script>
+<script src="js/gcode.js?v=1.592"></script>
+<script src="js/shapes.js?v=1.592"></script>
+<script src="js/app.js?v=1.592"></script>
+<script src="js/drawing.js?v=1.592"></script>
+<script src="js/pcb.js?v=1.592"></script>
+<script src="js/ui.js?v=1.592"></script>
+<script src="js/gadgets.js?v=1.592"></script>
+<script src="js/panels.js?v=1.592"></script>
+<script src="js/simulation.js?v=1.592"></script>
+<script src="js/relief.js?v=1.592"></script>
+<script src="js/startup.js?v=1.592"></script>
+<script src="js/machine.js?v=1.592"></script>
 
 </body>
 </html>

@@ -21,7 +21,7 @@ const HINTS = {
   nodes: ['Cliquez un vecteur, puis un nœud ou un segment · Maj+clic ou cadre : plusieurs nœuds', 'Rond : lisse, losange : brisé, carré : coin vif ; Symétrique : poignées alignées et de même longueur. Supprimer retire le nœud ou le segment sélectionné ; double-clic sur un segment : ajouter un nœud. Flèches : déplacer (Maj ×10, Alt ÷10) ; Ctrl+A : tous. Poignée : un clic la sélectionne (X/Y ci-dessus), Alt en la tirant la casse, Maj la garde horizontale ou verticale ; nœuds et poignées s’accrochent aux lignes et à leur prolongement.'],
   pan: 'Glissez pour déplacer la vue · molette ou pincement : zoom',
   rect: 'Glissez pour tracer', ellipse: 'Glissez le cadre de l’ellipse · Maj : cercle', circle: 'Cliquez au centre puis glissez jusqu’au rayon',
-  polygon: 'Cliquez au centre puis glissez : rayon et orientation',
+  polygon: 'Cliquez au centre puis glissez : rayon et orientation', slot: 'Glissez selon « Tracer par » : d’un centre d’arrondi à l’autre, du centre vers un bout, d’un bout à l’autre, ou d’un coin à l’autre',
   poly: ['Clic : point anguleux · cliquer-glisser : point courbe · clic droit : terminer', 'Le trait s’aligne sur l’horizontale ou la verticale du point précédent (Ctrl : angle par pas de 15°). Barre d’espace : termine la ligne et en commence une nouvelle ; clic sur le 1er point : fermer ; Échap : annuler. Commencer sur l’extrémité d’une ligne ouverte la prolonge, la courbe partant dans son axe. Vous pouvez aussi taper le point suivant ci-dessus (X/Y, angle et longueur, ou dx/dy), puis Entrée.'],
   arc: ['Clic : départ · clic : arrivée · déplacez la souris pour le bombé, puis cliquez', 'Mode « Centre » : cliquez au centre, puis au départ et à l’arrivée.'],
   text: 'Réglez le texte, la police et le placement ci-dessous ; le pointillé montre où le texte sera placé.',
@@ -33,8 +33,8 @@ const HINTS = {
   tabedit: ['Clic sur le parcours : ajouter un pont · clic sur un pont : le retirer · glisser : le déplacer', 'Un pont glissé reste sur le parcours. Échap ou « Terminer » pour finir.'],
   measure: 'Glissez pour mesurer', dim: ['Clic : 1er point · clic : 2e point · clic : position de la cote', 'Une extrémité accrochée à un nœud, un milieu ou un centre (point plein) suit le vecteur quand il bouge.'],
 };
-const TNAME = { extend: 'Étendre les vecteurs', dogbone: 'Dégagement', select: 'Sélection', nodes: 'Nœuds', pan: 'Vue', rect: 'Rectangle', ellipse: 'Ellipse', circle: 'Cercle', polygon: 'Polygone', poly: 'Plume', arc: 'Arc', text: 'Texte', chamfer: 'Chanfrein', fillet: 'Congé', trim: 'Ajuster', cut: 'Couper', tabedit: 'Ponts', measure: 'Mesure', dim: 'Cote' };
-const DBL_TOOLS = ['select', 'pan', 'rect', 'ellipse', 'circle', 'polygon', 'arc', 'dim', 'measure'];
+const TNAME = { extend: 'Étendre les vecteurs', dogbone: 'Dégagement', select: 'Sélection', nodes: 'Nœuds', pan: 'Vue', rect: 'Rectangle', ellipse: 'Ellipse', circle: 'Cercle', polygon: 'Polygone', slot: 'Trou oblong', poly: 'Plume', arc: 'Arc', text: 'Texte', chamfer: 'Chanfrein', fillet: 'Congé', trim: 'Ajuster', cut: 'Couper', tabedit: 'Ponts', measure: 'Mesure', dim: 'Cote' };
+const DBL_TOOLS = ['select', 'pan', 'rect', 'ellipse', 'circle', 'polygon', 'slot', 'arc', 'dim', 'measure'];
 // clic droit : termine la ligne en cours, annule le tracé, revient à la sélection, puis désélectionne
 function rightClick() {
   if (drag && drag.mode !== 'pan') { drag = null; draw(); }
@@ -162,7 +162,7 @@ function buildSnapCache() {
   return { pts, arcs, lines, shp: vis.filter(s => s.pts && s.pts.length > 1 && s.pts.length < 20000).map(s => ({ id: s.id, P: s.pts, closed: s.closed, bb: bbOf(s.pts) })) };
 }
 function getSnapCache() { if (snapCacheV !== snapVer) { snapCache = buildSnapCache(); snapCacheV = snapVer; } return snapCache; }
-function snapFrom() { if (pen.length) { const n = pen[pen.length - 1]; return [n.x, n.y]; } if (arcSt.length) return arcSt[arcSt.length - 1]; if (dimSt.length) return dimSt[dimSt.length - 1]; if (drag && (drag.mode === 'rect' || drag.mode === 'circle' || drag.mode === 'polygon' || drag.mode === 'measure') && drag.p0) return drag.p0; return null; }
+function snapFrom() { if (pen.length) { const n = pen[pen.length - 1]; return [n.x, n.y]; } if (arcSt.length) return arcSt[arcSt.length - 1]; if (dimSt.length) return dimSt[dimSt.length - 1]; if (drag && (drag.mode === 'rect' || drag.mode === 'circle' || drag.mode === 'polygon' || (drag.mode === 'slot' && S.ui.slotMode !== 'corners') || drag.mode === 'measure') && drag.p0) return drag.p0; return null; }
 const stockPts = () => { const w = S.stock.w, h = S.stock.h; return [[0, 0], [w, 0], [w, h], [0, h], [w / 2, h / 2], [w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]; };
 const snapTol = () => (+S.ui.snapR || 9) / S.view.s;
 // point de la sélection saisi au clic (nœud, extrémité, milieu ou centre proche du curseur) : il servira de point d'accroche pendant le déplacement
@@ -198,7 +198,7 @@ function snap(p, excl, opt) {
       for (const sg of [-1, 1]) { const T = [a.C[0] + a.r * Math.cos(base + sg * dl), a.C[1] + a.r * Math.sin(base + sg * dl)]; let md = Infinity; for (let k = 0; k <= 16; k++) md = Math.min(md, hyp(bez(a.g, k / 16), T)); if (md < Math.max(0.1, a.r * 0.15)) consider(T, 'tan'); }
     }
   }
-  const F0 = pen.length || arcSt.length || dimSt.length || (drag && (drag.mode === 'measure' || drag.mode === 'polygon')) ? snapFrom() : null; // tracés de lignes et 2e point du polygone (pas les rectangles ni les cercles)
+  const F0 = pen.length || arcSt.length || dimSt.length || (drag && (drag.mode === 'measure' || drag.mode === 'polygon' || (drag.mode === 'slot' && S.ui.slotMode !== 'corners'))) ? snapFrom() : null; // tracés de lignes et 2e point du polygone (pas les rectangles ni les cercles)
   if (F0 && ctrlHeld) { // Ctrl : angle par pas de 15° depuis le point précédent
     const dx = p[0] - F0[0], dy = p[1] - F0[1], L = Math.hypot(dx, dy); if (L > 1e-9) { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12); let l = L; if (S.ui.snapGrid) l = Math.max(S.ui.gridStep, Math.round(l / S.ui.gridStep) * S.ui.gridStep); const q = [F0[0] + l * Math.cos(a), F0[1] + l * Math.sin(a)]; snapMark = { p: q.slice(), k: 'ang', from: F0, a: Math.round(a * 180 / Math.PI) }; return q; } }
   if (best) { if (best.k === 'ext' && best.ref) best.from = best.ref.from; snapMark = best; return best.p.slice(); }

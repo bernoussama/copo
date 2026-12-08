@@ -107,6 +107,10 @@ function arcNodes(C, r, a0, sweep) {
   for (let j = 0; j <= m; j++) { const a = a0 + ph * j, t = [-Math.sin(a), Math.cos(a)]; out.push(NODE(C[0] + r * Math.cos(a), C[1] + r * Math.sin(a), j > 0 ? [-t[0] * hl, -t[1] * hl] : null, j < m ? [t[0] * hl, t[1] * hl] : null, j > 0 && j < m)); if (j < m && r > 1e-9) out[j].b = Math.tan(ph / 4); } // vrais arcs (morceaux de 90° au plus)
   return out;
 }
+/* 1.592 : trou oblong (deux demi-cercles reliés par deux droites) : centre c, longueur hors tout w, largeur h (diamètre des arrondis), angle rot (radians) */
+function slotNodes(c, w, h, rot) { const r = h / 2, d = Math.max(0, w / 2 - r), u = [Math.cos(rot), Math.sin(rot)], c1 = [c[0] - u[0] * d, c[1] - u[1] * d], c2 = [c[0] + u[0] * d, c[1] + u[1] * d];
+  if (d <= 1e-9) return ellipseNodes(c, r, r);
+  return [...arcNodes(c2, r, rot - Math.PI / 2, Math.PI), ...arcNodes(c1, r, rot + Math.PI / 2, Math.PI)]; }
 const polyNodes = (c, r, n, rot) => Array.from({ length: n }, (_, i) => { const a = rot + 2 * Math.PI * i / n; return NODE(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); });
 const starNodes = (c, r1, r2, n, rot) => Array.from({ length: 2 * n }, (_, i) => { const a = rot + Math.PI * i / n, r = i % 2 ? r2 : r1; return NODE(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); });
 const rectNodes = (x0, y0, x1, y1) => [NODE(x0, y0), NODE(x1, y0), NODE(x1, y1), NODE(x0, y1)];
