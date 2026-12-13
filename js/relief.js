@@ -1180,7 +1180,9 @@ function relFromDrawing(type) { relToolSel(); /* 1.559 : un tracé en cours à l
     toast(tr('Forme créée : réglez le profil, la largeur et l’épaisseur Z.')); } catch (e) { toast(e.message); }
 }
 // ---------- VUES 2D / 3D (zone centrale scindée) et visionneuse 3D du relief ----------
-var VIEWS = (() => { try { const o = JSON.parse(LS.get('copo.views') || 'null'); if (o) return { d2: true, d3: true, split: o.split === 'h' ? 'h' : 'v', f: +o.f > 0.1 && +o.f < 0.9 ? +o.f : 0.5 }; } catch { } return { d2: true, d3: true, split: 'v', f: 0.5 }; })(); // à l'ouverture : plan 2D et vue 3D côte à côte
+var VIEWS = (() => { const m = viewDef(), V = { d2: m !== 'd3', d3: m !== 'd2', userHid3: m === 'd2', split: 'v', f: 0.5 }; try { const o = JSON.parse(LS.get('copo.views') || 'null'); if (o) { V.split = o.split === 'h' ? 'h' : 'v'; V.f = +o.f > 0.1 && +o.f < 0.9 ? +o.f : 0.5; } } catch { } return V; })(); // à l'ouverture : la vue choisie dans Paramètres › Affichage (2D, 2D + 3D côte à côte par défaut, ou 3D)
+/* 1.652 (issue 90) : vue à l'ouverture de COPO */
+function viewDef() { try { const m = LS.get('copo.viewDef'); return m === 'd2' || m === 'd3' ? m : 'both'; } catch { return 'both'; } }
 function viewsApply() {
   const v = $('#views'); if (!v) return; if (!VIEWS.d2 && !VIEWS.d3) VIEWS.d2 = true;
   $('#cw').hidden = !VIEWS.d2; $('#rv3').hidden = !VIEWS.d3; v.classList.toggle('both', VIEWS.d2 && VIEWS.d3); v.classList.toggle('v', VIEWS.split === 'v'); v.classList.toggle('h', VIEWS.split === 'h');

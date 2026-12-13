@@ -534,7 +534,7 @@ function gcPostName() { const el = $('#gcPostName'); if (!el) return; const o = 
   $('#cfgDlibTh').value = LS.get('copo.dlibTh') || '132'; $('#cfgDlibTh').onchange = e => { LS.set('copo.dlibTh', e.target.value); dlibThSync(); };
   $('#cfgDlibDbl').checked = LS.get('copo.dlibDbl') !== '0'; $('#cfgDlibDbl').onchange = e => LS.set('copo.dlibDbl', e.target.checked ? '1' : '0'); dlibCfgSync();
   $('#cfgTpAuto').value = tpManual() ? 'manual' : 'auto'; $('#cfgTpAuto').onchange = e => { LS.set('copo.tpAuto', e.target.value); if (e.target.value === 'auto') recomputeAll(); tpStaleUi(); }; tpAutoUi();
-  $('#cfgTheme').value = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; $('#cfgTheme').onchange = e => themeSet(e.target.value);
+  $('#cfgTheme').value = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; $('#cfgTheme').onchange = e => themeSet(e.target.value); $('#cfgView').value = viewDef(); $('#cfgView').onchange = e => { try { LS.set('copo.viewDef', e.target.value); } catch { } VIEWS.userHid3 = e.target.value === 'd2'; viewSet(e.target.value); };
   $('#cfgMat3d').value = MAT3D[LS.get('copo.mat3d')] ? LS.get('copo.mat3d') : 'orange'; $('#cfgMat3d').onchange = e => { LS.set('copo.mat3d', e.target.value); if (typeof rvReq === 'function') rvReq(); if (typeof V3 !== 'undefined' && V3.gl && !$('#v3d').hidden) v3Render(); };
   $('#cfgZoom3d').value = LS.get('copo.zoom3d') || 'cursor'; $('#cfgZoom3d').onchange = e => LS.set('copo.zoom3d', e.target.value);
   $('#cfgTrackpad').value = LS.get('copo.trackpad') || 'mac'; $('#cfgTrackpad').onchange = e => { LS.set('copo.trackpad', e.target.value); v3HelpSync(); }; $('#cfgTrackpad').closest('label').hidden = !IS_MAC;
