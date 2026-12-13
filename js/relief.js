@@ -165,6 +165,28 @@ function relSrc(it) {
   if (r > 0) { const tmp = new Float32Array(f.length); for (let pass = 0; pass < 2; pass++) for (const [A, B, n, m, sa, sb] of [[f, tmp, nx, ny, 1, nx], [tmp, f, ny, nx, nx, 1]]) for (let j = 0; j < m; j++) { const o = j * sb; for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let q = Math.max(0, i - r); q <= Math.min(n - 1, i + r); q++) { const v = A[o + q * sa]; if (v === v) { s += v; c++; } } B[o + i * sa] = A[o + i * sa] === A[o + i * sa] ? s / c : NaN; } } }
   relSm.set(it.id, { k, f }); return f;
 }
+/* 1.650 : socle (mm) sous le relief, pour tous sauf les pièces en deux faces : le haut du relief reste en place, le dessin garde sa hauteur, le socle descend dessous ;
+   image : sous la pièce seulement (masque), le fond de l'image reste au bas du socle */
+function relBase(it) { return !it || it.twin || relTwo(it) ? 0 : Math.max(0, +it.base || 0); }
+/* 1.650 : fondu du bord d'une image (mm) : près du contour de la pièce (et du bord de l'image), la hauteur du dessin descend jusqu'au fond, en pente droite ou arrondie (quart de rond) */
+const relFadeSm = new Map();
+function relEdt1(f, n, s, o, d, v, z, w) { /* distance au carré, transformée exacte en une dimension (Felzenszwalb) ; w : taille de la cellule au carré ; « loin » = 1e20 */
+  let k = 0; v[0] = 0; z[0] = -1e30; z[1] = 1e30;
+  for (let q = 1; q < n; q++) { const fq = f[o + q * s] + w * q * q; let sp; for (;;) { const p = v[k]; sp = (fq - (f[o + p * s] + w * p * p)) / (2 * w * (q - p)); if (sp <= z[k] && k > 0) k--; else break; } k++; v[k] = q; z[k] = sp; z[k + 1] = 1e30; }
+  k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const p = v[k]; d[q] = w * (q - p) * (q - p) + f[o + p * s]; }
+  for (let q = 0; q < n; q++) f[o + q * s] = d[q]; }
+function relFadeF(it) { const L = it && it.kind === 'image' ? +it.fade || 0 : 0; if (!(L > 0)) return null; const g = relGrid[it.id], m = g && relMaskF(it); if (!m) return null;
+  const k = L + ':' + (it.fadeR ? 1 : 0) + ':' + it.w + ':' + it.h, c = relFadeSm.get(it.id); if (c && c.g === g && c.m === m && c.k === k) return c.f;
+  const { nx, ny } = g, W = nx + 2, H = ny + 2, cx = it.w / Math.max(1, nx - 1), cy = it.h / Math.max(1, ny - 1), D = new Float64Array(W * H).fill(0); /* une rangée de « dehors » tout autour : le bord de l'image compte comme un bord */
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (m[j * nx + i] >= 0.5) D[(j + 1) * W + i + 1] = 1e20;
+  const N = Math.max(W, H), d = new Float64Array(N), v = new Int32Array(N), z = new Float64Array(N + 1);
+  for (let j = 0; j < H; j++) relEdt1(D, W, 1, j * W, d, v, z, cx * cx); /* le long de X */
+  for (let i = 0; i < W; i++) relEdt1(D, H, W, i, d, v, z, cy * cy); /* puis le long de Y : distances en mm² (cellules non carrées) */
+  const f = new Float32Array(nx * ny), R = !!it.fadeR; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const t = Math.min(1, Math.sqrt(D[(j + 1) * W + i + 1]) / L); f[j * nx + i] = R ? Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) : t; }
+  relFadeSm.set(it.id, { g, m, k, f }); return f; }
+/* hauteur au-dessus du bas d'un relief (socle compris) pour la valeur v de sa grille, au point (su, sv) de l'image */
+function relPrep(it) { const g = relGrid[it.id], b = relBase(it); return { g, b, mk: b > 0 && it.kind === 'image' ? relMaskF(it) : null, fd: relFadeF(it) }; }
+function relHt(P, zH, inv, v, su, sv) { let t = inv ? 1 - v : v; if (P.fd) t *= relSample(P.fd, P.g.nx, P.g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))); let h = zH * t; if (P.b > 0 && (!P.mk || relSample(P.mk, P.g.nx, P.g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))) >= 0.5)) h += P.b; return h; }
 /* masque d'une image (opaque = 1) adouci sur deux cellules : le contour suit une courbe lisse au lieu des marches des pixels */
 const relMaskSm = new Map();
 function relMaskF(it) { const g = relGrid[it.id]; if (!g) return null; const cut = it.kind === 'image' ? (+it.cut || 0) / 100 : 0, c = relMaskSm.get(it.id); if (c && c.g === g && c.cut === cut) return c.f;
@@ -181,7 +203,7 @@ function relSample(f, nx, ny, u, v) { // u, v dans [0,1] ; bilinéaire, NaN si v
 // pièce en deux faces (modèle STL) : le relief garde le dessus du modèle, coupé au plan de joint (face 1) ; un jumeau caché, juste après lui dans la liste, porte le dessous (face 2), calculé depuis le maillage
 function relTwo(it) { return !!(it && it.two && !it.twin); }
 function relJz(it) { return relTwo(it) ? Math.max(0, Math.min(1, +it.two.jz || 0)) : 0; } // hauteur du plan de joint, 0..1 depuis le bas du modèle
-function relZH(it) { const z = +it.zH || 0; if (it && it.twin) { const m = S.relief.items.find(x => x.id === it.twin); return relTwo(m) ? z * relJz(m) : z; } return z * (relTwo(it) ? 1 - relJz(it) : 1); } // profondeur du fond (hors du relief) sous le haut du relief : pièce en deux faces, chaque face descend jusqu'au plan de joint
+function relZH(it) { const z = +it.zH || 0; if (it && it.twin) { const m = S.relief.items.find(x => x.id === it.twin); return relTwo(m) ? z * relJz(m) : z; } return relTwo(it) ? z * (1 - relJz(it)) : z + relBase(it); } // profondeur du fond (hors du relief) sous le haut du relief : pièce en deux faces, chaque face descend jusqu'au plan de joint
 function relMain(id) { const x = id && S.relief.items.find(i => i.id === id); return x && x.twin ? x.twin : id; }
 function relTwinOf(it) { return it ? S.relief.items.find(x => x.twin === it.id) || null : null; }
 function relTwinSync() {
@@ -260,10 +282,10 @@ function reliefCompose(cell, wantMask, maskIds, ext, tight, skipIds) { /* skipId
     if (pf1 && pf2 && pg && !ZM) { ZM = new Float32Array(nx * ny).fill(NaN); ZPL = []; } if (pf1 && pf2 && pg) ZPL.push({ m: pm, zp: -(+pm.top || 0) - relZH(pm), tw: !!it.twin });
     const r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), hw = it.w / 2, hh = it.h / 2, ex = Math.abs(cs) * hw + Math.abs(sn) * hh, ey = Math.abs(sn) * hw + Math.abs(cs) * hh;
     const i0 = Math.max(0, Math.floor((it.x - ex - X0) / cx)), i1 = Math.min(nx - 1, Math.ceil((it.x + ex - X0) / cx)), j0 = Math.max(0, Math.floor((it.y - ey - Y0) / cy)), j1 = Math.min(ny - 1, Math.ceil((it.y + ey - Y0) / cy));
-    const zH = +it.zH || 0, topZ = -(+it.top || 0), bot = topZ - zH, inv = !!it.invert, mode = it.mode || 'add', CL = relClipMask(it, i0, i1, j0, j1, cx, cy, X0, Y0), cw = i1 - i0 + 1, fe = Math.max(1e-6, 0.2 * Math.min(hw, hh));
+    const zH = +it.zH || 0, topZ = -(+it.top || 0), PR = relPrep(it), bot = topZ - zH - PR.b, inv = !!it.invert, mode = it.mode || 'add', CL = relClipMask(it, i0, i1, j0, j1, cx, cy, X0, Y0), cw = i1 - i0 + 1, fe = Math.max(1e-6, 0.2 * Math.min(hw, hh));
     for (let j = j0; j <= j1; j++) { const dy = Y0 + j * cy - it.y; for (let i = i0; i <= i1; i++) { const dx = X0 + i * cx - it.x, lu = dx * cs + dy * sn, lv = -dx * sn + dy * cs; if (Math.abs(lu) > hw || Math.abs(lv) > hh) continue; if (CL && !CL[(j - j0) * cw + (i - i0)]) continue;
       const su = lu / it.w + 0.5, sv = 0.5 - lv / it.h, v = relSample(f, g.nx, g.ny, su, sv); if (v !== v) continue;
-      if (pf1 && pf2 && pg) { const a = relSample(pf1, pg.nx, pg.ny, su, sv), b = relSample(pf2, pg.nx, pg.ny, su, sv), zH2 = +pm.zH || 0, t2 = +pm.top || 0; if (a === a && b === b) ZM[j * nx + i] = ((-t2 - zH2 + a * zH2) + (-t2 - b * zH2)) / 2; } const h = zH * (inv ? 1 - v : v), q = j * nx + i, cur = H[q];
+      if (pf1 && pf2 && pg) { const a = relSample(pf1, pg.nx, pg.ny, su, sv), b = relSample(pf2, pg.nx, pg.ny, su, sv), zH2 = +pm.zH || 0, t2 = +pm.top || 0; if (a === a && b === b) ZM[j * nx + i] = ((-t2 - zH2 + a * zH2) + (-t2 - b * zH2)) / 2; } const h = relHt(PR, zH, inv, v, su, sv), q = j * nx + i, cur = H[q];
       if (Mk && (!maskIds || maskIds.includes(it.id)) && (it.kind !== 'image' || relSample(relMaskF(it), g.nx, g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))) >= 0.5)) Mk[q] = 1;
       let w = 0; if (mode === 'blend') { const t = Math.min(1, Math.min(hw - Math.abs(lu), hh - Math.abs(lv)) / fe); w = 0.5 * t * t * (3 - 2 * t); } // mélanger : moyenne des deux reliefs, fondue vers les bords
       H[q] = relComb(cur, mode, h, bot, topZ, w); } }
@@ -490,7 +512,7 @@ function relPanel(soft) {
   if (it) {
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(it), an), oa = outXY(pa[0], pa[1]); $$('#rlAnchor button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === an));
-    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0)).toFixed(2)); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
+    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); $('#rlFadeRow').hidden = it.kind !== 'image'; set('#rlFade', +(+it.fade || 0).toFixed(2)); $('#rlFadeR').value = it.fadeR ? 'r' : 'l'; $('#rlFadeR').disabled = !(+it.fade > 0); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
@@ -584,7 +606,9 @@ function bindRelPanel() {
   $('#rlX').onchange = $('#rlY').onchange = () => relSet(i => { const q = inXY(isFinite(num('#rlX')) ? num('#rlX') : 0, isFinite(num('#rlY')) ? num('#rlY') : 0), pa = anchorPt(relBox(i), S.ui.relAnchor || 'mc'); i.x += q[0] - pa[0]; i.y += q[1] - pa[1]; });
   $$('#rlAnchor button').forEach(b => b.onclick = () => { S.ui.relAnchor = b.dataset.a; relPanel(true); });
   $('#rlTop').onchange = () => relSet(i => { const v = num('#rlTop'); if (isFinite(v)) i.top = v; });
-  $('#rlBot').onchange = () => relSet(i => { const v = num('#rlBot'); if (isFinite(v)) i.top = S.stock.t - v - (+i.zH || 0); });
+  $('#rlBot').onchange = () => relSet(i => { const v = num('#rlBot'); if (isFinite(v)) i.top = S.stock.t - v - (+i.zH || 0) - relBase(i); });
+  $('#rlBase').onchange = () => relSet(i => { const v = num('#rlBase'); i.base = v > 0 ? v : 0; });
+  $('#rlFade').onchange = () => relSet(i => { const v = num('#rlFade'); i.fade = v > 0 ? v : 0; }); $('#rlFadeR').onchange = () => relSet(i => { i.fadeR = $('#rlFadeR').value === 'r'; });
   $('#rlLink').onchange = () => relSet(i => { i.linked = $('#rlLink').checked; });
   const keepA = (i, fn) => { const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(i), an); fn(); const pb = anchorPt(relBox(i), an); i.x += pa[0] - pb[0]; i.y += pa[1] - pb[1]; };
   $('#rlW').onchange = () => relSet(i => { const v = num('#rlW'); if (!(v > 0)) return; keepA(i, () => { if ($('#rlLock').checked) { i.h *= v / i.w; i.zH *= v / i.w; } i.w = v; }); });
@@ -1370,7 +1394,7 @@ function rvProj(p) { const m = RV.mvp, c = $('#rvc'); if (!m) return [0, 0, -1];
 function rvOrbitBox() { const st = S.stock, RT = st.rotary || {}, [ox, oy] = originOf(st), oz = RT.on ? (RT.z0 === 'axis' ? -st.t / 2 : 0) : st.originZ === 'bottom' ? -st.t : 0, W = wrapInfo(); return { planes: !W, x0: 0, x1: st.w, y0: 0, y1: st.h, z0: -st.t, z1: 0, org: W ? wrapPt([ox, oy, oz]) : [ox, oy, oz] }; }
 function rvEye() { const cp = Math.cos(RV.pitch); return [RV.tgt[0] + RV.dist * cp * Math.cos(RV.yaw), RV.tgt[1] + RV.dist * cp * Math.sin(RV.yaw), RV.tgt[2] + RV.dist * Math.sin(RV.pitch)]; }
 function rvRay(mx, my) { const c = $('#rvc'), e = rvEye(), f = v3n(v3sub(RV.tgt, e)), rt = [-Math.sin(RV.yaw), Math.cos(RV.yaw), 0], up = v3cross(rt, f), hh = RV.dist * Math.tan(0.35), a = c.clientWidth / c.clientHeight, u = (mx / c.clientWidth * 2 - 1) * hh * a, v = (1 - my / c.clientHeight * 2) * hh; return { o: [e[0] + rt[0] * u + up[0] * v - f[0] * RV.dist * 10, e[1] + rt[1] * u + up[1] * v - f[1] * RV.dist * 10, e[2] + rt[2] * u + up[2] * v - f[2] * RV.dist * 10], d: f }; }
-const rvZ = it => { if (relFace(it) === 2) { const top = -S.stock.t + (+it.top || 0); return { top, bot: top + (+it.zH || 0), mid: top + (+it.zH || 0) / 2 }; } const top = -(+it.top || 0); return { top, bot: top - (+it.zH || 0), mid: top - (+it.zH || 0) / 2 }; }; // face 2 : sous le brut
+const rvZ = it => { const zt = (+it.zH || 0) + relBase(it); if (relFace(it) === 2) { const top = -S.stock.t + (+it.top || 0); return { top, bot: top + zt, mid: top + zt / 2 }; } const top = -(+it.top || 0); return { top, bot: top - zt, mid: top - zt / 2 }; }; // face 2 : sous le brut
 // élément sous le curseur : intersection du rayon avec la boîte de chaque élément (dans son repère tourné)
 // vecteur du dessin le plus proche du clic dans la vue 3D (lignes posées sur le dessus du brut)
 function rvPickShape(mx, my) {
@@ -1431,7 +1455,7 @@ function rvPlane(mx, my, z) { const R = rvRay(mx, my); if (Math.abs(R.d[2]) < 1e
 function rvGizmoDrag(D, mx, my, shift, free) { // shift = pas (Ctrl), free = proportions libres (Maj)
   const it = D.it, g = D.gz, s0 = D.st; if (!it) return; const st = S.stock, rnd = v => shift ? Math.round(v) : v, snapT = snapPx(g.G, 12);
   if (g.type === 'axis') { relDragBegin(it); const a = g.a, b = g.b, ax = [b[0] - a[0], b[1] - a[1]], l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1, t = ((mx - D.mx) * ax[0] + (my - D.my) * ax[1]) / l2 * g.G.L;
-    if (g.k === 'z') { let top = s0.top - (relFace(it) === 2 ? -t : t); if (shift) top = Math.round(top); if (Math.abs(top) < snapT) top = 0; if (Math.abs(st.t - top - it.zH) < snapT) top = st.t - it.zH; it.top = top; }
+    if (g.k === 'z') { let top = s0.top - (relFace(it) === 2 ? -t : t); if (shift) top = Math.round(top); if (Math.abs(top) < snapT) top = 0; if (Math.abs(st.t - top - relZH(it)) < snapT) top = st.t - relZH(it); it.top = top; }
     else { const k = g.k === 'x' ? 0 : 1; let v = (k ? s0.y : s0.x) + t; if (shift) v = Math.round(v); if (k) it.y = v; else it.x = v; const b2 = relBox(it); // accroche aux bords du brut
       if (!k) { if (Math.abs(b2.x0) < snapT) it.x -= b2.x0; else if (Math.abs(b2.x1 - st.w) < snapT) it.x -= b2.x1 - st.w; } else { if (Math.abs(b2.y0) < snapT) it.y -= b2.y0; else if (Math.abs(b2.y1 - st.h) < snapT) it.y -= b2.y1 - st.h; } } }
   else if (g.type === 'ring') { const c = rvProj(g.G.c), a0 = Math.atan2(D.my - c[1], D.mx - c[0]), a1 = Math.atan2(my - c[1], mx - c[0]), axis = [0, 0, 0]; axis[g.ax] = 1; const e = v3sub(rvEye(), g.G.c), facing = v3dot(axis, e) > 0; let dA = (a1 - a0) * 180 / Math.PI * (facing ? -1 : 1);
