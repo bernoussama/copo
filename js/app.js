@@ -338,6 +338,14 @@ function drawTP(tp, col, active) {
 }
 // entrées en rampe ou en hélice : tracées par-dessus le parcours, dans la couleur d'avertissement
 /* 1.641 : suivre le fil du bois : une flèche par portion, verte en avalant, sombre en opposition */
+/* 1.643 : parcours choisi : numéro d'ordre à l'entrée de chaque contour, avec le sens de départ */
+function tpSeqOf(M) { const out = []; let air = true; for (let i = 0; i < M.length; i++) { const m = M[i]; if (m.x === undefined) continue; if (m.g === 0) { air = true; continue; }
+    if (air && m.z < -1e-6) { air = false; let j = i + 1, a = null; while (j < M.length && (M[j].x === undefined || Math.hypot(M[j].x - m.x, M[j].y - m.y) < 0.3)) j++; if (j < M.length) a = Math.atan2(M[j].y - m.y, M[j].x - m.x); if (!out.some(q => Math.hypot(q.x - m.x, q.y - m.y) < 1)) out.push({ n: out.length + 1, x: m.x, y: m.y, a }); } }
+  return out.length > 1 ? out : null; }
+function tpSeq(tp, active) { if (!active || !tp.seq || !tp.seq.length || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.font = '700 11px ' + tok('--f-mono'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const q of tp.seq) { const X = sx(q.x), Y = sy(q.y); if (q.a != null) { const an = -q.a, B = [X + 24 * Math.cos(an), Y + 24 * Math.sin(an)]; ctx.strokeStyle = ctx.fillStyle = '#2f6fdb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 8 * Math.cos(an - 0.5), B[1] - 8 * Math.sin(an - 0.5)); ctx.lineTo(B[0] - 8 * Math.cos(an + 0.5), B[1] - 8 * Math.sin(an + 0.5)); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#2f6fdb'; ctx.beginPath(); ctx.arc(X, Y, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(String(q.n), X, Y + 0.5); }
+  ctx.restore(); }
 function tpGrain(tp, active) { if (!tp.grain || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * (active ? 1 : 0.7); ctx.lineWidth = active ? 2.4 : 1.6; ctx.lineCap = ctx.lineJoin = 'round';
   for (const g of tp.grain) { const P = g.pts; if (P.length < 2) continue; const c = cumLen(P), L = c[c.length - 1]; const col = g.climb ? '#2fa84f' : '#1c1c1c'; ctx.strokeStyle = ctx.fillStyle = col;
     const at = s => { let i = 1; while (i < c.length - 1 && c[i] < s) i++; const t = (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; };
@@ -347,7 +355,7 @@ function tpGrain(tp, active) { if (!tp.grain || !faceShown(tp.face === 2 ? 2 : 1
     ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); hd(); ctx.fill(); }
   ctx.restore(); }
 function tpNarrow(tp) { if (!tp.narrow || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * 0.55; ctx.fillStyle = tok('--danger') || '#c9402f'; ctx.beginPath(); for (const l of tp.narrow) { l.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); } ctx.fill('evenodd'); ctx.restore(); }
-function tpEntries(tp, active) { tpNarrow(tp); tpGrain(tp, active); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn') || '#e0a020'; ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
+function tpEntries(tp, active) { tpNarrow(tp); tpGrain(tp, active); tpSeq(tp, active); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn') || '#e0a020'; ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
 function drawTPDirect(tp, col, active) {
   const tool = S.tools.find(t => t.id === tp.toolId); if (!tool) return;
   const th = tool.type === 'v' ? Math.tan((+tool.angle || 90) * Math.PI / 360) : 0;
@@ -484,6 +492,9 @@ function visibleHandles(s) {
 }
 function drawNodeEdit(C) {
   const s = shapeById(S.ne.sid); if (!s) { S.ne = null; return; }
+  { /* 1.643 : départ (vert, avec la flèche du sens) et fin (rouge, vecteur ouvert) */ const n0 = s.nodes[0], P = s.pts; if (n0 && P && P.length > 1) { ctx.save(); const X = sx(n0.x), Y = sy(n0.y); let k = 1, d = 0; while (k < P.length - 1 && d < 14 / S.view.s) { d += hyp(P[k], P[k - 1]); k++; } const q = P[Math.min(k, P.length - 1)], an = Math.atan2(sy(q[1]) - Y, sx(q[0]) - X);
+    ctx.strokeStyle = ctx.fillStyle = '#2fa84f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y, 9, 0, 7); ctx.stroke(); const B = [X + 26 * Math.cos(an), Y + 26 * Math.sin(an)]; ctx.beginPath(); ctx.moveTo(X + 9 * Math.cos(an), Y + 9 * Math.sin(an)); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 9 * Math.cos(an - 0.5), B[1] - 9 * Math.sin(an - 0.5)); ctx.lineTo(B[0] - 9 * Math.cos(an + 0.5), B[1] - 9 * Math.sin(an + 0.5)); ctx.closePath(); ctx.fill();
+    if (!s.closed) { const nl = s.nodes[s.nodes.length - 1]; ctx.strokeStyle = C.danger; ctx.beginPath(); ctx.arc(sx(nl.x), sy(nl.y), 9, 0, 7); ctx.stroke(); } ctx.restore(); } }
   if (S.ne.seg !== null) { const k = S.ne.seg, pts = s.pts.filter((_, j) => s.map[j] >= k - 1e-9 && s.map[j] <= k + 1 + 1e-9); const g = segOf(s, k); pts.push(g.p3); ctx.strokeStyle = C.danger; ctx.lineWidth = 3; pathOf(pts, false); ctx.stroke(); }
   ctx.lineWidth = 1; ctx.strokeStyle = C.drawMuted;
   for (const h of visibleHandles(s)) { if (h.w === 'arc') { const X = sx(h.p[0]), Y = sy(h.p[1]); ctx.save(); ctx.fillStyle = S.ne.seg === h.i ? C.acc : '#ffffff'; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); continue; } // point de contrôle d'un arc : losange
@@ -907,6 +918,7 @@ function computeTP(tp) {
     tp.dmoves = f2 ? r.moves.map(m => { const q = flipPt([m.x, m.y]); return { ...m, x: q[0], y: q[1] }; }) : null;
     tp.loops = r.loops ? (f2 ? r.loops.map(l => l.map(q => flipPt(q))) : r.loops) : null;
     tp.holes = r.holes ? (f2 ? r.holes.map(q => flipPt(q)) : r.holes) : null;
+    tp.seq = tp.type === 'profile' ? tpSeqOf(tp.dmoves || r.moves) : null;
     tp.grain = r.grain && r.grain.length ? (f2 ? r.grain.map(g => ({ ...g, pts: g.pts.map(q => flipPt(q)) })) : r.grain) : null;
     tp.narrow = r.narrow && r.narrow.length ? (f2 ? r.narrow.map(l => l.map(q => flipPt(q))) : r.narrow) : null;
     tp.threads = r.threads ? r.threads.map(t => ({ ...t, c: f2 ? flipPt(t.c) : t.c, sg: f2 ? -t.sg : t.sg, zS: t.zS - z0, zE: t.zE - z0, zLo: t.zLo - z0 })) : null;
@@ -937,7 +949,7 @@ function tpSig(tp) {
 }
 /* 1.623 : 6 anciens résultats gardés par parcours, 2 seulement au-delà de 50 000 mouvements (mémoire) */
 const tpKeepN = r => ((r.moves || []).length + (r.dmoves || []).length > 50000 ? 2 : 6);
-const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer', 'grain', 'narrow']; // 1.642 : flèches du fil du bois et zones étroites gardées avec le parcours (avant : perdues en reprenant un parcours déjà calculé)
+const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer', 'grain', 'narrow', 'seq']; // 1.642 : flèches du fil du bois et zones étroites gardées avec le parcours (avant : perdues en reprenant un parcours déjà calculé)
 /* cache par parcours : les 6 derniers résultats (annuler / rétablir les retrouvent sans recalcul) */
 const tpHit = (tp, sig) => { const c = TPC.get(tp.id); return c ? c.list.find(x => x.sig === sig) : null; };
 function tpRun(tp) { const had = !!tp.moves, sig = tpSig(tp), h = tpHit(tp, sig); if (h) { for (const k of TPC_K) tp[k] = h.r[k]; tp.stale = false; tp._sig = sig; return; } const t0 = performance.now(); computeTP(tp); const sg = tpSig(tp), r = {}; for (const k of TPC_K) r[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = performance.now() - t0; c.list = [{ sig: sg, r }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(r)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; if (had) tpSlowNote(tp, c.ms); }

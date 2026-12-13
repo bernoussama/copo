@@ -743,7 +743,7 @@ const KB_ACT = { undo: 'undo', redo: 'redo', dup: 'dup', clipCopy: 'copy', clipC
 let KB_CMDS = null, KB_MAP = null, KB_MAPN = null;
 /* 1.613 (issue 38) : raccourcis propres à l'outil Nœuds (touches d'Aspire par défaut) ; ils ne servent que pendant l'édition des nœuds et passent alors avant ceux des outils (C : couper au lieu de Cercle) */
 const KB_NE = [['neSplit', 'Couper le vecteur au nœud', 'C'], ['neDel', 'Supprimer le nœud ou le segment', 'D'], ['neAdd', 'Insérer un nœud', 'I'], ['neSmoothT', 'Lisse / brisé (bascule)', 'S'], ['neCurve', 'Segment en courbe', 'B'], ['neArc', 'Segment en arc', 'A'], ['neLine', 'Segment droit', 'L'],
-  ['neCusp', 'Nœud brisé', ''], ['neCorner', 'Coin vif', ''], ['neSmooth', 'Nœud lisse', ''], ['neSym', 'Nœud symétrique', ''], ['neExplode', 'Scinder à chaque nœud', ''], ['neClose', 'Ouvrir / fermer le profil', '']];
+  ['neCusp', 'Nœud brisé', ''], ['neCorner', 'Coin vif', ''], ['neSmooth', 'Nœud lisse', ''], ['neSym', 'Nœud symétrique', ''], ['neExplode', 'Scinder à chaque nœud', ''], ['neClose', 'Ouvrir / fermer le profil', ''], ['neStart', 'Point de départ du vecteur (nœud choisi)', 'P'], ['neRev', 'Inverser le sens du vecteur', '']];
 /* comme dans Aspire : la touche agit sur le nœud ou le segment sous la souris ; sinon sur la sélection */
 function neKey(a) {
   const s = S.ne && shapeById(S.ne.sid), p = typeof NE_HOV !== 'undefined' ? NE_HOV : null;

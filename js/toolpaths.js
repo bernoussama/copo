@@ -40,6 +40,38 @@ function buildChamfer(p, tool, shapes, M) {
   return { ...r, warns: warns.concat(r.warns || []), tabs: [], info: trf('chanfrein {w} mm · pointe à {d} mm', { w: K.W.toFixed(2).replace('.', ','), d: K.D.toFixed(2).replace('.', ',') }) };
 }
 /* 1.641 : fil du bois. Direction du fil en un point (sens sans importance) : horizontale, verticale, angle, ou ligne la plus proche d'un calque */
+/* 1.643 : ordre des contours d'un profil. Toujours : un contour n'est coupé qu'après tous ceux qu'il entoure (pièce dans un trou, trou dans une pièce : issue 87).
+   Parmi les contours possibles : le plus proche (optimisé), l'ordre de clic des vecteurs, de gauche à droite ou de bas en haut. Chaque contour retrouve son vecteur (le plus proche) */
+function profOrder(groups, p, shapes, R, warns) {
+  if (!groups.length) return [];
+  const cl = shapes.filter(s => s.closed && s.pts && s.pts.length > 2), ids = Array.isArray(p.orderIds) ? p.orderIds : [], rank = s => { const i = ids.indexOf(s.id); return i >= 0 ? i : ids.length + cl.indexOf(s); };
+  for (const g of groups) { const q = g.nom[0]; let bs = null, bd = Infinity; for (const s of cl) { const d = edgeDistPts(s.pts, q); if (d < bd) { bd = d; bs = s; } } g.src = bs; g.cen = centroid(g.nom); g.ar = Math.abs(area(g.nom));
+    g.st = bs && bs.nodes && bs.nodes.length ? (() => { const n0 = bs.nodes[0], P = bs.pts; let k = 0, kd = Infinity; for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - n0.x, P[i][1] - n0.y); if (d < kd) { kd = d; k = i; } } const a = P[(k - 1 + P.length) % P.length], b = P[(k + 1) % P.length], t = nrm(sub(b, a)), nn = [-t[1], t[0]], q1 = [n0.x + nn[0] * R, n0.y + nn[1] * R], q2 = [n0.x - nn[0] * R, n0.y - nn[1] * R]; return hyp(q1, g.nom[nearestIdx(g.nom, q1[0], q1[1])]) < hyp(q2, g.nom[nearestIdx(g.nom, q2[0], q2[1])]) ? q1 : q2; })() : null; }
+  const inside = (a, b) => a !== b && a.ar < b.ar && pip(a.nom[0], b.nom) && pip(a.cen, b.nom) === pip(a.nom[0], b.nom);
+  const need = new Map(groups.map(g => [g, groups.filter(x => inside(x, g))]));
+  const mode = p.cutOrder || 'opt', key = g => mode === 'lr' ? [g.cen[0], g.cen[1]] : mode === 'bt' ? [g.cen[1], g.cen[0]] : mode === 'sel' ? [g.src ? rank(g.src) : 1e9, g.extra ? 1 : 0] : null;
+  const done = new Set(), out = []; let cur = [0, 0], forced = 0;
+  while (out.length < groups.length) { const ok = groups.filter(g => !done.has(g) && need.get(g).every(x => done.has(x))); const C = ok.length ? ok : groups.filter(g => !done.has(g));
+    let best = null;
+    if (key(C[0])) { const rem = groups.filter(g => !done.has(g)), byKey = L => L.slice().sort((a, b) => { const ka = key(a), kb = key(b); const d0 = ka[0] - kb[0], d1 = ka[1] - kb[1]; return Math.abs(d0) > 0.5 ? d0 : Math.abs(d1) > 0.5 ? d1 : a.ar - b.ar; })[0];
+      let want = byKey(rem); best = want; for (let it = 0; it < groups.length; it++) { const d = need.get(best).filter(x => !done.has(x)); if (!d.length) break; best = byKey(d); } /* contour voulu encore entouré de contours non coupés : on coupe d'abord ceux-là */
+      if (best !== want) forced++; }
+    else { let bd = Infinity; for (const g of C) { const d = hyp(g.nom[nearestIdx(g.nom, cur[0], cur[1])], cur); if (d < bd) { bd = d; best = g; } } }
+    done.add(best); out.push(best); cur = best.nom[0]; }
+  if (forced) warns.push(tr('Ordre de coupe ajusté : les contours intérieurs passent avant le contour qui les entoure (la pièce reste tenue).'));
+  return out;
+}
+function edgeDistPts(P, q) { let d = Infinity; for (let i = 0; i < P.length; i++) { const e = segDist(q, P[i], P[(i + 1) % P.length]); if (e < d) d = e; } return d; }
+/* lignes ouvertes : ordre au choix ; optimisé : la plus proche, et sur la ligne une ligne peut être prise à l'envers (sauf « départ du vecteur ») */
+function profOpenOrder(open, p, mb, os) {
+  const mode = p.cutOrder || 'opt', ids = Array.isArray(p.orderIds) ? p.orderIds : [], L = open.map(s => Object.assign(Object.create(s), { _rev: false }));
+  if (mode === 'sel') return L.sort((a, b) => { const i = ids.indexOf(a.id), j = ids.indexOf(b.id); return (i < 0 ? 1e6 + open.indexOf(a) : i) - (j < 0 ? 1e6 + open.indexOf(b) : j); });
+  if (mode === 'lr' || mode === 'bt') { const k = mode === 'lr' ? 0 : 1, c = s => Math.min(...s.pts.map(q => q[k])); return L.sort((a, b) => c(a) - c(b)); }
+  const flip0 = os === 'on' && p.startAt !== 'vec', out = []; let cur = mb.x === null ? null : [mb.x, mb.y]; const rem = L.slice();
+  while (rem.length) { if (!cur) { const s = rem.shift(); out.push(s); cur = s.pts[s.pts.length - 1]; continue; } /* première ligne : dans le sens du tracé */ const flip = flip0; let bi = 0, bd = Infinity, br = false; rem.forEach((s, i) => { const a = s.pts[0], b = s.pts[s.pts.length - 1], da = hyp(a, cur), db = flip ? hyp(b, cur) : Infinity; if (da < bd) { bd = da; bi = i; br = false; } if (db < bd) { bd = db; bi = i; br = true; } });
+    const s = rem.splice(bi, 1)[0]; s._rev = br; out.push(s); const P = s.pts; cur = br ? P[0] : P[P.length - 1]; }
+  return out;
+}
 function grainCtx(p, shapes, R) {
   const base = baseLoops(shapes); if (!base.length) return null; const out = p.side !== 'in', inPart = q => pipSet(q, base) === out;
   let gAt; if (p.grain === 'layer' && Array.isArray(p.grainLines) && p.grainLines.length) { const segs = []; for (const l of p.grainLines) for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], L = hyp(a, b); if (L > 1e-6) segs.push([a, b, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]]); }
@@ -96,12 +128,11 @@ function buildProfile(p, tool, shapes, M) {
   const crn = { n: 0 }, cmode = 'round';
   if (cmode !== 'round') for (const g of groups) { g.nom0 = g.nom; const r0 = g.rough; g.nom = cornerRelief(g.nom, R, R, cmode, crn); g.rough = r0 === g.nom0 ? g.nom : cornerRelief(r0, R + allow, R, cmode); }
   if (o.entry === 'helix' && p.side !== 'on' && groups.length) { const all = groups.flatMap(g => g.nom); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of all) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); } const box = [[x0 - 1e4, y0 - 1e4], [x1 + 1e4, y0 - 1e4], [x1 + 1e4, y1 + 1e4], [x0 - 1e4, y1 + 1e4]]; o.region = p.side === 'out' ? [box, ...groups.map(g => g.nom)] : groups.map(g => g.nom); }
-  const ptOf = g => centroid(g.nom);
-  const holes = orderNN(groups.filter(g => g.hole), ptOf), outs = orderNN(groups.filter(g => !g.hole), ptOf, holes.length ? ptOf(holes[holes.length - 1]) : [0, 0]);
+  const ordered = profOrder(groups, p, shapes, R, warns); /* 1.643 (issues 79, 87) : contours intérieurs toujours avant le contour qui les entoure ; ordre au choix ; départ au point de départ du vecteur */
   const last = levels.length - 1;
   const GR = p.dir === 'grain' && p.side !== 'on' && groups.length ? grainCtx(p, shapes, R) : null, grainOut = []; let gCl = 0, gCv = 0;
   if (p.dir === 'grain' && p.side === 'on') warns.push(tr('Suivre le fil du bois : sans effet sur la ligne (le bois est coupé des deux côtés) ; sens avalant.'));
-  for (const g of [...holes, ...outs]) {
+  for (const g of ordered) {
     if (GR) { /* 1.641 : suivre le fil du bois : contour découpé en portions, chacune usinée dans le sens où la fraise avance vers la sortie des fibres */
       const sets = allow > 0 ? (p.finish === 'last' ? [[g.rough, levels.slice(0, last)], [g.nom, [levels[last]]]] : p.finish === 'full' ? [[g.rough, levels], [g.nom, [levels[last]]]] : [[g.rough, levels]]) : [[g.nom, levels]];
       sets.forEach(([loop, lvs], si) => { if (!lvs.length) return; const parts = grainSplit(loop, GR); if (!parts) { lvs.forEach((z, i) => emitLoop(mb, loop, i ? lvs[i - 1] : 0, z, o, i > 0)); return; }
@@ -111,15 +142,16 @@ function buildProfile(p, tool, shapes, M) {
     const lv = levels.map((z, i) => ({ z, zTop: i ? levels[i - 1] : 0, loop: (allow > 0 && !(p.finish === 'last' && i === last)) ? g.rough : g.nom }));
     if (allow > 0 && p.finish === 'full') lv.push({ z: levels[last], zTop: 0, loop: g.nom, fin: true });
     lv.forEach((L, i) => {
-      const oo = L.fin ? { ...o, entry: (o.entry === 'arc' || o.entry === 'arcramp') ? 'arc' : 'plunge' } : o;
-      emitLoop(mb, L.loop, L.zTop, L.z, oo, i > 0 && !L.fin);
+      let oo = L.fin ? { ...o, entry: (o.entry === 'arc' || o.entry === 'arcramp') ? 'arc' : 'plunge' } : o, loop = L.loop;
+      if (g.st && p.startAt === 'vec') { const k = nearestIdx(loop, g.st[0], g.st[1]); loop = loop.slice(k).concat(loop.slice(0, k)); oo = { ...oo, fixStart: true }; }
+      emitLoop(mb, loop, L.zTop, L.z, oo, i > 0 && !L.fin);
     });
   }
   const open = shapes.filter(s => !s.closed && s.pts.length > 1), osD = p.side === 'on' ? (p.openSide || 'on') : (p.side === 'out' ? 'right' : 'left'), os = p.side !== 'on' && p.f2 ? (osD === 'left' ? 'right' : 'left') : osD, allowO = AL.fin, lastL = levels.length - 1;
   if (open.length) {
-    for (const s of open) {
+    for (const s of profOpenOrder(open, p, mb, os)) {
       mb.up(M.clearZ);
-      if (os === 'on') { emitOpen(mb, s.pts, levels, o); continue; }
+      if (os === 'on') { emitOpen(mb, s._rev ? s.pts.slice().reverse() : s.pts, levels, o); continue; }
       const nom = sideOffset(s.pts, R, os), rough = allowO > 0 ? sideOffset(s.pts, R + allowO, os) : nom, orient = l => ((os === 'left') === o.climb) ? l : l.slice().reverse();
       if (nom.gouge) warns.push('Risque d’entaille : une ligne ouverte a une courbe plus serrée que le rayon de l’outil de ce côté. Vérifiez l’aperçu ou prenez une fraise plus fine.');
       emitOpen(mb, i => orient(allowO > 0 && !(p.finish === 'last' && i === lastL) ? rough : nom), levels, { ...o, clearZ: M.clearZ }, true, s.pts);

@@ -1233,6 +1233,13 @@ function act(a, btn) {
     case 'relBarMachine': { RELBAR = null; tpNew('relief'); return; }
     case 'relBarProfile': { RELBAR = null; tpNew('profile'); return; }
     case 'relBarDup': relDup(); return;
+    case 'ordFromSel': { const F = S.form; if (!F) return; const ids = [...S.sel].filter(id => { const x = shapeById(id); return x && x.pts; }); if (!ids.length) return toast(tr('Cliquez les vecteurs dans l’ordre voulu (Maj+clic pour ajouter), puis ce bouton.')); F.orderIds = ids; F.cutOrder = 'sel'; renderForm(); toast(trf('Ordre pris : {n} vecteurs.', { n: ids.length })); return; }
+    case 'neStart': { const s = S.ne && shapeById(S.ne.sid), k = S.ne && S.ne.ni; if (!s || k == null || k < 0) return toast(tr('Choisissez d’abord un nœud.')); /* 1.643 : point de départ du vecteur (issue 79) */
+      if (s.closed) { s.nodes = s.nodes.slice(k).concat(s.nodes.slice(0, k)); S.ne.ni = 0; if (S.ne.ms) S.ne.ms = null; }
+      else if (k === s.nodes.length - 1) { s.nodes = reverseNodes(s.nodes); S.ne.ni = 0; S.ne.ms = null; }
+      else if (k !== 0) return toast(tr('Sur un vecteur ouvert, le départ est à une extrémité.'));
+      refresh(s); commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Point de départ placé (point vert).')); return; }
+    case 'neRev': { const s = S.ne && shapeById(S.ne.sid); const L = s ? [s] : selShapes(); if (!L.length) return toast(tr('Sélectionnez des vecteurs.')); L.forEach(x => { x.nodes = reverseNodes(x.nodes); refresh(x); }); if (S.ne) { S.ne.ni = null; S.ne.ms = null; } commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Sens inversé.')); return; }
     case 'reverse': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => { s.nodes = reverseNodes(s.nodes); refresh(s); }); commit(); draw(); toast('Sens inversé.'); return; }
     case 'zFront': case 'zUp': case 'zDown': case 'zBack': arrange(a); return;
     case 'group': { if (relGrpCtx()) return relGroup(); if (ss.length < 2) return toast('Sélectionnez au moins deux vecteurs.'); const g = uid(); ss.forEach(s => s.g = g); commit(false); renderSel(); toast('Groupe créé (' + ss.length + ' vecteurs).'); return; }
@@ -1748,6 +1755,7 @@ const ILL = {
     return SVG64('<rect class="sh" x="5" y="4" width="54" height="36"/><rect class="ac" x="9.5" y="8.5" width="45" height="27" rx="1.5"/><rect class="ac" x="16" y="15" width="32" height="14"/><path class="ac" d="M22.5 21.5h19"/>' + ARW(32, 8.5, climb ? 0 : Math.PI) + '<circle class="tc" cx="9.5" cy="8.5" r="4"/>');
   },
   chamfer(F) { return FIG.chamfer(); },
+  order() { return ''; },
   dir(F) { return F.type === 'chamfer' ? FIG.dir({ ...F, side: F.chSide === 'in' ? 'in' : 'out' }) : F.type === 'profile' ? FIG.dir(F) : F.type === 'pocket' ? FIG.dir({ ...F, side: 'in' }) : ''; },
   entry(F) { return FIG.entry(F); },
   tabs() { return FIG.tabs(); },

@@ -81,7 +81,7 @@ function emitLoop(mb, loop, zTop, z, o, cont) {
   if (loop.length < 2) return;
   // après une sortie en arc, la passe suivante repart du même point d'entrée (sinon le départ glisse d'un rayon à chaque passe)
   const ref = mb.leadP0 && mb.x !== null && hyp(mb.leadP0, [mb.x, mb.y]) < (o.arcR || 0) * 2.5 + 1e-6 ? mb.leadP0 : null; mb.leadP0 = null;
-  const idx = mb.x === null ? 0 : ref ? nearestIdx(loop, ref[0], ref[1]) : nearestIdx(loop, mb.x, mb.y);
+  const idx = o.fixStart ? 0 : mb.x === null ? 0 : ref ? nearestIdx(loop, ref[0], ref[1]) : nearestIdx(loop, mb.x, mb.y); // 1.643 : départ imposé (point de départ du vecteur)
   const P = loop.slice(idx).concat(loop.slice(0, idx)); P.push(P[0]);
   const c = cumLen(P), per = c[c.length - 1]; if (per < 1e-6) return;
   const zStart = cont ? mb.z : zTop;

@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/machine.css?v=1.642">
-<link rel="stylesheet" href="css/copo.css?v=1.642">
+<link rel="stylesheet" href="css/machine.css?v=1.643">
+<link rel="stylesheet" href="css/copo.css?v=1.643">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -803,7 +803,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.642</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.643</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -918,6 +918,11 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
             <label id="grainRow" title="Direction des fibres sur le plateau, vue de dessus. Fil droit : horizontal, vertical ou un angle. Fil ondulé ou en papillon : tracez quelques lignes qui suivent le fil sur un calque à part et choisissez ce calque. Inutile sur une loupe ou un bois très figuré (fil dans tous les sens)">Fil du bois<select data-f="grain"><option value="h">Horizontal</option><option value="v">Vertical</option><option value="a">Angle</option><option value="layer">Lignes d’un calque</option></select></label>
             <label id="grainARow">Angle du fil (°)<input type="number" data-f="grainA" step="1" min="-180" max="180"></label>
             <label id="grainLRow">Calque du fil<select data-f="grainLayer" id="grainLayerSel"></select></label>
+          </div></div>
+          <div class="figrow" data-show="profile" id="ordRow"><span class="ill" data-ill="order"></span><div class="g2">
+            <label title="Dans tous les cas, un contour n’est coupé qu’après les contours qu’il entoure (une pièce dans un trou est découpée avant le trou) : la pièce reste tenue">Ordre de coupe<select data-f="cutOrder"><option value="opt">Optimisé (le plus proche)</option><option value="sel">Ordre de clic des vecteurs</option><option value="lr">De gauche à droite</option><option value="bt">De bas en haut</option></select></label>
+            <label title="Optimisé : la fraise entre au point le plus proche. Point de départ du vecteur : elle entre en face du point de départ (point vert de l’outil Nœuds, touche P pour le changer) ; sur une ligne usinée sur le trait, dans le sens du tracé">Départ<select data-f="startAt"><option value="auto">Optimisé</option><option value="vec">Point de départ du vecteur</option></select></label>
+            <div class="row" id="ordSelRow" style="grid-column:1/-1"><button type="button" data-act="ordFromSel" title="Cliquez les vecteurs dans l’ordre voulu (Maj+clic pour ajouter), puis ce bouton">Prendre l’ordre de la sélection</button><span class="hint" id="ordSelInfo"></span></div>
           </div></div>
           <details class="tpadv" id="tpAdv" data-show="profile pocket vcarve drill"><summary>Options avancées</summary><div class="tpadv-b">
           <div class="figrow" data-show="profile pocket" id="allowRow"><span class="ill" data-ill="allow"></span><div class="g2">
@@ -1273,28 +1278,28 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.642', html: 'zh-CN', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.643', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.642"></script>
-<script src="js/core.js?v=1.642"></script>
-<script src="js/geometry.js?v=1.642"></script>
-<script src="js/toolpaths.js?v=1.642"></script>
-<script src="js/gcode.js?v=1.642"></script>
-<script src="js/shapes.js?v=1.642"></script>
-<script src="js/app.js?v=1.642"></script>
-<script src="js/drawing.js?v=1.642"></script>
-<script src="js/pcb.js?v=1.642"></script>
-<script src="js/ui.js?v=1.642"></script>
-<script src="js/gadgets.js?v=1.642"></script>
-<script src="js/panels.js?v=1.642"></script>
-<script src="js/simulation.js?v=1.642"></script>
-<script src="js/relief.js?v=1.642"></script>
-<script src="js/startup.js?v=1.642"></script>
-<script src="js/machine.js?v=1.642"></script>
+<script src="lang/en.js?v=1.643"></script>
+<script src="js/core.js?v=1.643"></script>
+<script src="js/geometry.js?v=1.643"></script>
+<script src="js/toolpaths.js?v=1.643"></script>
+<script src="js/gcode.js?v=1.643"></script>
+<script src="js/shapes.js?v=1.643"></script>
+<script src="js/app.js?v=1.643"></script>
+<script src="js/drawing.js?v=1.643"></script>
+<script src="js/pcb.js?v=1.643"></script>
+<script src="js/ui.js?v=1.643"></script>
+<script src="js/gadgets.js?v=1.643"></script>
+<script src="js/panels.js?v=1.643"></script>
+<script src="js/simulation.js?v=1.643"></script>
+<script src="js/relief.js?v=1.643"></script>
+<script src="js/startup.js?v=1.643"></script>
+<script src="js/machine.js?v=1.643"></script>
 
 </body>
 </html>
