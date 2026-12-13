@@ -725,3 +725,6 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .fbar button.stg-h{width:32px;height:32px;position:relative;color:var(--muted)}.fbar button.stg-h svg{width:18px;height:18px}
 .fbar .stfold.pin button.stg-h{background:var(--raised);border-color:var(--line);color:var(--ink)}
 .fbar .stdot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#e8912d;box-shadow:0 0 0 2px var(--panel)}
+
+/* 1.644 : calque de bridage */
+.layer .lclampv{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:2px 0 2px 26px;font-size:12px;color:#e8912d}.layer .lclampv svg{width:15px;height:15px}.layer .lclampv input{width:62px;height:24px;padding:0 6px}
