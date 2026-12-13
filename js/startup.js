@@ -508,6 +508,16 @@ async function importPDFDoc(doc, lib) {
 
 
 // ---------- paramètres (Édition › Paramètres) : rubriques à gauche, contenu qui défile à droite ----------
+/* 1.655 : au premier lancement sur cette machine, petit calcul d'essai (un dixième de seconde environ) : sur un ordinateur lent, la résolution du relief part en Standard
+   (en Haute, un gros projet de reliefs peut saturer la mémoire et figer tout le PC) ; ne joue qu'une fois, et jamais si la personne a déjà choisi */
+function relQAuto() { try { if (LS.get('copo.relQ') || LS.get('copo.relQauto')) return; LS.set('copo.relQauto', '1');
+  const n = 1 << 20, a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = (i * 2654435761 % 1000) / 1000;
+  let best = Infinity, s = 0; for (let k = 0; k < 3; k++) { const t0 = performance.now(); for (let r = 0; r < 6; r++) { for (let i = 1; i < n - 1; i++) { const v = Math.max(a[i - 1], a[i], a[i + 1]) * 0.5 + Math.sqrt(a[i] + r); b[i] = v; s += v; } a.set(b); } best = Math.min(best, performance.now() - t0); }
+  const mem = navigator.deviceMemory; /* Chrome, Edge, Brave seulement, en Go arrondis */
+  relQAuto.ms = Math.round(best); /* machine récente : 10 à 30 ms ; PC portable des années 2010 : 50 ms et plus */
+  if (best > 45 || (mem && mem <= 2)) { LS.set('copo.relQ', 'std'); setTimeout(() => toast(tr('Ordinateur peu rapide : résolution du relief réglée sur Standard pour éviter les blocages (Paramètres › Affichage pour la changer).')), 2500); }
+  return s; } catch { } }
+relQAuto();
 const relLevel = () => { const v = LS.get('copo.relQ'); return v === 'std' || v === 'fast' ? 0 : v === 'vhigh' ? 2 : 1; }; /* résolution d'affichage du relief : standard, haute (défaut), très haute */
 const CFG_ICO = { keys: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/>', dlib: '<path d="M5 4v16M9 4v16M13 4v16"/><path d="M16.5 4.5l3.5 15"/>', nav3d: '<path d="M12 3l7 4v8l-7 4-7-4V7z"/><path d="M5 7l7 4 7-4M12 11v8"/><path d="M3 18c3 3.5 15 3.5 18 0"/>', gen: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>', units: '<path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 13l1.8 1.8M10 10l1.8 1.8M13 7l1.8 1.8"/>', machine: '<rect x="4" y="3" width="16" height="7" rx="1"/><path d="M12 10v5M9.5 15h5l-1 3h-3z"/><path d="M3 21h18"/>', snap: '<path d="M5 4v7a7 7 0 0 0 14 0V4"/><path d="M5 8h4M15 8h4"/>', view: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>', sim: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>' };
 function cfgFill() {
