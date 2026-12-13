@@ -168,25 +168,9 @@ function relSrc(it) {
 /* 1.650 : socle (mm) sous le relief, pour tous sauf les pièces en deux faces : le haut du relief reste en place, le dessin garde sa hauteur, le socle descend dessous ;
    image : sous la pièce seulement (masque), le fond de l'image reste au bas du socle */
 function relBase(it) { return !it || it.twin || relTwo(it) ? 0 : Math.max(0, +it.base || 0); }
-/* 1.650 : fondu du bord d'une image (mm) : près du contour de la pièce (et du bord de l'image), la hauteur du dessin descend jusqu'au fond, en pente droite ou arrondie (quart de rond) */
-const relFadeSm = new Map();
-function relEdt1(f, n, s, o, d, v, z, w) { /* distance au carré, transformée exacte en une dimension (Felzenszwalb) ; w : taille de la cellule au carré ; « loin » = 1e20 */
-  let k = 0; v[0] = 0; z[0] = -1e30; z[1] = 1e30;
-  for (let q = 1; q < n; q++) { const fq = f[o + q * s] + w * q * q; let sp; for (;;) { const p = v[k]; sp = (fq - (f[o + p * s] + w * p * p)) / (2 * w * (q - p)); if (sp <= z[k] && k > 0) k--; else break; } k++; v[k] = q; z[k] = sp; z[k + 1] = 1e30; }
-  k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const p = v[k]; d[q] = w * (q - p) * (q - p) + f[o + p * s]; }
-  for (let q = 0; q < n; q++) f[o + q * s] = d[q]; }
-function relFadeF(it) { const L = it && it.kind === 'image' ? +it.fade || 0 : 0; if (!(L > 0)) return null; const g = relGrid[it.id], m = g && relMaskF(it); if (!m) return null;
-  const k = L + ':' + (it.fadeR ? 1 : 0) + ':' + it.w + ':' + it.h, c = relFadeSm.get(it.id); if (c && c.g === g && c.m === m && c.k === k) return c.f;
-  const { nx, ny } = g, W = nx + 2, H = ny + 2, cx = it.w / Math.max(1, nx - 1), cy = it.h / Math.max(1, ny - 1), D = new Float64Array(W * H).fill(0); /* une rangée de « dehors » tout autour : le bord de l'image compte comme un bord */
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (m[j * nx + i] >= 0.5) D[(j + 1) * W + i + 1] = 1e20;
-  const N = Math.max(W, H), d = new Float64Array(N), v = new Int32Array(N), z = new Float64Array(N + 1);
-  for (let j = 0; j < H; j++) relEdt1(D, W, 1, j * W, d, v, z, cx * cx); /* le long de X */
-  for (let i = 0; i < W; i++) relEdt1(D, H, W, i, d, v, z, cy * cy); /* puis le long de Y : distances en mm² (cellules non carrées) */
-  const f = new Float32Array(nx * ny), R = !!it.fadeR; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const t = Math.min(1, Math.sqrt(D[(j + 1) * W + i + 1]) / L); f[j * nx + i] = R ? Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) : t; }
-  relFadeSm.set(it.id, { g, m, k, f }); return f; }
 /* hauteur au-dessus du bas d'un relief (socle compris) pour la valeur v de sa grille, au point (su, sv) de l'image */
-function relPrep(it) { const g = relGrid[it.id], b = relBase(it); return { g, b, mk: b > 0 && it.kind === 'image' ? relMaskF(it) : null, fd: relFadeF(it) }; }
-function relHt(P, zH, inv, v, su, sv) { let t = inv ? 1 - v : v; if (P.fd) t *= relSample(P.fd, P.g.nx, P.g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))); let h = zH * t; if (P.b > 0 && (!P.mk || relSample(P.mk, P.g.nx, P.g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))) >= 0.5)) h += P.b; return h; }
+function relPrep(it) { const g = relGrid[it.id], b = relBase(it); return { g, b, mk: b > 0 && it.kind === 'image' ? relMaskF(it) : null }; }
+function relHt(P, zH, inv, v, su, sv) { let h = zH * (inv ? 1 - v : v); if (P.b > 0 && (!P.mk || relSample(P.mk, P.g.nx, P.g.ny, Math.max(0, Math.min(1, su)), Math.max(0, Math.min(1, sv))) >= 0.5)) h += P.b; return h; }
 /* masque d'une image (opaque = 1) adouci sur deux cellules : le contour suit une courbe lisse au lieu des marches des pixels */
 const relMaskSm = new Map();
 function relMaskF(it) { const g = relGrid[it.id]; if (!g) return null; const cut = it.kind === 'image' ? (+it.cut || 0) / 100 : 0, c = relMaskSm.get(it.id); if (c && c.g === g && c.cut === cut) return c.f;
@@ -512,7 +496,7 @@ function relPanel(soft) {
   if (it) {
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(it), an), oa = outXY(pa[0], pa[1]); $$('#rlAnchor button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === an));
-    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); $('#rlFadeRow').hidden = it.kind !== 'image'; set('#rlFade', +(+it.fade || 0).toFixed(2)); $('#rlFadeR').value = it.fadeR ? 'r' : 'l'; $('#rlFadeR').disabled = !(+it.fade > 0); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
+    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
@@ -608,7 +592,6 @@ function bindRelPanel() {
   $('#rlTop').onchange = () => relSet(i => { const v = num('#rlTop'); if (isFinite(v)) i.top = v; });
   $('#rlBot').onchange = () => relSet(i => { const v = num('#rlBot'); if (isFinite(v)) i.top = S.stock.t - v - (+i.zH || 0) - relBase(i); });
   $('#rlBase').onchange = () => relSet(i => { const v = num('#rlBase'); i.base = v > 0 ? v : 0; });
-  $('#rlFade').onchange = () => relSet(i => { const v = num('#rlFade'); i.fade = v > 0 ? v : 0; }); $('#rlFadeR').onchange = () => relSet(i => { i.fadeR = $('#rlFadeR').value === 'r'; });
   $('#rlLink').onchange = () => relSet(i => { i.linked = $('#rlLink').checked; });
   const keepA = (i, fn) => { const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(i), an); fn(); const pb = anchorPt(relBox(i), an); i.x += pa[0] - pb[0]; i.y += pa[1] - pb[1]; };
   $('#rlW').onchange = () => relSet(i => { const v = num('#rlW'); if (!(v > 0)) return; keepA(i, () => { if ($('#rlLock').checked) { i.h *= v / i.w; i.zH *= v / i.w; } i.w = v; }); });
@@ -1289,7 +1272,7 @@ function rvBuf(attrs, data, idx) { const gl = RV.gl, vao = gl.createVertexArray(
 // reconstruit le maillage quand le relief ou le brut change, et les traits quand le dessin change
 function rvSync() {
   if (!VIEWS.d3 || !RV.gl) return; const st = S.stock; relSyncLinks();
-  const dr = RELDRAG, sig = JSON.stringify([st.w, st.h, st.t, S.relief.items.map(i => [i.id, dr && i.id === dr.id ? dr.x0 : i.x, dr && i.id === dr.id ? dr.y0 : i.y, i.w, i.h, i.rot, i.zH, dr && i.id === dr.id ? dr.t0 : i.top, i.rx, i.ry, i.mode, i.visible, i.smooth, i.invert, i.cut, relGid(relGrid[i.id]), relGrid[i.id] && relGrid[i.id].nx, relClipSig(i), relFace(i), i.mode]), S.ui.faceView || 'all']);
+  const dr = RELDRAG, sig = JSON.stringify([st.w, st.h, st.t, S.relief.items.map(i => [i.id, dr && i.id === dr.id ? dr.x0 : i.x, dr && i.id === dr.id ? dr.y0 : i.y, i.w, i.h, i.rot, i.zH, dr && i.id === dr.id ? dr.t0 : i.top, i.rx, i.ry, i.mode, i.visible, i.smooth, i.invert, i.cut, i.base, relGid(relGrid[i.id]), relGrid[i.id] && relGrid[i.id].nx, relClipSig(i), relFace(i), i.mode]), S.ui.faceView || 'all']);
   if (sig !== RV.sig) { const now = performance.now(), wait = Math.max(60, RV.cost || 0) - (now - (RV.lastEnd || 0)); if (RV.sig && wait > 0) { clearTimeout(RV.thT); RV.thT = setTimeout(() => { rvSync(); rvReq(); }, wait + 5); } else { RV.sig = sig; rvBuildMesh(); RV.lastEnd = performance.now(); RV.cost = RV.lastEnd - now; rvReq(); } } /* pendant une manipulation : maillage refait au plus une fois par intervalle */
   if (dr && !RV.dm) { const b = dr.q ? [80000, 150000, 250000][relLevel()] : 30000; RV.dm = { a: relOnly(i => i.id !== dr.id, () => rvMakeMesh(b)), b: relOnly(i => i.id === dr.id, () => rvMakeMesh(b)) }; rvReq(); } /* déplacement : deux maillages, l'élément déplacé est décalé à l'affichage */
   if (!RV.fitted && $('#rvc').clientWidth > 10) { rvFit(true); RV.fitted = true; }
