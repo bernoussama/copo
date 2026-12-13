@@ -31,8 +31,9 @@ function stylesDansLaPage() {
     if (NV.test(e.tagName)) continue; const k = cle(e); if (k.includes('#toast')) continue; // messages passagers : leur présence dépend du moment
     for (const ps of [null, '::before', '::after']) {
       const cs = getComputedStyle(e, ps); if (ps && (cs.content === 'none' || cs.content === 'normal')) continue;
-      const o = []; for (let i = 0; i < cs.length; i++) { const n = cs[i]; if (n.startsWith('transition') || n.startsWith('animation')) continue; o.push(n + ':' + cs.getPropertyValue(n)); }
-      if (o.some(x => x.startsWith('--w:'))) continue; // jauge (stockage, mémoire) : sa largeur change d'un lancement à l'autre
+      if (cs.getPropertyValue('--w')) continue; // jauge (stockage, mémoire) : sa largeur change d'un lancement à l'autre
+      // variables CSS (--…) ignorées : seules comptent les valeurs finales (passer des valeurs aux jetons de tokens.css ne change rien à l'écran)
+      const o = []; for (let i = 0; i < cs.length; i++) { const n = cs[i]; if (n.startsWith('--') || n.startsWith('transition') || n.startsWith('animation')) continue; o.push(n + ':' + cs.getPropertyValue(n)); }
       out[k + (ps || '')] = o.sort().join(';');
     }
   }
