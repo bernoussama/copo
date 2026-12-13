@@ -463,14 +463,19 @@ function v3BuildPaths() {
   gl.bindVertexArray(V3.bvao); gl.bindBuffer(gl.ARRAY_BUFFER, V3.bvbo); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bb), gl.STATIC_DRAW);
   at('aP', 3, 0); at('aC', 3, 12); at('aT', 1, 24); at('aL', 1, 28); at('aR', 1, 32); gl.bindVertexArray(null);
 }
+function v3GlSetup(gl) {
+  V3.prog = glProg(gl, V3_VS, V3_FS); V3.tprog = glProg(gl, V3_TVS, V3_TFS); V3.lprog = glProg(gl, V3_LVS, V3_LFS);
+  const mkT = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)); [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); return t; };
+  V3.tex = mkT(); V3.texB = mkT();
+  gl.enable(gl.DEPTH_TEST);
+}
 function v3Init() {
   if (V3.gl) return true;
   const c = $('#v3c'), gl = c.getContext('webgl2', { antialias: true });
   if (!gl) return false;
-  V3.gl = gl; V3.prog = glProg(gl, V3_VS, V3_FS); V3.tprog = glProg(gl, V3_TVS, V3_TFS); V3.lprog = glProg(gl, V3_LVS, V3_LFS);
-  const mkT = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)); [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); return t; };
-  V3.tex = mkT(); V3.texB = mkT();
-  gl.enable(gl.DEPTH_TEST);
+  V3.gl = gl; v3GlSetup(gl); glLossWatch(c, () => { /* carte graphique réinitialisée (veille, pilote) : tout ce qui était sur elle est perdu, on le refait */
+    for (const k of Object.keys(V3)) if (glIsObj(V3[k])) V3[k] = null; V3.toolMesh.clear(); V3.thrMesh = []; v3GlSetup(gl);
+    if (V3.S3) { v3BuildMesh(); v3BuildPaths(); v3BuildThreads(); V3.dirty = true; } V3.raf = 0; v3Req(); });
   v3Events(c); return true;
 }
 function v3BuildMesh() {
@@ -667,7 +672,7 @@ function v3AnimTo(yaw, pitch, ST = V3, req = v3Req) {
   cv.addEventListener('dblclick', e => e.stopPropagation()); cv.addEventListener('contextmenu', e => e.preventDefault()); })();
 function v3Req() { if (!V3.raf) V3.raf = requestAnimationFrame(v3Frame); }
 function v3Frame(ts) {
-  V3.raf = 0; if ($('#v3d').hidden) return;
+  V3.raf = 0; if ($('#v3d').hidden || (V3.gl && V3.gl.isContextLost())) return;
   if (V3.playing) {
     const dt = V3.last ? Math.min(0.1, (ts - V3.last) / 1000) : 0; V3.last = ts;
     V3.T = Math.min(V3.S3.total, V3.T + dt / 60 * (+$('#v3Speed').value || 50));

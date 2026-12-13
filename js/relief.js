@@ -1218,9 +1218,16 @@ ${WRAP_GLSL}
 void main(){ vC = aC; gl_Position = uMVP * vec4(wrapP(aP), 1.0); gl_Position.z -= 0.0004 * gl_Position.w; }`;
 const RV_LFS = `#version 300 es
 precision highp float; in vec3 vC; out vec4 o; void main(){ o = vec4(vC, 1.0); }`;
+/* perte du contexte WebGL (le navigateur relance la carte graphique : « GPU process exited ») : sans rien faire, la vue reste blanche jusqu'au rechargement de la page */
+function glIsObj(v) { return !!v && typeof v === 'object' && (v instanceof WebGLBuffer || v instanceof WebGLVertexArrayObject || v instanceof WebGLTexture || v instanceof WebGLProgram || v instanceof WebGLFramebuffer || v instanceof WebGLRenderbuffer); }
+function glLossWatch(c, restore) { c.addEventListener('webglcontextlost', e => { e.preventDefault(); }); c.addEventListener('webglcontextrestored', () => { try { restore(); } catch (err) { console.warn('vue 3D : reprise impossible', err); } }); }
 function rvInit() {
   const c = $('#rvc'), gl = c.getContext('webgl2', { antialias: true }); if (!gl) { $('#rvInfo').textContent = tr('La vue 3D demande WebGL 2.'); return false; }
   RV.gl = gl; RV.prog = glProg(gl, RV_VS, RV_FS); RV.lprog = glProg(gl, RV_LVS, RV_LFS); gl.enable(gl.DEPTH_TEST);
+  glLossWatch(c, () => { /* carte graphique réinitialisée (veille, pilote) : la vue 3D restait blanche ; on refait programmes, maillages et traits */
+    for (const k of Object.keys(RV)) { const v = RV[k]; if (glIsObj(v) || (v && typeof v === 'object' && glIsObj(v.vao))) RV[k] = null; } RV.dm = null;
+    RV.prog = glProg(gl, RV_VS, RV_FS); RV.lprog = glProg(gl, RV_LVS, RV_LFS); gl.enable(gl.DEPTH_TEST);
+    RV.sig = RV.lsig = RV.fsig = RV.tsig = ''; RV.lastEnd = 0; RV.raf = 0; rvSync(); rvReq(); });
   // souris : voir nav3dAct (par défaut clic droit = tourner, clic molette = déplacer), molette = zoom, double-clic = tout le brut
   let drag = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
@@ -1520,7 +1527,7 @@ function rvOverlay() {
   if (typeof cncOverlay === 'function') cncOverlay(g);
 }
 function rvRender() {
-  RV.raf = 0; const gl = RV.gl, c = $('#rvc'); if (!gl || !VIEWS.d3) return;
+  RV.raf = 0; const gl = RV.gl, c = $('#rvc'); if (!gl || !VIEWS.d3 || gl.isContextLost()) return;
   const dpr = window.devicePixelRatio || 1, Wd = Math.max(1, Math.round(c.clientWidth * dpr)), Hd = Math.max(1, Math.round(c.clientHeight * dpr)); if (c.width !== Wd || c.height !== Hd) { c.width = Wd; c.height = Hd; }
   gl.viewport(0, 0, Wd, Hd); const bg = hex3(tok('--canvas3d') || tok('--canvas')); gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const cp = Math.cos(RV.pitch), e = [RV.tgt[0] + RV.dist * cp * Math.cos(RV.yaw), RV.tgt[1] + RV.dist * cp * Math.sin(RV.yaw), RV.tgt[2] + RV.dist * Math.sin(RV.pitch)];

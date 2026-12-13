@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.653', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.654', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -483,7 +483,9 @@ async function projSave(as) {
   /* 1.568 (issue 56) : Firefox, Safari : « Enregistrer sous » demande un nouveau nom avant le téléchargement (le dossier, c'est le navigateur qui le demande s'il est réglé pour) */
   if (as && !(window.showSaveFilePicker && !window.claude)) { let nm = window.prompt ? window.prompt(tr('Enregistrer sous : nom du fichier'), fnm.replace(/\.copo$/i, '')) : fnm; if (nm === null) return; nm = String(nm).trim().replace(/[\\/:*?"<>|]+/g, '-'); if (!nm) return; if (!/\.copo$/i.test(nm)) nm += '.copo';
     if (projRenameAs(nm)) txt = projJSON(); saveFile(nm, txt, 'Projet COPO'); setCurFile(nm); projDirty(false); recentAdd(nm); if (!projSave.told2) { projSave.told2 = true; setTimeout(() => toast(tr('Pour choisir aussi le dossier : dans les paramètres de Firefox, cochez « Toujours vous demander où enregistrer les fichiers ».')), 1500); } return; }
-  saveFile(fnm, txt, 'Projet COPO'); setCurFile(fnm); projDirty(false); recentAdd(fnm); if (!window.showSaveFilePicker && !window.claude && !projSave.told) { projSave.told = true; setTimeout(() => toast(tr('Ce navigateur ne permet pas de réécrire le fichier : le projet est téléchargé à chaque enregistrement. Avec Chrome, Edge ou Vivaldi (ou Brave avec l’option « File System Access API » activée), Ctrl+S réécrit directement le même fichier.')), 1800); }
+  saveFile(fnm, txt, 'Projet COPO'); setCurFile(fnm); projDirty(false); recentAdd(fnm); if (!window.showSaveFilePicker && !window.claude && !projSave.told) { projSave.told = true; setTimeout(() => { /* Brave cache cette fonction derrière un réglage que seule la personne peut activer : on lui donne l'adresse à coller */
+    if (navigator.brave) { const u = 'brave://flags/#file-system-access-api'; toastAct(tr('Brave bloque la réécriture du fichier : le projet est téléchargé à chaque enregistrement. Pour que Ctrl+S réécrive le même fichier : collez l’adresse dans la barre d’adresse, mettez « File System Access API » sur Enabled, puis relancez Brave.'), tr('Copier l’adresse'), () => { try { navigator.clipboard.writeText(u).then(() => toast(tr('Adresse copiée : ') + u), () => toast(u)); } catch { toast(u); } }); }
+    else toast(tr('Ce navigateur ne permet pas de réécrire le fichier : le projet est téléchargé à chaque enregistrement. Avec Chrome, Edge ou Vivaldi (ou Brave avec l’option « File System Access API » activée), Ctrl+S réécrit directement le même fichier.')); }, 1800); }
 }
 async function projOpen() {
   if (typeof projGuard === 'function' && !(await projGuard())) return; // projet en cours non enregistré : l'enregistrer d'abord ?
