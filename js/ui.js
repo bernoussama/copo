@@ -1039,7 +1039,13 @@ function doArray() {
   }
   if (U.arrMode === 'grid') {
     const nx = Math.max(1, Math.round(U.arrNx)), ny = Math.max(1, Math.round(U.arrNy)); if (nx * ny < 2) return toast('Indiquez au moins 2 colonnes ou 2 lignes.');
-    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { if (!r && !c) continue; const dx = c * (b.w + (+U.arrGx || 0)), dy = r * (b.h + (+U.arrGy || 0)); made.push(...copyShapes(ss, q => [q[0] + dx, q[1] + dy], new Map())); }
+    /* 1.648 (issue 93) : écart entre les cadres ou pas ; une ligne / colonne sur deux décalée (quinconce) ; une copie sur deux tournée de 180° (tête-bêche) */
+    const pt = U.arrSp === 'pitch', sx0 = pt ? (+U.arrGx || 0) : b.w + (+U.arrGx || 0), sy0 = pt ? (+U.arrGy || 0) : b.h + (+U.arrGy || 0), cxb = b.x0 + b.w / 2, cyb = b.y0 + b.h / 2;
+    if (pt && (Math.abs(sx0) < 1e-6 && nx > 1 || Math.abs(sy0) < 1e-6 && ny > 1)) return toast(tr('Indiquez un pas X et Y : la distance d’une copie à la suivante.'));
+    const orig = new Set(ss.map(x => x.id));
+    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const dx = c * sx0 + (r % 2 ? +U.arrOffX || 0 : 0), dy = r * sy0 + (c % 2 ? +U.arrOffY || 0 : 0), fl = U.arrFlip && (r + c) % 2 === 1;
+      if (!r && !c) continue; made.push(...copyShapes(ss, fl ? q => [2 * cxb - q[0] + dx, 2 * cyb - q[1] + dy] : q => [q[0] + dx, q[1] + dy], new Map())); }
+    { const cl = ss.concat(made).filter(x => x.closed && x.pts && x.pts.length > 2); let np = 0; for (const x of cl) np += x.pts.length; if (cl.length > 1 && np < 300000) { const ua = L => { let u = 0; for (const l of loopsOf(cUnion(L.map(x => toCP(x.pts))))) u += area(l); return Math.abs(u); }, o0 = ss.filter(x => x.closed && x.pts && x.pts.length > 2), sum = ua(o0) * nx * ny, u = ua(cl); if (o0.length && u < sum * 0.999 - 0.01) setTimeout(() => toast(tr('Attention : des copies se chevauchent. Augmentez l’écart ou le pas, ou changez les décalages.')), 1200); } }
   } else {
     const n = Math.max(2, Math.round(U.arrN)), tot = +U.arrAng || 360, step = Math.abs(tot - 360) < 1e-6 ? 360 / n : tot / (n - 1), C = inXY(+U.arrCx || 0, +U.arrCy || 0), cc = [b.x0 + b.w / 2, b.y0 + b.h / 2];
     for (let j = 1; j < n; j++) { const a = step * j * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), rot = q => [C[0] + (q[0] - C[0]) * co - (q[1] - C[1]) * si, C[1] + (q[0] - C[0]) * si + (q[1] - C[1]) * co];

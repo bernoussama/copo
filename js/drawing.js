@@ -91,7 +91,7 @@ function bindK(root = document) { root.querySelectorAll('[data-k]').forEach(el =
 function readK(el) { return el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; }
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; S.ui[k] = readK(e.target); if (TX_KEYS.includes(k)) { txLive(); txGhost = null; if (txGhP) txGhostReq(txGhP); } $$('[data-k="' + k + '"]').forEach(o => { if (o !== e.target) { if (o.type === 'checkbox') o.checked = e.target.checked; else o.value = e.target.value; } }); if (k === 'arrMode') arrVis(); });
 document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.k; if (k) { S.ui[k] = readK(e.target); if (typeof illRefresh === 'function') illRefresh(); if (TX_KEYS.includes(k)) { txLive(); txUi(); } if (k === 'arrMode') arrVis(); } });
-function arrVis() { $$('[data-arr]').forEach(el => el.hidden = el.dataset.arr !== S.ui.arrMode); $$('[data-arrfit]').forEach(el => el.hidden = !!S.ui.arrPFit); }
+function arrVis() { $$('[data-arr]').forEach(el => el.hidden = el.dataset.arr !== S.ui.arrMode); $$('[data-arrfit]').forEach(el => el.hidden = !!S.ui.arrPFit); const pt = S.ui.arrSp === 'pitch', a = $('#arrGxL'), b = $('#arrGyL'); if (a) a.textContent = tr(pt ? 'Pas X (mm)' : 'Écart X (mm)'); if (b) b.textContent = tr(pt ? 'Pas Y (mm)' : 'Écart Y (mm)'); }
 
 // ---------- accrochage ----------
 let snapMark = null;
