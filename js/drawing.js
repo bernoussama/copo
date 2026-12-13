@@ -265,7 +265,7 @@ function inXY(x, y) { const o = originOf(S.stock); return [x + o[0], y + o[1]]; 
 
 // ---------- tests de clic ----------
 function edgeDist(s, p) { const n = s.pts.length; let b = Infinity; for (let i = 0; i < n - (s.closed ? 0 : 1); i++) b = Math.min(b, segDist(p, s.pts[i], s.pts[(i + 1) % n])); return b; }
-function hitEdge(p, px = 7) { const tol = px / S.view.s; let best = null, bd = tol; for (const s of S.shapes) { if (!editable(s)) continue; const d = edgeDist(s, p); if (d < bd) { bd = d; best = s; } } return best; }
+function hitEdge(p, px = 7) { const tol = px / S.view.s; let best = null, bd = tol; for (const s of S.shapes) { if (!editable(s)) continue; const d = edgeDist(s, p) - (S.sel.has(s.id) ? 0.25 * tol : 0); if (d <= bd) { bd = d; best = s; } } return best; } // 1.645 (issue 91) : traits superposés : celui du dessus (le plus récent), et de préférence un vecteur déjà sélectionné
 function hitShape(p) { return hitEdge(p, 6) || null; } // sélection sur le trait uniquement (les formes empilées restent accessibles)
 function hitSelInside(p) { let best = null, ba = Infinity; for (const s of selShapes()) if (editable(s) && s.closed && pip(p, s.pts)) { const a = Math.abs(area(s.pts)); if (a < ba) { ba = a; best = s; } } return best; } // glisser une sélection depuis l'intérieur
 function guideLk(axis) { const g = S.guides, k = axis === 'x' ? 'lx' : 'ly'; if (!Array.isArray(g[k])) g[k] = []; while (g[k].length < g[axis].length) g[k].push(false); g[k].length = g[axis].length; return g[k]; }

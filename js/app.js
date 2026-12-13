@@ -557,7 +557,8 @@ function cfNodes(t, P) {
   return null;
 }
 function arcByMode(a, b, c) { // 3 points (départ, arrivée, bombé) ou centre, départ, arrivée
-  if (S.ui.arcMode !== 'center') return { nodes: arc3Nodes(a, b, c), S: a, E: b, M: c };
+  if (S.ui.arcMode !== 'center') { if (c && typeof ctrlHeld !== 'undefined' && ctrlHeld && hyp(a, b) > 1e-9) { /* 1.645 (issue 92) : Ctrl : ouverture de l'arc par pas de 15° (Ctrl+Maj : 5°) */ const bb = bOf3(a, c, b); if (bb != null) { const stp = (shiftHeld ? 5 : 15) * Math.PI / 180; let sw = 4 * Math.atan(bb); sw = Math.sign(sw || 1) * Math.min(2 * Math.PI - stp, Math.max(stp, Math.round(Math.abs(sw) / stp) * stp)); const A = arcOfB(a, b, Math.tan(sw / 4)); if (A) { c = arcPt(A, 0.5); arcByMode.deg = Math.round(Math.abs(sw) * 180 / Math.PI); } } } else arcByMode.deg = null;
+    return { nodes: arc3Nodes(a, b, c), S: a, E: b, M: c }; }
   const r = hyp(a, b), a0 = Math.atan2(b[1] - a[1], b[0] - a[0]), a1 = Math.atan2(c[1] - a[1], c[0] - a[0]), tw = 2 * Math.PI;
   // sens de l'arc : celui dans lequel la souris tourne autour du centre depuis le point de départ (angle cumulé)
   const T = arcByMode.T, key = a[0] + ',' + a[1] + ',' + b[0] + ',' + b[1]; if (!T || T.key !== key) arcByMode.T = { key, last: a0, tot: 0 };
@@ -813,8 +814,10 @@ function slotFromDrag(D) { const a = D.p0, b = D.p1; if (!a || !b) return null; 
   return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w: d + H, h: H, rot: ang }; }
 function previewShape(D) {
   const a = D.p0, b = D.p1; if (!a || !b) return null; let nodes = null;
-  if (D.mode === 'rect') { if (Math.abs(b[0] - a[0]) < 1e-6 || Math.abs(b[1] - a[1]) < 1e-6) return null; return refresh({ nodes: cfRectNodes(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])), closed: true }); }
-  if (D.mode === 'ellipse') { let rx = Math.abs(b[0] - a[0]) / 2, ry = Math.abs(b[1] - a[1]) / 2; if (D.shift) rx = ry = Math.max(rx, ry); if (rx < 1e-6 || ry < 1e-6) return null; const c = D.shift ? [a[0] + Math.sign(b[0] - a[0]) * rx, a[1] + Math.sign(b[1] - a[1]) * ry] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; nodes = ellipseNodes(c, rx, ry); }
+  if (D.mode === 'rect') { /* 1.645 (issue 92) : Maj : carré ; Ctrl : depuis le centre */ let dx = b[0] - a[0], dy = b[1] - a[1]; if (D.shift) { const m = Math.max(Math.abs(dx), Math.abs(dy)); dx = Math.sign(dx || 1) * m; dy = Math.sign(dy || 1) * m; }
+    const x0 = D.ctr ? a[0] - Math.abs(dx) : Math.min(a[0], a[0] + dx), x1 = D.ctr ? a[0] + Math.abs(dx) : Math.max(a[0], a[0] + dx), y0 = D.ctr ? a[1] - Math.abs(dy) : Math.min(a[1], a[1] + dy), y1 = D.ctr ? a[1] + Math.abs(dy) : Math.max(a[1], a[1] + dy);
+    if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return null; return refresh({ nodes: cfRectNodes(x0, y0, x1, y1), closed: true }); }
+  if (D.mode === 'ellipse') { let rx = Math.abs(b[0] - a[0]) / (D.ctr ? 1 : 2), ry = Math.abs(b[1] - a[1]) / (D.ctr ? 1 : 2); if (D.shift) rx = ry = Math.max(rx, ry); if (rx < 1e-6 || ry < 1e-6) return null; const c = D.ctr ? a : D.shift ? [a[0] + Math.sign(b[0] - a[0]) * rx, a[1] + Math.sign(b[1] - a[1]) * ry] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; nodes = ellipseNodes(c, rx, ry); }
   if (D.mode === 'circle') { const r = hyp(a, b); if (r < 1e-6) return null; nodes = ellipseNodes(a, r, r); }
   if (D.mode === 'slot') { const g = slotFromDrag(D); if (!g) return null; nodes = slotNodes(g.c, g.w, g.h, g.rot * Math.PI / 180); }
   if (D.mode === 'polygon') { const r = hyp(a, b); if (r < 1e-6) return null; const rot = Math.atan2(b[1] - a[1], b[0] - a[0]), n = Math.max(3, Math.min(100, Math.round(+S.ui.polyN) || 6)); nodes = S.ui.polyStar ? starNodes(a, r, r * Math.max(0.05, Math.min(0.95, (+S.ui.polyInner || 50) / 100)), n, rot) : polyNodes(a, r, n, rot); }
