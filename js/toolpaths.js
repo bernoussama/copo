@@ -49,7 +49,7 @@ function profOrder(groups, p, shapes, R, warns) {
     g.st = bs && bs.nodes && bs.nodes.length ? (() => { const n0 = bs.nodes[0], P = bs.pts; let k = 0, kd = Infinity; for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - n0.x, P[i][1] - n0.y); if (d < kd) { kd = d; k = i; } } const a = P[(k - 1 + P.length) % P.length], b = P[(k + 1) % P.length], t = nrm(sub(b, a)), nn = [-t[1], t[0]], q1 = [n0.x + nn[0] * R, n0.y + nn[1] * R], q2 = [n0.x - nn[0] * R, n0.y - nn[1] * R]; return hyp(q1, g.nom[nearestIdx(g.nom, q1[0], q1[1])]) < hyp(q2, g.nom[nearestIdx(g.nom, q2[0], q2[1])]) ? q1 : q2; })() : null; }
   const inside = (a, b) => a !== b && a.ar < b.ar && pip(a.nom[0], b.nom) && pip(a.cen, b.nom) === pip(a.nom[0], b.nom);
   const need = new Map(groups.map(g => [g, groups.filter(x => inside(x, g))]));
-  const mode = p.cutOrder || 'opt', key = g => mode === 'lr' ? [g.cen[0], g.cen[1]] : mode === 'bt' ? [g.cen[1], g.cen[0]] : mode === 'sel' ? [g.src ? rank(g.src) : 1e9, g.extra ? 1 : 0] : null;
+  const mode = p.cutOrder || 'opt', key = g => mode === 'lr' ? [g.cen[0], g.cen[1]] : mode === 'rl' ? [-g.cen[0], g.cen[1]] : mode === 'bt' ? [g.cen[1], g.cen[0]] : mode === 'tb' ? [-g.cen[1], g.cen[0]] : mode === 'sel' ? [g.src ? rank(g.src) : 1e9, g.extra ? 1 : 0] : null;
   const done = new Set(), out = []; let cur = [0, 0], forced = 0;
   while (out.length < groups.length) { const ok = groups.filter(g => !done.has(g) && need.get(g).every(x => done.has(x))); const C = ok.length ? ok : groups.filter(g => !done.has(g));
     let best = null;
@@ -66,7 +66,7 @@ function edgeDistPts(P, q) { let d = Infinity; for (let i = 0; i < P.length; i++
 function profOpenOrder(open, p, mb, os) {
   const mode = p.cutOrder || 'opt', ids = Array.isArray(p.orderIds) ? p.orderIds : [], L = open.map(s => Object.assign(Object.create(s), { _rev: false }));
   if (mode === 'sel') return L.sort((a, b) => { const i = ids.indexOf(a.id), j = ids.indexOf(b.id); return (i < 0 ? 1e6 + open.indexOf(a) : i) - (j < 0 ? 1e6 + open.indexOf(b) : j); });
-  if (mode === 'lr' || mode === 'bt') { const k = mode === 'lr' ? 0 : 1, c = s => Math.min(...s.pts.map(q => q[k])); return L.sort((a, b) => c(a) - c(b)); }
+  if (['lr', 'rl', 'bt', 'tb'].includes(mode)) { const k = mode === 'lr' || mode === 'rl' ? 0 : 1, rev = mode === 'rl' || mode === 'tb', c = s => rev ? -Math.max(...s.pts.map(q => q[k])) : Math.min(...s.pts.map(q => q[k])); return L.sort((a, b) => c(a) - c(b)); } /* 1.647 : aussi de droite à gauche et de haut en bas */
   const flip0 = os === 'on' && p.startAt !== 'vec', out = []; let cur = mb.x === null ? null : [mb.x, mb.y]; const rem = L.slice();
   while (rem.length) { if (!cur) { const s = rem.shift(); out.push(s); cur = s.pts[s.pts.length - 1]; continue; } /* première ligne : dans le sens du tracé */ const flip = flip0; let bi = 0, bd = Infinity, br = false; rem.forEach((s, i) => { const a = s.pts[0], b = s.pts[s.pts.length - 1], da = hyp(a, cur), db = flip ? hyp(b, cur) : Infinity; if (da < bd) { bd = da; bi = i; br = false; } if (db < bd) { bd = db; bi = i; br = true; } });
     const s = rem.splice(bi, 1)[0]; s._rev = br; out.push(s); const P = s.pts; cur = br ? P[0] : P[P.length - 1]; }
