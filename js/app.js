@@ -337,8 +337,15 @@ function drawTP(tp, col, active) {
   if (!j && !tpcTimer && !tpJobWant) tpcSoon();
 }
 // entrées en rampe ou en hélice : tracées par-dessus le parcours, dans la couleur d'avertissement
+/* 1.641 : suivre le fil du bois : une flèche par portion, verte en avalant, sombre en opposition */
+function tpGrain(tp, active) { if (!tp.grain || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * (active ? 1 : 0.7); ctx.lineWidth = active ? 2.4 : 1.6; ctx.lineCap = ctx.lineJoin = 'round';
+  for (const g of tp.grain) { const P = g.pts; if (P.length < 2) continue; const c = cumLen(P), L = c[c.length - 1]; const col = g.climb ? '#2fa84f' : '#1c1c1c'; ctx.strokeStyle = ctx.fillStyle = col;
+    const at = s => { let i = 1; while (i < c.length - 1 && c[i] < s) i++; const t = (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; };
+    const a = at(Math.max(0, L / 2 - Math.min(L / 2, 8 / S.view.s))), b = at(Math.min(L, L / 2 + Math.min(L / 2, 8 / S.view.s))); if (hyp(a, b) < 1e-9) continue; const A = [sx(a[0]), sy(a[1])], B = [sx(b[0]), sy(b[1])], an = Math.atan2(B[1] - A[1], B[0] - A[0]);
+    ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 9 * Math.cos(an - 0.45), B[1] - 9 * Math.sin(an - 0.45)); ctx.lineTo(B[0] - 9 * Math.cos(an + 0.45), B[1] - 9 * Math.sin(an + 0.45)); ctx.closePath(); ctx.fill(); }
+  ctx.restore(); }
 function tpNarrow(tp) { if (!tp.narrow || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.globalAlpha = TPA * 0.55; ctx.fillStyle = tok('--danger') || '#c9402f'; ctx.beginPath(); for (const l of tp.narrow) { l.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); } ctx.fill('evenodd'); ctx.restore(); }
-function tpEntries(tp, active) { tpNarrow(tp); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn') || '#e0a020'; ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
+function tpEntries(tp, active) { tpNarrow(tp); tpGrain(tp, active); const mv = tp.dmoves || tp.moves; if (!mv || !faceShown(tp.face === 2 ? 2 : 1) || !mv.some(m => m.e)) return; ctx.save(); ctx.globalAlpha = TPA; ctx.strokeStyle = tok('--warn') || '#e0a020'; ctx.lineWidth = active ? 2.6 : 2; ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.beginPath(); for (let i = 1; i < mv.length; i++) { const b = mv[i]; if (b.e) { const a = mv[i - 1]; ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } } ctx.stroke(); ctx.restore(); }
 function drawTPDirect(tp, col, active) {
   const tool = S.tools.find(t => t.id === tp.toolId); if (!tool) return;
   const th = tool.type === 'v' ? Math.tan((+tool.angle || 90) * Math.PI / 360) : 0;
@@ -883,6 +890,7 @@ function computeTP(tp) {
       else if (legacy) pp = { ...pp, rest: true, restDia: legacy.dia, restAllow: 0 };
       else throw new Error(tr('Reprise : le parcours de départ n’existe plus. Choisissez-en un autre.'));
       if (src && S.tps.indexOf(src) > S.tps.indexOf(tp) && S.tps.includes(tp)) tp._restLate = 1; else tp._restLate = 0; }
+    if (tp.type === 'profile' && pp.dir === 'grain') { /* 1.641 : fil du bois : lignes du calque choisi ; face 2 : vue retournée */ if (pp.grain === 'layer') pp = { ...pp, grainLines: S.shapes.filter(x => x.layer === pp.grainLayer && x.pts && x.pts.length > 1).map(x => f2 ? x.pts.map(q => flipPt(q)) : x.pts) }; if (f2 && pp.grain === 'a') pp = { ...pp, grainA: -(+pp.grainA || 0) }; }
     const r = fn(pp, tool, sh, S.machine);
     if (tp._restLate) r.warns = (r.warns || []).concat([tr('Reprise : le parcours de départ est placé après celui-ci dans la liste. Remontez la reprise sous lui.')]);
     if (pp.proj && ['profile', 'pocket', 'vcarve'].includes(tp.type)) { // projection sur le relief : la fraise suit la surface (contact calculé avec sa forme)
@@ -897,6 +905,7 @@ function computeTP(tp) {
     tp.dmoves = f2 ? r.moves.map(m => { const q = flipPt([m.x, m.y]); return { ...m, x: q[0], y: q[1] }; }) : null;
     tp.loops = r.loops ? (f2 ? r.loops.map(l => l.map(q => flipPt(q))) : r.loops) : null;
     tp.holes = r.holes ? (f2 ? r.holes.map(q => flipPt(q)) : r.holes) : null;
+    tp.grain = r.grain && r.grain.length ? (f2 ? r.grain.map(g => ({ ...g, pts: g.pts.map(q => flipPt(q)) })) : r.grain) : null;
     tp.narrow = r.narrow && r.narrow.length ? (f2 ? r.narrow.map(l => l.map(q => flipPt(q))) : r.narrow) : null;
     tp.threads = r.threads ? r.threads.map(t => ({ ...t, c: f2 ? flipPt(t.c) : t.c, sg: f2 ? -t.sg : t.sg, zS: t.zS - z0, zE: t.zE - z0, zLo: t.zLo - z0 })) : null;
     tp.tabs = r.tabs && r.tabs.length ? (f2 ? r.tabs.map(t => { const q = flipPt([t.x, t.y]); return { x: q[0], y: q[1], a: S.stock.flip === 'y' ? Math.PI - t.a : -t.a }; }) : r.tabs) : null;

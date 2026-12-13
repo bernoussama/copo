@@ -39,6 +39,30 @@ function buildChamfer(p, tool, shapes, M) {
   const r = buildProfile({ ...p, side: p.chSide === 'in' ? 'in' : 'out', depth: K.D, surc: K.R - tool.dia / 2, allow: 0, finish: 'none', coneW: false, tabs: false, npass: 1, zFin: false, entry: 'plunge', proj: false }, tool, cl, M);
   return { ...r, warns: warns.concat(r.warns || []), tabs: [], info: trf('chanfrein {w} mm · pointe à {d} mm', { w: K.W.toFixed(2).replace('.', ','), d: K.D.toFixed(2).replace('.', ',') }) };
 }
+/* 1.641 : fil du bois. Direction du fil en un point (sens sans importance) : horizontale, verticale, angle, ou ligne la plus proche d'un calque */
+function grainCtx(p, shapes, R) {
+  const base = baseLoops(shapes); if (!base.length) return null; const out = p.side !== 'in', inPart = q => pipSet(q, base) === out;
+  let gAt; if (p.grain === 'layer' && Array.isArray(p.grainLines) && p.grainLines.length) { const segs = []; for (const l of p.grainLines) for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], L = hyp(a, b); if (L > 1e-6) segs.push([a, b, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]]); }
+    gAt = q => { let bd = Infinity, g = [1, 0]; for (const [a, b, d] of segs) { const e = segDist(q, a, b); if (e < bd) { bd = e; g = d; } } return g; }; }
+  else { const a = (p.grain === 'v' ? 90 : p.grain === 'a' ? +p.grainA || 0 : 0) * Math.PI / 180, g = [Math.cos(a), Math.sin(a)]; gAt = () => g; }
+  return { inPart, gAt, R, ref: base.flat(), minL: 5, ov: 1.5 };
+}
+/* contour d'outil → portions. Normale n : du bois vers l'outil. La fraise doit avancer vers le côté où les fibres sortent du bois : (avance · fil) × (n · fil) > 0.
+   Le sens change là où le contour devient parallèle ou perpendiculaire au fil. Portions de moins de 5 mm fondues avec leurs voisines ; chacune déborde de 1,5 mm sur la suivante */
+function grainSplit(loop, G) {
+  const P = dedupe(loop, true), n = P.length; if (n < 3) return null; const seg = [];
+  let lv = 0; for (let k = 0; k < Math.min(n, 12); k++) { const i = Math.floor(k * n / Math.min(n, 12)), a = P[i], b = P[(i + 1) % n], L = hyp(a, b); if (L < 1e-9) continue; const t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; lv += G.inPart([m[0] - t[1] * G.R * 1.1, m[1] + t[0] * G.R * 1.1]) ? -1 : 1; }
+  const sL = lv >= 0 ? 1 : -1; /* normale vers l'outil = sL × normale gauche */
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], L = hyp(a, b); if (L < 1e-9) { seg.push({ L: 0, f: null }); continue; } const t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-t[1] * sL, t[0] * sL], g = G.gAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), w = (t[0] * g[0] + t[1] * g[1]) * (nn[0] * g[0] + nn[1] * g[1]); seg.push({ L, f: Math.abs(w) < 0.01 ? null : w > 0 }); }
+  let f0 = seg.find(x => x.f !== null); if (!f0) return null; { let cur = seg[seg.findIndex(x => x.f !== null)].f; for (let k = 0; k < 2 * n; k++) { const x = seg[k % n]; if (x.f === null) x.f = cur; else cur = x.f; } }
+  const runs = () => { const st = seg.findIndex((x, i) => x.f !== seg[(i - 1 + n) % n].f); if (st < 0) return null; const R = []; let i = st; do { const r = { a: i, f: seg[i].f, L: 0, k: 0 }; while (r.k === 0 || (seg[i].f === r.f && i !== st)) { r.L += seg[i].L; r.k++; i = (i + 1) % n; if (i === st) break; } R.push(r); } while (i !== st); return R; };
+  let RU = runs(); for (let it = 0; RU && RU.length > 1 && it < 4 * n; it++) { const sm = RU.reduce((m, r) => r.L < m.L ? r : m, RU[0]); if (sm.L >= G.minL) break; for (let k = 0; k < sm.k; k++) seg[(sm.a + k) % n].f = !sm.f; RU = runs(); }
+  if (!RU || RU.length < 2) { const fwd = seg[0].f; return [{ pts: fwd ? P.concat([P[0]]) : P.concat([P[0]]).reverse(), climb: null, whole: true }].map(q => ({ ...q, climb: grainClimb(q.pts, sL, fwd) })); }
+  return RU.map(r => { const ids = []; for (let k = 0; k <= r.k; k++) ids.push((r.a + k) % n); let pts = ids.map(i => P[i]); if (!r.f) pts = pts.reverse();
+    /* débord sur la portion suivante (dans le sens de marche) */ { let rest = G.ov, j = r.f ? (r.a + r.k) % n : (r.a - 0 + n) % n; const step = r.f ? 1 : -1; let last = pts[pts.length - 1]; for (let g = 0; g < n && rest > 1e-6; g++) { const nx = P[(j + step + n) % n], L = hyp(last, nx); if (L >= rest) { pts.push([last[0] + (nx[0] - last[0]) * rest / L, last[1] + (nx[1] - last[1]) * rest / L]); rest = 0; } else { pts.push(nx); rest -= L; last = nx; j = (j + step + n) % n; } } }
+    return { pts, climb: grainClimb(pts, sL, r.f) }; }); }
+/* avalant (broche en sens horaire) : le bois à droite de la marche */
+function grainClimb(pts, sL, fwd) { return fwd ? sL > 0 : sL < 0; }
 function buildProfile(p, tool, shapes, M) {
   /* fraise conique (option) : décalage de la demi-largeur de coupe à la profondeur, et non du rayon de la queue (isolation de circuit, chanfrein) */
   const AL = allowOf(p), coneW = !!p.coneW && tool.type === 'v' && p.side !== 'on', R = Math.max(1e-3, (coneW ? coneGeom(tool).r(Math.max(0, +p.depth || 0)) : tool.dia / 2) + (p.side === 'on' ? 0 : AL.surc)), allow = p.side === 'on' ? 0 : AL.fin, o = commonOpts(p, tool), warns = []; /* surépaisseur négative : la fraise passe plus près, comme une fraise plus petite (fraise réaffûtée) */
@@ -75,7 +99,15 @@ function buildProfile(p, tool, shapes, M) {
   const ptOf = g => centroid(g.nom);
   const holes = orderNN(groups.filter(g => g.hole), ptOf), outs = orderNN(groups.filter(g => !g.hole), ptOf, holes.length ? ptOf(holes[holes.length - 1]) : [0, 0]);
   const last = levels.length - 1;
+  const GR = p.dir === 'grain' && p.side !== 'on' && groups.length ? grainCtx(p, shapes, R) : null, grainOut = []; let gCl = 0, gCv = 0;
+  if (p.dir === 'grain' && p.side === 'on') warns.push(tr('Suivre le fil du bois : sans effet sur la ligne (le bois est coupé des deux côtés) ; sens avalant.'));
   for (const g of [...holes, ...outs]) {
+    if (GR) { /* 1.641 : suivre le fil du bois : contour découpé en portions, chacune usinée dans le sens où la fraise avance vers la sortie des fibres */
+      const sets = allow > 0 ? (p.finish === 'last' ? [[g.rough, levels.slice(0, last)], [g.nom, [levels[last]]]] : p.finish === 'full' ? [[g.rough, levels], [g.nom, [levels[last]]]] : [[g.rough, levels]]) : [[g.nom, levels]];
+      sets.forEach(([loop, lvs], si) => { if (!lvs.length) return; const parts = grainSplit(loop, GR); if (!parts) { lvs.forEach((z, i) => emitLoop(mb, loop, i ? lvs[i - 1] : 0, z, o, i > 0)); return; }
+        const fin = si > 0, oo = fin ? { ...o, entry: (o.entry === 'arc' || o.entry === 'arcramp') ? 'arc' : 'plunge', clearZ: M.clearZ } : { ...o, clearZ: M.clearZ };
+        for (const pt of orderNN(parts, q => q.pts[0], mb.x === null ? [0, 0] : [mb.x, mb.y])) { mb.up(M.clearZ); emitOpen(mb, pt.pts, lvs, oo, true, GR.ref); if (si === sets.length - 1) { grainOut.push({ pts: pt.pts, climb: pt.climb }); if (pt.climb) gCl++; else gCv++; } } });
+      continue; }
     const lv = levels.map((z, i) => ({ z, zTop: i ? levels[i - 1] : 0, loop: (allow > 0 && !(p.finish === 'last' && i === last)) ? g.rough : g.nom }));
     if (allow > 0 && p.finish === 'full') lv.push({ z: levels[last], zTop: 0, loop: g.nom, fin: true });
     lv.forEach((L, i) => {
@@ -101,7 +133,8 @@ function buildProfile(p, tool, shapes, M) {
     else { if (p.tabMode === 'manual' && Array.isArray(p.tabPts)) { const lp = groups.map(g => g.nom0 || g.nom); for (const q of p.tabPts) { const pr = projectOnLoops(lp, q); if (pr) tabs.push({ x: pr.x, y: pr.y, a: pr.a }); } } else for (const g of groups.filter(g => !g.extra)) tabs.push(...placeTabs(g.nom0 || g.nom, tN)); mb.m = applyTabs(mb.m, tabs, (Math.max(0, +p.tabL || 0) + tool.dia) / 2, -(+p.depth), tH, p.tabShape === 'tri', tool.plunge); }
   }
   mb.up(M.safeZ);
-  return { moves: zFinFeed(mb.m, levels, p), warns, tabs, loops: groups.map(g => g.nom0 || g.nom), info: (coneW ? trf('largeur de coupe {w} mm', { w: LANG === 'fr' ? fr(2 * R, 3) : (2 * R).toFixed(3) }) + ' · ' : '') + levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (tabs.length ? ' · ' + tabs.length + ' pont' + (tabs.length > 1 ? 's' : '') : '') + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
+  if (GR) warns.push(trf('Suivre le fil du bois : {n} portions, {a} en avalant et {b} en opposition (flèches vertes et noires sur la vue 2D).', { n: gCl + gCv, a: gCl, b: gCv }));
+  return { grain: GR ? grainOut : null, moves: zFinFeed(mb.m, levels, p), warns, tabs, loops: groups.map(g => g.nom0 || g.nom), info: (coneW ? trf('largeur de coupe {w} mm', { w: LANG === 'fr' ? fr(2 * R, 3) : (2 * R).toFixed(3) }) + ' · ' : '') + levels.length + ' passe' + (levels.length > 1 ? 's' : '') + (tabs.length ? ' · ' + tabs.length + ' pont' + (tabs.length > 1 ? 's' : '') : '') + (crn.n ? ' · ' + crn.n + ' ' + (cmode === 'tbone' ? 'T-bone' : 'dogbone') : '') };
 }
 
 // ---------- POCHE ----------
