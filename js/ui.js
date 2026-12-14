@@ -84,7 +84,7 @@ cv.addEventListener('pointerdown', e => {
     const q = snap(p); arcSt.push(q);
     if (arcSt.length === 3) { const A = arcByMode(arcSt[0], arcSt[1], arcSt[2]), s = mkShape(A.nodes, false); arcSt = []; if (s) { S.sel.clear(); S.sel.add(s.id); renderSel(); commit(); cfFromArc(A, s); } }
   } else if (t === 'dim') { dimClick(p);
-  } else if (t === 'measure') { const q = snap(p, null, { dim: true }); S.measure = { a: q, b: q }; drag = { mode: 'measure', X0: X, Y0: Y, ra: snapRefOf(snapMark), rb: null }; }
+  } else if (t === 'measure') { const q = snap(p, null, { dim: true }); S.measure = { a: q, b: q }; drag = { mode: 'measure', X0: X, Y0: Y, p0: q, ra: snapRefOf(snapMark), rb: null }; } /* p0 : Ctrl (Cmd) = pas de 15° depuis le premier point, comme pour le tracé */
   else if (t === 'tabedit') tabDown(p);
   else if (t === 'text') {
     if (!S.font) { toast('Choisissez d’abord une police.'); act('fpGoto'); return; }
@@ -211,7 +211,7 @@ cv.addEventListener('pointermove', e => {
       else { q = snap(raw, new Set([D.s.id]), { ext: true, own: D.s, moving: [] }); v = [q[0] - n.x, q[1] - n.y]; } n[D.w] = v; setCoords(q, tr('Poignée')); const ow = D.w === 'i' ? 'o' : 'i', N0 = D.s.nodes.length, owArc = ow === 'o' ? isArcB(n.b) : isArcB(D.s.nodes[(D.i - 1 + N0) % N0].b); if (owArc) { } else if (n.sm && !D.alt && !e.altKey && n[ow]) { if (n.sym) n[ow] = [-v[0], -v[1]]; else { const L = Math.hypot(n[ow][0], n[ow][1]), u = nrm(v); n[ow] = [-u[0] * L, -u[1] * L]; } } else if (e.altKey || D.alt) { n.sm = false; delete n.sym; } refresh(D.s); D.moved = true; syncNe(); draw(); return; }
     if (D.mode === 'pen' && penCont && D.node === pen[0]) { const d = penCont.dir, v = [p[0] - D.p0[0], p[1] - D.p0[1]], l = v[0] * d[0] + v[1] * d[1]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4 && l > 0) { penCont.len = l; } else penCont.len = null; draw(); return; }
     if (D.mode === 'pen') { const v = [p[0] - D.p0[0], p[1] - D.p0[1]]; if (Math.hypot(v[0], v[1]) * S.view.s > DRAG_MIN() + 4) { D.node.o = v; D.node.i = [-v[0], -v[1]]; D.node.sm = true; } else { D.node.o = null; D.node.i = null; D.node.sm = false; } draw(); return; } // petit tremblement au clic : point anguleux, pas de poignée
-    if (D.mode === 'measure') { const q = snap(p, null, { dim: true }); S.measure.b = q; D.rb = snapRefOf(snapMark); S.measure.ra = D.ra; S.measure.rb = D.rb; if (Math.hypot(X - D.X0, Y - D.Y0) > 3) D.moved = true; measHov = null; measUi(); draw(); return; }
+    if (D.mode === 'measure') { let q = snap(p, null, { dim: true }); D.rb = snapRefOf(snapMark); if (e.shiftKey) { const a = S.measure.a, hz = Math.abs(q[0] - a[0]) >= Math.abs(q[1] - a[1]); q = hz ? [q[0], a[1]] : [a[0], q[1]]; snapMark = { p: q.slice(), k: hz ? 'hor' : 'ver', from: a }; D.rb = null; } /* 1.656 (issue 101) : Maj = mesure horizontale ou verticale */ S.measure.b = q; S.measure.ra = D.ra; S.measure.rb = D.rb; if (Math.hypot(X - D.X0, Y - D.Y0) > 3) D.moved = true; measHov = null; measUi(); draw(); return; }
     if (D.mode === 'dimPt') { const d = S.dims.find(x => x.id === D.id); if (d) { const q = snap(p, null, { dim: true }), rk = { a: 'ra', b: 'rb', c: 'rc' }[D.key], r = snapRefOf(snapMark); d[D.key] = q; if (r) d[rk] = r; else delete d[rk]; hover = q; D.moved = true; } draw(); return; }
     if (D.mode === 'dimMove') { const d = S.dims.find(x => x.id === D.id); if (d) { dimSetPos(d, p); D.moved = true; } draw(); return; }
     if (['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(D.mode)) { D.p1 = snap(p); D.shift = e.shiftKey; D.ctr = e.ctrlKey || e.metaKey; const q = D.p1, a = D.p0; setCoords(q, D.mode === 'slot' ? (() => { const g = slotFromDrag(D); return g ? fr(g.w) + ' × ' + fr(g.h) + ' mm · ' + fr(g.rot) + '°' : ''; })() : D.mode === 'circle' || D.mode === 'polygon' ? 'R ' + fr(hyp(q, a)) + ' mm' : fr(Math.abs(q[0] - a[0])) + ' × ' + fr(Math.abs(q[1] - a[1])) + ' mm'); draw(); return; }
@@ -651,7 +651,7 @@ function measUi() { const el = $('#measOut'); if (!el) return; const L = v => di
     const bb = bbox([s]); h += '</dl><h4>' + tr('Vecteur') + ' <span class="msr-ty">' + tr(s.closed ? 'Fermé' : 'Ouvert') + '</span></h4><dl>' + row(s.closed ? 'Périmètre' : 'Longueur', '<b>' + L(shapeLen(s)) + '</b>') + (s.closed ? row('Surface', ar(Math.abs(area(s.pts)))) : '') + row('Largeur × hauteur', L(bb.x1 - bb.x0).replace(/ (mm|in)$/, '') + ' × ' + L(bb.y1 - bb.y0)) + row('Segments', String(nseg(s))) + '</dl>';
     if (!measHov && measPick) h += '<p class="hint">' + tr('Gardé : Échap pour le relâcher.') + '</p>'; }
   const sel = S.shapes.filter(s => S.sel.has(s.id)); if (sel.length > 1) { let Lt = 0, At = 0; for (const s of sel) { Lt += shapeLen(s); if (s.closed) At += Math.abs(area(s.pts)); } h += '<h4>' + trf('Sélection : {n} vecteurs', { n: sel.length }) + '</h4><dl>' + row('Longueur totale', L(Lt)) + (At ? row('Surface des fermés', ar(At)) : '') + '</dl>'; }
-  if (!h) h = '<p class="hint msr-empty">' + tr('Survolez un vecteur pour voir ses mesures, cliquez pour les garder. Glissez pour mesurer entre deux points.') + '</p>';
+  if (!h) h = '<p class="hint msr-empty">' + tr('Survolez un vecteur pour voir ses mesures, cliquez pour les garder. Glissez pour mesurer entre deux points.') + ' ' + tr('En glissant : Maj = horizontale ou verticale, Ctrl (Cmd) = par pas de 15°.') + '</p>';
   el.innerHTML = h; }
 
 window.addEventListener('keydown', e => {
@@ -894,6 +894,7 @@ const boxOf = bs => ({ x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.ma
 function relAlign(kind) {
   let us = relItems(), ref; const mode = S.ui.alignRef || 'sel'; if (!us.length) return toast(tr('Sélectionnez un relief.'));
   if (mode === 'first') { if (us.length < 2) return toast(tr('Sélectionnez au moins deux reliefs (Maj + clic) : le premier sert de référence.')); ref = relBox(us[0]); us = us.slice(1); }
+  else if (mode === 'last') { if (us.length < 2) return toast(tr('Sélectionnez au moins deux reliefs (Maj + clic) : le dernier sert de référence.')); const L = us[us.length - 1]; ref = relBox(L); us = us.slice(0, -1); }
   else ref = mode === 'stock' || us.length === 1 ? { x0: 0, y0: 0, x1: S.stock.w, y1: S.stock.h } : boxOf(us.map(relBox));
   for (const it of us) { const b = relBox(it); let dx = 0, dy = 0;
     if (kind === 'L') dx = ref.x0 - b.x0; if (kind === 'CH') dx = (ref.x0 + ref.x1) / 2 - (b.x0 + b.x1) / 2; if (kind === 'R') dx = ref.x1 - b.x1;
@@ -916,6 +917,8 @@ function doAlign(kind) {
   let us = units(ss), ref;
   if (mode === 'first') { if (us.length < 2) return toast('Sélectionnez au moins deux vecteurs : le premier sert de référence.');
     const fu = firstUnit(us); ref = bbox(fu); us = us.filter(u => u !== fu); }
+  else if (mode === 'last') { if (us.length < 2) return toast('Sélectionnez au moins deux vecteurs : le dernier sert de référence.'); /* 1.656 (issue 101) : on sélectionne ce qui bouge, puis la référence en dernier */
+    const lu = lastUnit(us); ref = bbox(lu); us = us.filter(u => u !== lu); }
   else ref = mode === 'stock' || us.length === 1 ? stockB : bbox(ss);
   for (const u of us) { const b = bbox(u); let dx = 0, dy = 0;
     if (kind === 'L') dx = ref.x0 - b.x0; if (kind === 'CH') dx = (ref.x0 + ref.x1) / 2 - (b.x0 + b.x1) / 2; if (kind === 'R') dx = ref.x1 - b.x1;
@@ -923,6 +926,7 @@ function doAlign(kind) {
     u.forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); }
   commit(); renderSel(); draw(); if (mode === 'sel' && us.length === 1) toast('Un seul vecteur : aligné sur le brut.');
 }
+function lastUnit(us) { const o = selOrdered(), f = o[o.length - 1]; return us.find(u => u.includes(f)) || us[us.length - 1]; }
 function firstUnit(us) { const f = selOrdered()[0]; return us.find(u => u.includes(f)) || us[0]; }
 function selOrderUnits(us) { const ord = selOrdered(), rank = u => Math.min(...u.map(s => { const k = ord.indexOf(s); return k < 0 ? 1e9 : k; })); return us.slice().sort((a, b) => rank(a) - rank(b)); }
 function doDistribute(axis) {
