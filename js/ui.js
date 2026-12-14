@@ -131,10 +131,15 @@ function sclPick(kx, ky, p, q, dxw, dyw, ax, ay) { const sx = Math.abs(q[0] - p[
 // nœuds sélectionnés (plusieurs avec Maj ou un cadre)
 function neSel() { const ne = S.ne; if (!ne) return []; if (ne.ms && ne.ms.size > 1) return [...ne.ms]; return ne.ni !== null && ne.ni !== undefined ? [ne.ni] : []; }
 function neSetSel(list, primary) { const ne = S.ne; if (!ne) return; ne.h = null; ne.ms = new Set(list); ne.ni = list.length ? (primary !== undefined && list.includes(primary) ? primary : list[list.length - 1]) : null; ne.seg = null; }
-// pas des flèches : 1 mm (1/16 po), Maj ×10 ; Ctrl : pas fin selon le zoom (≈ 1 pixel de l'écran, arrondi à 1, 2 ou 5), Ctrl+Maj : 10 pixels ; Alt : ÷10
+// pas des flèches : réglable (Alt+flèche), 1 mm (1/16 po) par défaut, Maj ×10 ; Ctrl : pas fin selon le zoom (≈ 1 pixel de l'écran, arrondi à 1, 2 ou 5) ; Ctrl+Maj / Ctrl+Alt : alignement (1.662)
 function nudgeStep(e) { const inch = UNIT.len === 'in', u = inch ? 25.4 : 1; let d;
   if (e.ctrlKey || e.metaKey) { const px = (e.shiftKey ? 10 : 1) / S.view.s / u, k = Math.pow(10, Math.floor(Math.log10(px))), m = px / k; d = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * k * u; }
-  else d = inch ? (e.shiftKey ? 6.35 : 1.5875) : (e.shiftKey ? 10 : 1); if (e.altKey) d /= 10; NUDGE = d; return d; }
+  else { d = nudgeBase(); if (e.shiftKey) d *= 10; } NUDGE = d; return d; }
+/* 1.662 (issue 97) : pas des flèches réglable (Alt+flèche ouvre la fenêtre, comme ArtCAM et Carveco), retenu par le navigateur ; Maj × 10, Ctrl : pas fin selon le zoom */
+function nudgeBase() { let v = NaN; try { v = parseFloat(LS.get('copo.nudge')); } catch { } return v > 0 ? v : UNIT.len === 'in' ? 1.5875 : 1; }
+function nudgeDlg() { const D = $('#nudgeDlg'); if (!D) return; const inch = UNIT.len === 'in', f = inch ? 25.4 : 1; $('#ndUnit').textContent = inch ? 'po' : 'mm'; const I = $('#ndStep'); I.value = String(+(nudgeBase() / f).toFixed(inch ? 4 : 3)).replace('.', ','); D.hidden = false; setTimeout(() => { I.focus(); I.select(); }, 0);
+  const close = ok => { if (ok) { const v = parseFloat(String(I.value).replace(',', '.')) * f; if (v > 0 && v < 10000) { try { LS.set('copo.nudge', String(v)); } catch { } toast(trf('Pas des flèches : {d} (Maj : × 10).', { d: inch ? fr(v / 25.4, 4) + ' po' : fr(v, 3) + ' mm' })); } else { toast(tr('Indiquez une valeur supérieure à 0.')); return; } } D.hidden = true; I.blur(); };
+  $('#ndOk').onclick = () => close(true); $('#ndCancel').onclick = () => close(false); I.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(true); } else if (e.key === 'Escape') { e.preventDefault(); close(false); } e.stopPropagation(); }; }
 let NUDGE = 0, NUDGE_T = 0; const nudgeTell = () => { if (NUDGE === NUDGE_T) return; NUDGE_T = NUDGE; toast(trf('Pas fin des flèches (selon le zoom) : {d}', { d: UNIT.len === 'in' ? fr(NUDGE / 25.4, 4) + ' po' : fr(NUDGE, 3) + ' mm' })); };
 function neMove(dx, dy) { const s = S.ne && shapeById(S.ne.sid), L = neSel(); if (!s || !L.length) return false; for (const i of L) { const n = s.nodes[i]; if (n) { n.x += dx; n.y += dy; } } refresh(s); return true; }
 function nodesDown(p, e, X, Y) {
@@ -684,6 +689,9 @@ window.addEventListener('keydown', e => {
   if (k === 'Escape' && S.ui.dsec && S.ui.tool === 'select' && !S.sel.size) { S.ui.dsec = null; dRefresh(); return; }
   if (k === 'Escape') { if (pen.length) { pen = []; penCont = null; } else if (arcSt.length || dimSt.length || dimArc || dimLn) { arcSt = []; dimSt = []; dimArc = null; dimLn = null; } else if (S.ui.tool === 'measure' && (measPick || S.measure)) { measPick = null; S.measure = null; measUi(); } else if (S.ui.tool === 'nodes') { setTool('select'); dRefresh(); } else { S.sel.clear(); S.selDim = null; if (S.ne) S.ne = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } renderSel(); } draw(); return; }
   if (k === 'Enter' && pen.length) { finishPen(false); return; }
+  if (k.startsWith('Arrow') && e.altKey && !mod) { e.preventDefault(); nudgeDlg(); return; } /* 1.662 (issue 97) : Alt+flèche : pas des flèches */
+  if (k.startsWith('Arrow') && mod && (e.shiftKey || e.altKey) && S.ui.tool !== 'nodes' && (S.sel.size || relSelIds().length)) { e.preventDefault(); /* Ctrl+Maj+flèche : aligner les bords ; Ctrl+Alt+flèche : aligner les centres (référence : « Aligner sur ») */
+    doAlign(e.shiftKey ? { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'T', ArrowDown: 'B' }[k] : (k === 'ArrowLeft' || k === 'ArrowRight' ? 'CH' : 'CV')); return; }
   if (k.startsWith('Arrow') && S.imgSel && !S.sel.size) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); imgSet(im => { im.x += k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0; im.y += k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0; }); return; }
   if (k.startsWith('Arrow') && S.ui.tool === 'nodes' && neSel().length) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); if (neMove(k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0)) { commit(); syncNe(); draw(); } return; }
   if (k.startsWith('Arrow') && S.sel.size) { e.preventDefault(); const d = nudgeStep(e); if (mod) nudgeTell(); const dx = k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, dy = k === 'ArrowDown' ? -d : k === 'ArrowUp' ? d : 0; selShapes().forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); commit(); renderSel(); draw(); return; }
