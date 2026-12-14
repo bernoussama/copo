@@ -483,14 +483,77 @@ function relOutline(it) {
 }
 // avertissement quand un relief ne tient pas dans le brut (rien n'est réduit automatiquement)
 function relFitWarn(it) { const st = S.stock, m = []; if ((+it.top || 0) + (+it.zH || 0) > st.t + 1e-6) m.push(trf('hauteur {z} mm pour un brut de {t} mm', { z: fr((+it.top || 0) + (+it.zH || 0), 1), t: fr(st.t, 1) })); if (it.w > st.w + 1e-6 || it.h > st.h + 1e-6) m.push(trf('{w} × {h} mm pour un brut de {bw} × {bh} mm', { w: fr(it.w, 1), h: fr(it.h, 1), bw: fr(st.w, 1), bh: fr(st.h, 1) })); return m.length ? ' ⚠ ' + trf('Le modèle dépasse le brut ({m}) : agrandissez le brut dans l’onglet Projet, ou réduisez le modèle.', { m: m.join(', ') }) : ''; }
+/* 1.659 (issue 89) : modèles 3D : STL, STEP / IGES / BREP (OpenCascade, chargé à la demande dans un worker), 3MF, OBJ ; tous deviennent un relief « STL » (triangles en mm) */
+const MESH_EXT = /\.(stl|step|stp|iges|igs|brep|brp|3mf|obj)$/i;
+function occtRead(buf, format) { return new Promise((res, rej) => { let w; try { w = new Worker('lib/occt/occt-worker.js'); } catch (e) { rej(e); return; }
+  const done = () => { try { w.terminate(); } catch { } }; w.onmessage = e => { done(); if (e.data && e.data.ok) res(e.data.T); else rej(new Error(tr('Fichier illisible par OpenCascade.') + (e.data && e.data.err && e.data.err !== 'read' ? ' (' + e.data.err + ')' : ''))); };
+  w.onerror = e => { done(); rej(new Error(tr('Le lecteur STEP n’a pas pu se charger (connexion ?).'))); }; w.postMessage({ format, buffer: buf }, [buf]); }); }
+function objParse(txt) { const V = [], out = []; for (const ln of txt.split(/\r?\n/)) { const t = ln.trim().split(/\s+/); if (t[0] === 'v') V.push([+t[1], +t[2], +t[3]]); else if (t[0] === 'f') { const id = t.slice(1).map(q => { let i = parseInt(q, 10); return i < 0 ? V.length + i : i - 1; }).filter(i => i >= 0 && i < V.length); for (let k = 1; k + 1 < id.length; k++) out.push(...V[id[0]], ...V[id[k]], ...V[id[k + 1]]); } }
+  if (!out.length) throw new Error(tr('Aucun triangle dans ce fichier OBJ.')); return new Float32Array(out); }
+async function tmfParse(buf) { const F = await pcbUnzip(buf), M = F.filter(f => /\.model$/i.test(f.name)); if (!M.length) throw new Error(tr('Fichier 3MF illisible.'));
+  const P = new DOMParser(), objs = {}, out = []; let unit = 1;
+  const U = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
+  const mat = s => { const v = (s || '').trim().split(/\s+/).map(Number); return v.length === 12 && v.every(isFinite) ? v : null; };
+  const mul = (A, B) => !A ? B : !B ? A : [A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8], A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8], A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8], A[9] * B[0] + A[10] * B[3] + A[11] * B[6] + B[9], A[9] * B[1] + A[10] * B[4] + A[11] * B[7] + B[10], A[9] * B[2] + A[10] * B[5] + A[11] * B[8] + B[11]]; /* 3MF : point ligne × matrice ; A appliquée d'abord */
+  let build = null;
+  for (const f of M) { const d = P.parseFromString(f.text, 'application/xml'), root = d.documentElement; if (root.getAttribute('unit') && /3dmodel/i.test(f.name)) unit = U[root.getAttribute('unit')] || 1;
+    for (const o of d.getElementsByTagNameNS('*', 'object')) { const id = o.getAttribute('id'), m = o.getElementsByTagNameNS('*', 'mesh')[0], comps = [...o.getElementsByTagNameNS('*', 'component')].map(c => ({ id: c.getAttribute('objectid'), m: mat(c.getAttribute('transform')) }));
+      let V = null, T = null; if (m) { V = [...m.getElementsByTagNameNS('*', 'vertex')].map(v => [+v.getAttribute('x'), +v.getAttribute('y'), +v.getAttribute('z')]); T = [...m.getElementsByTagNameNS('*', 'triangle')].map(t => [+t.getAttribute('v1'), +t.getAttribute('v2'), +t.getAttribute('v3')]); }
+      objs[id] = { V, T, comps }; }
+    if (/3dmodel/i.test(f.name) || !build) { const b = d.getElementsByTagNameNS('*', 'item'); if (b.length) build = [...b].map(it => ({ id: it.getAttribute('objectid'), m: mat(it.getAttribute('transform')) })); } }
+  const emit = (id, Mx, depth) => { const o = objs[id]; if (!o || depth > 8) return; if (o.V) for (const t of o.T) for (const i of t) { const v = o.V[i] || [0, 0, 0]; out.push(Mx ? v[0] * Mx[0] + v[1] * Mx[3] + v[2] * Mx[6] + Mx[9] : v[0], Mx ? v[0] * Mx[1] + v[1] * Mx[4] + v[2] * Mx[7] + Mx[10] : v[1], Mx ? v[0] * Mx[2] + v[1] * Mx[5] + v[2] * Mx[8] + Mx[11] : v[2]); } for (const c of o.comps) emit(c.id, mul(c.m, Mx), depth + 1); };
+  for (const it of build || Object.keys(objs).map(id => ({ id, m: null }))) emit(it.id, it.m, 0);
+  if (!out.length) throw new Error(tr('Aucun triangle dans ce fichier 3MF.')); const T = new Float32Array(out); if (unit !== 1) for (let i = 0; i < T.length; i++) T[i] *= unit; return T; }
+async function meshFromFile(file) { const ext = (file.name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase(), buf = await file.arrayBuffer();
+  if (ext === 'stl') return stlParse(buf);
+  if (ext === 'obj') return objParse(new TextDecoder().decode(new Uint8Array(buf)));
+  if (ext === '3mf') return tmfParse(buf);
+  if (['step', 'stp', 'iges', 'igs', 'brep', 'brp'].includes(ext)) return occtRead(buf, ext === 'stp' ? 'step' : ext === 'igs' ? 'iges' : ext === 'brp' ? 'brep' : ext);
+  throw new Error(tr('Format non pris en charge : STL, STEP, IGES, 3MF ou OBJ.')); }
 function relImportStl(file) {
-  toast(tr('Lecture du STL…')); file.arrayBuffer().then(buf => { setTimeout(() => { try {
-    const T = stlParse(buf), R = stlRaster(T, 'z'), st = S.stock, k = 1, zH = R.Z; // taille réelle, jamais réduite : le brut s'ajuste ensuite si besoin
-    const it = { kind: 'stl', name: file.name.replace(/\.[^.]+$/, ''), x: st.w / 2, y: st.h / 2, w: R.W * k, h: R.H * k, rot: 0, zH, z0: 0, invert: false, smooth: 0, mode: 'add', visible: true, orient: 'z', nat: [R.W, R.H, R.Z], tris: R.tris };
+  const ext = (file.name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase(), occ = /^(step|stp|iges|igs|brep|brp)$/.test(ext);
+  toast(occ ? tr('Lecture du modèle avec OpenCascade… (la première fois, chargement du lecteur : environ 8 Mo)') : tr('Lecture du modèle 3D…'));
+  meshFromFile(file).then(T => { setTimeout(() => { try {
+    if (!T || T.length < 9) throw new Error(tr('Aucun triangle dans ce fichier.'));
+    const R = stlRaster(T, 'z'), st = S.stock, k = 1, zH = R.Z; // taille réelle, jamais réduite : le brut s'ajuste ensuite si besoin
+    const it = { kind: 'stl', name: file.name.replace(/\.[^.]+$/, ''), x: st.w / 2, y: st.h / 2, w: R.W * k, h: R.H * k, rot: 0, zH, z0: 0, invert: false, smooth: 0, mode: 'add', visible: true, orient: 'z', nat: [R.W, R.H, R.Z], tris: R.tris, src3d: ext };
     relAdd(it, R.g); relMesh[it.id] = T; idbPutImg('relm_' + it.id, T).catch(() => { });
-    toast(trf('STL importé à sa taille réelle : {n} triangles, {w} × {h} × {z} mm.', { n: R.tris.toLocaleString(), w: fr(R.W, 1), h: fr(R.H, 1), z: fr(R.Z, 1) }) + relFitWarn(it));
-  } catch (e) { toast(e.message || tr('Fichier STL illisible.')); } }, 30); });
-}
+    const lv = relLevelsOf(it); /* pièce plate (2,5D) : on propose les contours par niveau */
+    const msg = trf('Modèle importé à sa taille réelle : {n} triangles, {w} × {h} × {z} mm.', { n: R.tris.toLocaleString(), w: fr(R.W, 1), h: fr(R.H, 1), z: fr(R.Z, 1) }) + relFitWarn(it);
+    if (lv && lv.levels.length) toastAct(msg + ' ' + trf('Pièce à {n} niveau(x) plat(s) : vous pouvez aussi en tirer les contours 2D.', { n: lv.levels.length }), tr('Contours par niveau'), () => relLevels(it)); else toast(msg);
+  } catch (e) { toast(e.message || tr('Fichier illisible.')); } }, 30); }, e => toast((e && e.message) || tr('Fichier illisible.'))); }
+/* 1.659 (issue 89) : contours 2D par niveau d'une pièce plate (2,5D) : chaque face horizontale tournée vers le haut donne son bord, regroupé par hauteur ;
+   un calque par profondeur, arcs reconstitués ; les trous débouchants sont les contours intérieurs du niveau du dessus */
+function relLevelsOf(it) { const T = it && it.kind === 'stl' && relMesh[it.id]; if (!T || !T.length) return null;
+  const f0 = STL_OR[it.orient || 'z'] || STL_OR.z, ax = (+it.rx || 0) * Math.PI / 180, ay = (+it.ry || 0) * Math.PI / 180, cxr = Math.cos(ax), sxr = Math.sin(ax), cyr = Math.cos(ay), syr = Math.sin(ay);
+  const f = (ax || ay) ? (x, y, z) => { let [a, b, c] = f0(x, y, z); [b, c] = [b * cxr - c * sxr, b * sxr + c * cxr]; [a, c] = [a * cyr + c * syr, -a * syr + c * cyr]; return [a, b, c]; } : f0;
+  const n = T.length / 9, P = new Float64Array(n * 9); let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < n * 3; i++) { const q = f(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2]; x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
+  const W = x1 - x0, H = y1 - y0, Z = z1 - z0; if (!(W > 0 && H > 0 && Z > 0)) return null;
+  const eps = Math.max(1e-4, Z * 1e-5), G = new Map();
+  for (let t = 0; t < n; t++) { const o = t * 9, ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
+    if (!(L > 1e-12) || nz / L < 0.99995 || Math.abs(P[o + 2] - P[o + 5]) > eps || Math.abs(P[o + 2] - P[o + 8]) > eps) continue; /* horizontale, tournée vers le haut */
+    const zk = Math.round((P[o + 2] - z0) / Math.max(eps * 10, 1e-3)); let g = G.get(zk); if (!g) G.set(zk, g = { z: 0, n: 0, t: [] }); g.z += P[o + 2]; g.n++; g.t.push(t); }
+  const levels = [];
+  for (const g of G.values()) { const z = g.z / g.n; if (z <= z0 + eps * 10) continue; /* le dessous posé sur la table n'est pas un niveau à usiner */
+    const key = (x, y) => Math.round(x * 1e4) + ',' + Math.round(y * 1e4), E = new Map(), pt = new Map();
+    for (const t of g.t) { const o = t * 9, ks = [0, 1, 2].map(k => { const kk = key(P[o + k * 3], P[o + k * 3 + 1]); pt.set(kk, [P[o + k * 3], P[o + k * 3 + 1]]); return kk; });
+      for (let k = 0; k < 3; k++) { const a = ks[k], b = ks[(k + 1) % 3]; if (a === b) continue; const rv = b + '>' + a; if (E.has(rv)) E.delete(rv); else E.set(a + '>' + b, [a, b]); } } /* une arête vue dans les deux sens est intérieure */
+    const nxt = new Map(); for (const [a, b] of E.values()) { if (!nxt.has(a)) nxt.set(a, []); nxt.get(a).push(b); }
+    const loops = [], used = new Set();
+    for (const [a0] of E.values()) { if (used.has(a0)) continue; const L = []; let a = a0, guard = 0; while (a && !used.has(a) && guard++ < 1e6) { used.add(a); L.push(pt.get(a)); const c = (nxt.get(a) || []).find(b => !used.has(b) || b === a0); if (!c || c === a0) break; a = c; } if (L.length > 2) loops.push(L); }
+    if (loops.length) levels.push({ z, depth: z1 - z, loops }); }
+  levels.sort((a, b) => a.depth - b.depth);
+  return { levels, x0, y0, W, H, z1, Z }; }
+function relLevels(it) { const R = relLevelsOf(it); if (!R || !R.levels.length) { toast(tr('Aucune face plate horizontale dans ce modèle : utilisez « Créer le contour » ou un parcours de relief.')); return; }
+  const r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), kz = (+it.zH || 0) / R.Z;
+  const map = (X, Y) => { const lu = ((X - R.x0) / R.W - 0.5) * it.w, lv = ((Y - R.y0) / R.H - 0.5) * it.h; return [it.x + lu * cs - lv * sn, it.y + lu * sn + lv * cs]; };
+  const pal = ['#d4572a', '#2f7fd4', '#3c9a4a', '#a352c7', '#c79a1e', '#2a9d9d', '#c9407a']; S.sel.clear(); let nS = 0;
+  R.levels.forEach((L, i) => { const d = (+it.top || 0) + L.depth * kz, nm = trf('Prof. {d} mm · {n}', { n: it.name, d: fr(d, 2) }); let ly = S.layers.find(x => x.name === nm); if (!ly) { ly = { id: uid(), name: nm, visible: true, locked: false, color: pal[i % pal.length], face: relFace(it) === 2 ? 2 : 1 }; S.layers.push(ly); }
+    for (const lp of L.loops) { const pts = lp.map(q => map(q[0], q[1])), fit = typeof fitShape === 'function' ? fitShape({ pts, closed: true }, { type: 'arc', tol: 0.01, corner: true, ang: 20 }) : null;
+      const sh = mkShape(fit ? fit.nodes : pts.map(q => NODE(q[0], q[1])), true, { layer: ly.id }); if (sh) { S.sel.add(sh.id); nS++; } } });
+  commit(); renderSel(); if (typeof renderLayers === 'function') renderLayers(); setTab('dessin'); draw();
+  toast(trf('{c} contour(s) sur {n} calque(s), un par profondeur : profils, poches et perçages à faire sur ces calques.', { c: nS, n: R.levels.length })); }
 // panneau : pièce en deux faces (STL seulement)
 function relTwoUi(it, set) { const stl = it.kind === 'stl', on = relTwo(it); $('#rlTwoBox').hidden = !stl; if (!stl) return; $('#rlTwo').checked = on; $('#rlJzRow').hidden = !on; $('#rlTwoInfo').hidden = !on; if (!on) return;
   const zH = +it.zH || 0, p = relJz(it); set('#rlJz', +(p * zH).toFixed(2)); const U = relUcGet(it); let a = 0, b = 0, n = 0; if (U) { const G = relGrid[it.id]; for (let q = 0; q < U.u.length; q++) { if (G && !G.d[q]) continue; n++; if (U.u[q] & 1) a++; if (U.u[q] & 2) b++; } }
@@ -585,6 +648,7 @@ function relMenu(x, cx, cy) { const A = S.relief.items, i = A.indexOf(x), n = A.
     relSelIds().length > 1 && !x.grp ? { label: 'Grouper la sélection', ico: 'group', kbd: 'Ctrl+G', fn: () => relGroup() } : null,
     x.grp ? { label: 'Dégrouper', ico: 'ungroup', kbd: 'Ctrl+Maj+G', fn: () => relUngroup(x.grp) } : null,
     { label: 'Créer le contour', fn: () => { sel(); relPanel(); act('relOutline'); } },
+    ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', fn: () => { sel(); relPanel(); act('relLevels'); } }] : []),
     { label: 'Exporter en STL', fn: () => relExportStl(x) },
     { label: 'Exporter en image (PNG)', fn: () => relExportPng(x) },
     '-',

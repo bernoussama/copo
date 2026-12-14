@@ -1,0 +1,5 @@
+occt-import-js 0.0.23 (https://github.com/kovacsv/occt-import-js), fichiers occt-import-js.js et occt-import-js.wasm
+copiés sans modification depuis le dossier dist du tag 0.0.23 (SHA-256 du .wasm : 33391fc9d94ea5c869a6718488bf0a9a464222bac9bdc764dfe1690cef281952).
+OpenCascade et occt-import-js sont sous licence GNU LGPL 2.1 (license.occt.txt, license.occt-import-js.txt).
+Sources complètes : https://github.com/kovacsv/occt-import-js/tree/0.0.23 et https://github.com/Open-Cascade-SAS/OCCT
+Vous pouvez remplacer ces deux fichiers par votre propre compilation (LGPL 2.1, section 6) : COPO ne les appelle que par occt-worker.js.

@@ -12,6 +12,8 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
   .then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  if (/\/lib\/occt\/occt-import-js\.(js|wasm)$/.test(new URL(r.url).pathname)) { /* lecteur STEP (8 Mo, version figée) : pris dans le cache d'abord, téléchargé une seule fois */
+    e.respondWith(caches.match(KEY(r.url)).then(m => m || fetch(r).then(res => { if (res.ok) { const cp = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(KEY(r.url), cp))); } return res; }))); return; }
   e.respondWith(fetch(r).then(res => { if (res.ok) { const cp = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(KEY(r.url), cp))); } return res; })
     .catch(() => caches.match(KEY(r.url)).then(m => m || caches.match(r, { ignoreSearch: true })).then(m => m || (r.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });

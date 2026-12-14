@@ -32,3 +32,6 @@ Boost Software License 1.0 : https://www.boost.org/LICENSE_1_0.txt
 
 lib/adaptive-wasm.js — ébauche adaptative de FreeCAD (Adaptive.cpp, © 2018 Kresimir Tusek, GNU LGPL 2.1 ou ultérieure)
 et Clipper2 (© Angus Johnson, Boost Software License 1.0), compilés en WebAssembly. Sources et commande : tools/adaptive/.
+
+occt/occt-import-js.js, occt/occt-import-js.wasm — occt-import-js 0.0.23 — Viktor Kovacs ; OpenCascade Technology — Open Cascade SAS (chargés seulement à l'import d'un fichier STEP, IGES ou BREP / loaded only when importing a STEP, IGES or BREP file)
+    GNU LGPL 2.1 — voir / see occt/license.occt-import-js.txt, occt/license.occt.txt, occt/LISEZMOI.txt — https://github.com/kovacsv/occt-import-js

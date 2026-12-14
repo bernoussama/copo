@@ -785,6 +785,7 @@ function cmRelief(in3d) {
   L.push(
     { label: 'Parcours de profil (détourer)', fn: () => tpNew('profile') },
     { label: 'Créer le contour', ico: 'traceOutline', fn: () => relOutline(it) },
+    ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', ico: 'traceOutline', fn: () => relLevels(it) }] : []),
     '-');
   if (relSelIds().length > 1) L.push({ label: 'Grouper la sélection', ico: 'group', kbd: kbL('group', 'Ctrl+G'), fn: () => relGroup() }, '-'); else if (it.grp) L.push({ label: 'Dégrouper', ico: 'ungroup', kbd: kbL('ungroup', 'Ctrl+Maj+G'), fn: () => relUngroup(it.grp) }, '-');
   if (in3d) L.push({ label: 'Déplacer', fn: () => { RV.tool = 'move'; rvToolsSync(); rvReq(); } }, { label: 'Tourner', fn: () => { RV.tool = 'rotate'; rvToolsSync(); rvReq(); } }, { label: 'Redimensionner', fn: () => { RV.tool = 'scale'; rvToolsSync(); rvReq(); } }, { label: 'Poser au fond du brut', fn: () => act('rvDropB') }, { label: 'Aligner sur le dessus du brut', fn: () => act('rvDropT') }, '-');

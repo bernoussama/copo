@@ -91,6 +91,7 @@ function bindImgPanel() {
     const pj = f.find(x => /\.(copo|json)$/i.test(x.name)); if (pj) { (typeof projGuard === 'function' ? projGuard(pj.name) : Promise.resolve(true)).then(ok => ok && pj.text()).then(t => { if (!t) return; try { openProjectText(t); setCurFile(pj.name); recentAdd(pj.name); } catch (er) { toast(er.message || 'Fichier illisible.'); } }); return; }
     const im = f.find(x => /^image\//.test(x.type) && !/svg/.test(x.type)), sv = f.find(x => /svg/.test(x.type) || /\.svg$/i.test(x.name)), pd = f.find(x => /\.(pdf|ai)$/i.test(x.name) || x.type === 'application/pdf');
     if (pd) { importPdfFile(pd); return; }
+    { const m3 = f.find(x => MESH_EXT.test(x.name)); if (m3) { setTab('relief'); relImportStl(m3); return; } } /* 1.659 : modèle 3D déposé : relief */
     if (f.some(x => pcbGerberName(x.name))) { pcbOpen(f.filter(x => pcbGerberName(x.name) || /\.txt$/i.test(x.name))); return; }
     if (im) insertImageFile(im, at); else if (sv) sv.text().then(t => { try { const n = importSVG(t); commit(); renderSel(); fit(); toast(n + ' vecteur(s) importé(s).'); } catch (er) { toast(er.message); } });
     else toast('Déposez une image, un fichier SVG, PDF ou AI, ou un projet .copo.');
@@ -113,6 +114,7 @@ function imgAct(a) {
   if (a === 'relClipNo') { relClipPick = null; S.sel.clear(); renderSel(); relPanel(true); draw(); return true; }
   if (a === 'relUnclip') { relSet(i => { delete i.clip; }); return true; }
   if (a === 'relUnder') { relSet(i => { relSetFace(i, 2); i.mode = 'sub'; }); toast(tr('Ce relief creuse maintenant la face 2, par-dessous : mettez à jour les parcours de relief.')); return true; }
+  if (a === 'relLevels') { const it = relCur(); if (!it || it.kind !== 'stl') { toast(tr('Sélectionnez d’abord un relief tiré d’un modèle 3D.')); return true; } relLevels(it); return true; }
   if (a === 'relOutline') { const it = relCur(); if (!it) { toast(tr('Sélectionnez d’abord un relief.')); return true; } relOutline(it); return true; }
   if (a === 'relCenter') { const its = relItems(); if (its.length > 1) { const b = boxOf(its.map(relBox)), dx = S.stock.w / 2 - (b.x0 + b.x1) / 2, dy = S.stock.h / 2 - (b.y0 + b.y1) / 2; its.forEach(it => relMoveBy(it, dx, dy)); relOrgDone(); return true; } relSet(i => { i.x = S.stock.w / 2; i.y = S.stock.h / 2; }); return true; }
   if (a === 'relRot0') { relSet(i => { const t = (+i.rx || 0) || (+i.ry || 0); i.rot = 0; i.rx = 0; i.ry = 0; if (t && i.kind === 'stl') rvReraster(i, true); }); return true; }
