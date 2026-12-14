@@ -114,6 +114,7 @@ function imgAct(a) {
   if (a === 'relClipNo') { relClipPick = null; S.sel.clear(); renderSel(); relPanel(true); draw(); return true; }
   if (a === 'relUnclip') { relSet(i => { delete i.clip; }); return true; }
   if (a === 'relUnder') { relSet(i => { relSetFace(i, 2); i.mode = 'sub'; }); toast(tr('Ce relief creuse maintenant la face 2, par-dessous : mettez à jour les parcours de relief.')); return true; }
+  if (a === 'relExportRlf') { relExportRlf(); return true; }
   if (a === 'relLevels') { const it = relCur(); if (!it || it.kind !== 'stl') { toast(tr('Sélectionnez d’abord un relief tiré d’un modèle 3D.')); return true; } relLevels(it); return true; }
   if (a === 'relOutline') { const it = relCur(); if (!it) { toast(tr('Sélectionnez d’abord un relief.')); return true; } relOutline(it); return true; }
   if (a === 'relCenter') { const its = relItems(); if (its.length > 1) { const b = boxOf(its.map(relBox)), dx = S.stock.w / 2 - (b.x0 + b.x1) / 2, dy = S.stock.h / 2 - (b.y0 + b.y1) / 2; its.forEach(it => relMoveBy(it, dx, dy)); relOrgDone(); return true; } relSet(i => { i.x = S.stock.w / 2; i.y = S.stock.h / 2; }); return true; }

@@ -484,7 +484,7 @@ function relOutline(it) {
 // avertissement quand un relief ne tient pas dans le brut (rien n'est réduit automatiquement)
 function relFitWarn(it) { const st = S.stock, m = []; if ((+it.top || 0) + (+it.zH || 0) > st.t + 1e-6) m.push(trf('hauteur {z} mm pour un brut de {t} mm', { z: fr((+it.top || 0) + (+it.zH || 0), 1), t: fr(st.t, 1) })); if (it.w > st.w + 1e-6 || it.h > st.h + 1e-6) m.push(trf('{w} × {h} mm pour un brut de {bw} × {bh} mm', { w: fr(it.w, 1), h: fr(it.h, 1), bw: fr(st.w, 1), bh: fr(st.h, 1) })); return m.length ? ' ⚠ ' + trf('Le modèle dépasse le brut ({m}) : agrandissez le brut dans l’onglet Projet, ou réduisez le modèle.', { m: m.join(', ') }) : ''; }
 /* 1.659 (issue 89) : modèles 3D : STL, STEP / IGES / BREP (OpenCascade, chargé à la demande dans un worker), 3MF, OBJ ; tous deviennent un relief « STL » (triangles en mm) */
-const MESH_EXT = /\.(stl|step|stp|iges|igs|brep|brp|3mf|obj)$/i;
+const MESH_EXT = /\.(stl|step|stp|iges|igs|brep|brp|3mf|obj|rlf)$/i;
 function occtRead(buf, format) { return new Promise((res, rej) => { let w; try { w = new Worker('lib/occt/occt-worker.js'); } catch (e) { rej(e); return; }
   const done = () => { try { w.terminate(); } catch { } }; w.onmessage = e => { done(); if (e.data && e.data.ok) res(e.data.T); else rej(new Error(tr('Fichier illisible par OpenCascade.') + (e.data && e.data.err && e.data.err !== 'read' ? ' (' + e.data.err + ')' : ''))); };
   w.onerror = e => { done(); rej(new Error(tr('Le lecteur STEP n’a pas pu se charger (connexion ?).'))); }; w.postMessage({ format, buffer: buf }, [buf]); }); }
@@ -511,6 +511,7 @@ async function meshFromFile(file) { const ext = (file.name.match(/\.([^.]+)$/) |
   if (['step', 'stp', 'iges', 'igs', 'brep', 'brp'].includes(ext)) return occtRead(buf, ext === 'stp' ? 'step' : ext === 'igs' ? 'iges' : ext === 'brp' ? 'brep' : ext);
   throw new Error(tr('Format non pris en charge : STL, STEP, IGES, 3MF ou OBJ.')); }
 function relImportStl(file) {
+  if (/\.rlf$/i.test(file.name)) { relImportRlf(file); return; }
   const ext = (file.name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase(), occ = /^(step|stp|iges|igs|brep|brp)$/.test(ext);
   toast(occ ? tr('Lecture du modèle avec OpenCascade… (la première fois, chargement du lecteur : environ 8 Mo)') : tr('Lecture du modèle 3D…'));
   meshFromFile(file).then(T => { setTimeout(() => { try {
@@ -522,6 +523,49 @@ function relImportStl(file) {
     const msg = trf('Modèle importé à sa taille réelle : {n} triangles, {w} × {h} × {z} mm.', { n: R.tris.toLocaleString(), w: fr(R.W, 1), h: fr(R.H, 1), z: fr(R.Z, 1) }) + relFitWarn(it);
     if (lv && lv.levels.length) toastAct(msg + ' ' + trf('Pièce à {n} niveau(x) plat(s) : vous pouvez aussi en tirer les contours 2D.', { n: lv.levels.length }), tr('Contours par niveau'), () => relLevels(it)); else toast(msg);
   } catch (e) { toast(e.message || tr('Fichier illisible.')); } }, 30); }, e => toast((e && e.message) || tr('Fichier illisible.'))); }
+/* 1.661 (issue 95) : relief ArtCAM / Carveco (.rlf). Lu d'après des fichiers réels : en-tête texte, 0x1A, en-tête binaire (largeur et hauteur en points sur 16 bits
+   gros-boutistes, nombres en texte précédés de leur longueur), un octet de protection, puis le masque en plages (bit 7 = point du relief, 7 bits = nombre de points),
+   un octet, et la hauteur de chaque point du masque en entier 16 bits petit-boutiste (hauteur = valeur / échelle). Un relief protégé (chiffré) n'est pas lu. */
+function rlfParse(buf) { const u8 = new Uint8Array(buf), dv = new DataView(buf); let p = u8.indexOf(0x1a); if (p < 0 || p > 4096) throw new Error(tr('Ce fichier n’est pas un relief ArtCAM (.rlf).'));
+  const head = new TextDecoder('latin1').decode(u8.subarray(0, p)), inch = /inch|"/i.test((head.match(/real units[^\r\n]*/i) || [''])[0]) && !/mm wide/i.test(head);
+  p++; p += 4; const W = dv.getUint16(p), H = dv.getUint16(p + 2); p += 5; const str = () => { const n = u8[p++]; const t = new TextDecoder('latin1').decode(u8.subarray(p, p + n)); p += n; return +t; };
+  const rw = str(), rh = str(), hmax = str(), hmin = str(), scale = str(); p += 4; const px = str(), py = str(), pz = str(); const prot = u8[p]; p += 7;
+  if (!(W > 1 && H > 1 && rw > 0 && rh > 0 && scale > 0) || W * H > 1e8) throw new Error(tr('En-tête du relief .rlf illisible.'));
+  if (prot !== 0) throw new Error(tr('Ce relief .rlf est protégé (chiffré) par ArtCAM ou Carveco : COPO ne peut pas le lire. Ouvrez-le dans ce logiciel et exportez-le en STL, ou demandez une version non protégée.'));
+  const N = W * H, M = new Uint8Array(N); let n = 0, nb = 0; while (n < N) { if (p >= u8.length) throw new Error(tr('Relief .rlf incomplet.')); const c = u8[p++], k = c & 0x7f; if (c & 0x80) { M.fill(1, n, Math.min(N, n + k)); nb += k; } n += k; }
+  p++; if (p + nb * 2 > u8.length) throw new Error(tr('Relief .rlf incomplet.'));
+  const Hm = new Float32Array(N); let q = p; for (let i = 0; i < N; i++) if (M[i]) { Hm[i] = dv.getInt16(q, true) / scale; q += 2; }
+  const u = inch ? 25.4 : 1; return { W, H, M, Hm, rw: rw * u, rh: rh * u, hmax: hmax * u, hmin: hmin * u, u, pos: [px * u, py * u, pz * u] }; }
+function relImportRlf(file) { toast(tr('Lecture du relief .rlf…')); file.arrayBuffer().then(buf => { setTimeout(() => { try {
+  const R = rlfParse(buf), cap = 1024 * relPrecK(), k = Math.max(1, Math.ceil(Math.max(R.W, R.H) / cap)), nx = Math.ceil(R.W / k), ny = Math.ceil(R.H / k), d = new Uint16Array(nx * ny);
+  let lo = Infinity, hi = -Infinity; for (let i = 0; i < R.Hm.length; i++) if (R.M[i]) { const v = R.Hm[i] * R.u; if (v < lo) lo = v; if (v > hi) hi = v; } if (!(hi > lo)) { hi = lo + 1; }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let s = 0, c = 0, t = 0; for (let b = j * k; b < Math.min(R.H, j * k + k); b++) for (let a = i * k; a < Math.min(R.W, i * k + k); a++) { t++; const o = b * R.W + a; if (R.M[o]) { s += R.Hm[o] * R.u; c++; } }
+    if (c * 2 >= t) d[j * nx + i] = 1 + Math.round(Math.max(0, Math.min(1, (s / c - lo) / (hi - lo))) * 65534); } /* moyenne des points du relief ; case hors du relief si la moitié des points en sont hors */
+  const st = S.stock, it = { kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), x: st.w / 2, y: st.h / 2, w: R.rw, h: R.rh, rot: 0, zH: hi - lo, z0: 0, invert: false, smooth: 0, cut: 0, mode: 'add', visible: true, src3d: 'rlf' };
+  relAdd(it, { nx, ny, d }); setTab('relief');
+  toast(trf('Relief ArtCAM importé : {w} × {h} mm, hauteur {z} mm, {nx} × {ny} points.', { w: fr(R.rw, 1), h: fr(R.rh, 1), z: fr(hi - lo, 2), nx: R.W, ny: R.H }) + (k > 1 ? ' ' + trf('Réduit à {a} × {b} points (Précision des reliefs) .', { a: nx, b: ny }).replace(' .', '.') : '') + relFitWarn(it));
+} catch (e) { toast(e.message || tr('Fichier illisible.')); } }, 30); }); }
+/* export : le relief composé de la face 1 (tout le brut), au même format, non protégé */
+function relExportRlf(test) { if (!S.relief.items.some(i => i.visible && relGrid[i.id])) { toast(tr('Aucun relief visible à exporter.')); return; }
+  const st = S.stock, cap = 1024 * relPrecK(), c = Math.max(st.w, st.h) / cap, R = relWith(1, false, () => reliefCompose(c, true)), { nx, ny, H, M } = R, base = R.base;
+  let hmax = 0; for (let q = 0; q < H.length; q++) if (M[q] && H[q] - base > hmax) hmax = H[q] - base; if (!(hmax > 0)) hmax = 1;
+  const rangeMax = Math.ceil(hmax * 1.01 * 1000) / 1000, scale = 32767 / rangeMax, W = nx, Hh = ny, rw = (nx - 1) * R.cx, rh = (ny - 1) * R.cy;
+  const nm = ((S.meta && S.meta.name) || tr('Relief')).replace(/[^\x20-\x7e]/g, '').slice(0, 30) || 'Relief', d = new Date(), MO = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], p2 = v => String(v).padStart(2, '0');
+  const f2 = v => v.toFixed(2), f3 = v => v.toFixed(3), f6 = v => v.toFixed(6);
+  const txt = '\r\n  ' + nm + '  RELIEF FILE   ' + nm.padEnd(32) + p2(d.getDate()) + ' ' + MO[d.getMonth()] + ' ' + d.getFullYear() + ' ' + p2(d.getHours()) + '.' + p2(d.getMinutes()) + '.' + p2(d.getSeconds()) + '\r\n'
+    + '  Relief is ' + W + ' pixels wide by ' + Hh + ' pixels high\r\n  In real units the relief is ' + f2(rw) + 'mm wide by ' + f2(rh) + 'mm high\r\n'
+    + '  Maximum height in the relief is ' + f2(hmax) + 'mm, minimum height is 0.00mm\r\n  Position of the relief is X:' + f3(-rw / 2) + 'mm Y:' + f3(-rh / 2) + 'mm Z:0.000mm\r\n'
+    + '  Vertical resolution for points in the relief is ' + (1 / scale).toFixed(4) + 'mm\r\n  Maximum height range which can be represented in the relief is +/- ' + f3(rangeMax) + 'mm\r\n';
+  const out = new Uint8Array(4096 + nx * ny * 4 + 20000); let op = 0; const push = (...a) => { for (const x of a) out[op++] = x & 255; }, pstr = v => { const t = v; push(t.length); for (const ch of t) push(ch.charCodeAt(0)); };
+  for (const ch of txt) push(ch.charCodeAt(0)); push(0x1a, 1, 4, 0, 1, W >> 8, W, Hh >> 8, Hh, 1); pstr(f6(rw)); pstr(f6(rh)); pstr(f6(hmax)); pstr(f6(0)); pstr(f6(scale));
+  const a = f6(-rw / 2), b = f6(-rh / 2), z = f6(0); push(1, 2, 0, a.length + b.length + z.length + 10); pstr(a); pstr(b); pstr(z); push(0, 0, 1, 0, 0, 0, 0);
+  const at = (i, j) => (ny - 1 - j) * nx + i; /* fichier : première ligne en haut */
+  let cur = -1, run = 0; const flush = () => { while (run > 0) { const k = Math.min(127, run); push((cur ? 0x80 : 0) | k); run -= k; } };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const m = M[at(i, j)] ? 1 : 0; if (m !== cur) { flush(); cur = m; } run++; } flush(); push(0);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = at(i, j); if (!M[q]) continue; const v = Math.max(0, Math.min(32767, Math.round((H[q] - base) * scale))); push(v, v >> 8); }
+  const PW = 120, PH = 120, prev = []; for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) { const q = at(Math.min(nx - 1, Math.floor(i * nx / PW)), Math.min(ny - 1, Math.floor(j * ny / PH))); prev.push(M[q] ? Math.round((H[q] - base) / hmax * 255) : 0); }
+  const tl = 16 + prev.length + 4; push(tl, tl >> 8, tl >> 16, tl >> 24, 100, 0, 0, 0, PW, 0, 0, 0, 75, 0, 0, 0); for (const v of prev) push(v); push(0x87, 0x65, 0x43, 0x21); if (test) return out.slice(0, op); /* aperçu (comme les fichiers lus : 120 × 120 niveaux de gris) et marque de fin */
+  saveFile(((S.meta && S.meta.name) || 'relief').replace(/[\\/:*?"<>|]+/g, '_') + '.rlf', out.slice(0, op), tr('Relief ArtCAM (.rlf)')); }
 /* 1.659 (issue 89) : contours 2D par niveau d'une pièce plate (2,5D) : chaque face horizontale tournée vers le haut donne son bord, regroupé par hauteur ;
    un calque par profondeur, arcs reconstitués ; les trous débouchants sont les contours intérieurs du niveau du dessus */
 function relLevelsOf(it) { const T = it && it.kind === 'stl' && relMesh[it.id]; if (!T || !T.length) return null;
