@@ -339,6 +339,7 @@ function thrStamp(S3, th, s, f0, f1) {
 
 const V3 = { gl: null, S3: null, playing: false, T: 0, last: 0, yaw: -Math.PI / 2 + 0.35, pitch: 0.75, dist: 500, tgt: [0, 0, 0], dirty: true, raf: 0, toolMesh: new Map(), cur: null };
 function m4mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; r[i * 4 + j] = s; } return r; }
+function v3OrthoOn() { try { return LS.get('copo.v3ortho') === '1'; } catch { return false; } }
 function m4persp(f, a, n, fa) { const t = 1 / Math.tan(f / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]; }
 const v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], v3cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], v3n = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 // caméra : vecteur haut continu (on peut tourner au-delà de la verticale, sans retournement brusque)
@@ -578,7 +579,8 @@ function v3Render() {
   gl.viewport(0, 0, W, Hh); const bg = hex3(tok('--canvas3d') || tok('--canvas')); gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (V3.dirty) { gl.bindTexture(gl.TEXTURE_2D, V3.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, S3.nx, S3.ny, gl.RED, gl.FLOAT, v3HDisp(S3)); gl.bindTexture(gl.TEXTURE_2D, V3.texB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, S3.nx, S3.ny, gl.RED, gl.FLOAT, S3.B); V3.dirty = false; }
   const cp = Math.cos(V3.pitch), e = [V3.tgt[0] + V3.dist * cp * Math.cos(V3.yaw), V3.tgt[1] + V3.dist * cp * Math.sin(V3.yaw), V3.tgt[2] + V3.dist * Math.sin(V3.pitch)];
-  const mvp = m4mul(m4persp(0.7, W / Hh, V3.dist * 0.01, V3.dist * 20), m4look(e, V3.tgt, camUp(V3))); V3.mvp = mvp; const L = v3n([0.35, -0.55, 0.85]);
+  const ort = v3OrthoOn(), hh = V3.dist * Math.tan(0.35), fa = V3.dist * 20, P = ort ? [Hh / W / hh, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -1 / fa, 0, 0, 0, 0, 1] : m4persp(0.7, W / Hh, V3.dist * 0.01, V3.dist * 20); /* 1.663 (issue 88) : orthographique au choix, même taille apparente au centre */
+  const mvp = m4mul(P, m4look(e, V3.tgt, camUp(V3))); V3.mvp = mvp; const L = v3n([0.35, -0.55, 0.85]);
   gl.useProgram(V3.prog); wrapU(gl, V3.prog); const u = n => gl.getUniformLocation(V3.prog, n);
   gl.uniformMatrix4fv(u('uMVP'), false, mvp); gl.uniform2f(u('uCell'), S3.cx, S3.cy); gl.uniform2f(u('uOrg'), S3.ox || 0, S3.oy || 0); gl.uniform2i(u('uDim'), S3.nx, S3.ny); gl.uniform1f(u('uT'), S3.t);
   gl.uniform3fv(u('uL'), L); gl.uniform3fv(u('uTop'), mat3d().top); gl.uniform3fv(u('uDeep'), mat3d().deep); gl.uniform1f(u('uOnly'), 0);
@@ -997,7 +999,7 @@ function v3Events(c) {
   $('#v3Show').onchange = () => { try { LS.set('copo.v3show', $('#v3Show').value); } catch { } v3Req(); };
   $('#v3One').onchange = () => { v3BuildPaths(); v3Req(); };
   $('#v3Face').onchange = () => v3Req();
-  $('#v3Reset').onclick = v3ResetView;
+  $('#v3Reset').onclick = v3ResetView; { const b = $('#v3Ortho'); if (b) { b.setAttribute('aria-pressed', String(v3OrthoOn())); b.onclick = () => { const on = !v3OrthoOn(); try { LS.set('copo.v3ortho', on ? '1' : '0'); } catch { } b.setAttribute('aria-pressed', String(on)); v3Req(); }; } }
   $('#v3Close').onclick = v3Close;
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#v3d').hidden) { e.stopPropagation(); v3Close(); } }, true);
   window.addEventListener('resize', () => { if (!$('#v3d').hidden) v3Req(); });
