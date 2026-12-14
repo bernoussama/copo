@@ -700,7 +700,7 @@ function buildRelief(p, tool, shapes, M) {
   if (!S.relief.items.some(i => i.visible && relGrid[i.id])) throw new Error(tr('Aucun relief : importez une image en niveaux de gris ou un STL dans l’onglet Relief.'));
   if (!tool) throw new Error("L'outil de ce parcours n'existe plus.");
   const fin = p.rlOp === 'finish', st = S.stock, D = tool.dia, step = Math.max(0.02, D * (+p.rlStep || (fin ? 10 : 40)) / 100);
-  let c = Math.max(0.05, Math.min(0.3, D / 16, step / 2)); while ((st.w / c + 1) * (st.h / c + 1) > 7e6) c *= 1.25;
+  const pq = { 1: 1, 2: 1.5, 4: 2, 8: 3 }[typeof relPrecK === 'function' ? relPrecK() : 1] || 1; let c = Math.max(0.05 / pq, Math.min(0.3 / pq, D / 16, step / 2)); while ((st.w / c + 1) * (st.h / c + 1) > 7e6 * Math.min(pq, 2) ** 2) c *= 1.25; /* précision des reliefs : grille plus fine, jusqu'à 28 millions de points */
   const sel = Array.isArray(p.rlItems) ? p.rlItems.filter(id => S.relief.items.some(i => i.id === id && i.visible)) : null; if (sel && !sel.length) throw new Error(tr('Cochez au moins un relief à usiner.'));
   /* reliefs : à usiner (rlItems, null = tous), ignorés (rlIgnore : absents du calcul) ; les autres sont évités : gardés dans la surface, la fraise ne passe jamais au-dessus */
   const ign = Array.isArray(p.rlIgnore) ? p.rlIgnore.filter(id => !sel || !sel.includes(id)) : [];

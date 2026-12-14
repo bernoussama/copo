@@ -167,6 +167,13 @@ function relSrc(it) {
 }
 /* 1.650 : socle (mm) sous le relief, pour tous sauf les pièces en deux faces : le haut du relief reste en place, le dessin garde sa hauteur, le socle descend dessous ;
    image : sous la pièce seulement (masque), le fond de l'image reste au bas du socle */
+/* 1.658 (issue 96) : précision des reliefs, enregistrée dans le projet : 1 (Standard, 1024 points sur le plus grand côté), 2, 4 ou 8 (8192 points) ;
+   STL et reliefs générés refaits depuis leur géométrie, images limitées par leurs propres pixels ; la grille des parcours de relief s'affine aussi */
+function relPrecK() { const k = +((typeof S !== 'undefined' && S.relief && S.relief.prec) || 1); return k === 2 || k === 4 || k === 8 ? k : 1; }
+function relPrecSet(k) { k = [1, 2, 4, 8].includes(+k) ? +k : 1; if (k === relPrecK()) return; S.relief.prec = k; let n = 0, im = 0;
+  for (const it of S.relief.items) { try { if (it.kind === 'stl' && !it.twin && relMesh[it.id]) { rvReraster(it, true); n++; } else if (it.kind === 'gen' && it.gen && it.gen.polys) { relRegen(it); n++; } else if (it.kind === 'image') im++; } catch (e) { console.warn(e); } }
+  relDirty = true; relBump(); commit(); S.tps.filter(t => t.type === 'relief' || (t.p && t.p.proj)).forEach(computeTP); renderTpList(); relPanel(true); draw(); rvReq();
+  toast(tr('Précision des reliefs : ') + $('#relPrec').selectedOptions[0].textContent + (n ? ' · ' + n + ' ' + tr('relief(s) recalculé(s)') : '') + (im ? ' · ' + tr('images : réimportez-les pour profiter de la nouvelle précision (limitée par leurs pixels)') : '') + (k >= 4 ? ' · ' + tr('calcul plus long et plus de mémoire') : '')); }
 function relBase(it) { return !it || it.twin || relTwo(it) ? 0 : Math.max(0, +it.base || 0); }
 /* hauteur au-dessus du bas d'un relief (socle compris) pour la valeur v de sa grille, au point (su, sv) de l'image */
 function relPrep(it) { const g = relGrid[it.id], b = relBase(it); return { g, b, mk: b > 0 && it.kind === 'image' ? relMaskF(it) : null }; }
@@ -364,7 +371,7 @@ function relModeUi(it) { // boutons dessinés (dessus : en pointillé les deux f
 function relSetFace(x, f) { x.face = f; for (const tp of S.tps) if (tp.type === 'relief' && (!Array.isArray(tp.p.rlItems) || tp.p.rlItems.includes(x.id))) { const its = S.relief.items.filter(i => i.visible && relGrid[i.id] && (!Array.isArray(tp.p.rlItems) || tp.p.rlItems.includes(i.id))); tp.face = its.length && its.every(i => relFace(i) === 2) ? 2 : 1; } else if ((tp.relIds || []).includes(x.id) && !tp.shapeIds.length) tp.face = relFace(x); }
 function relSet(fn) { const it = relCur(); if (!it) return; fn(it); if (relLinked(it)) { const im = imgById(it.src); im.x = it.x; im.y = it.y; im.w = it.w; im.h = it.h; im.rot = it.rot || 0; renderImgPanel(true); } relBump(); relDirty = true; commit(false); relPanel(true); draw(); }
 // image en niveaux de gris (le côté le plus long ramené à 1024 points)
-function relGridFromImg(im) { const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), nx = Math.max(2, Math.round(im.naturalWidth * k)), ny = Math.max(2, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, nx, ny); const px = g.getImageData(0, 0, nx, ny).data, d = new Uint16Array(nx * ny);
+function relGridFromImg(im) { const k = Math.min(1, 1024 * relPrecK() / Math.max(im.naturalWidth, im.naturalHeight)), nx = Math.max(2, Math.round(im.naturalWidth * k)), ny = Math.max(2, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, nx, ny); const px = g.getImageData(0, 0, nx, ny).data, d = new Uint16Array(nx * ny);
   for (let i = 0; i < nx * ny; i++) { const a = px[i * 4 + 3]; d[i] = a < 128 ? 0 : 1 + Math.round((0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255 * 65534); } return { nx, ny, d }; }
 // relief en niveaux de gris à partir d'une image du dessin (même position, taille et angle ; copie)
 function relFromImage() {
@@ -379,7 +386,7 @@ function relFromImage() {
 }
 function relImportImage(file) {
   const url = URL.createObjectURL(file), im = new Image();
-  im.onload = () => { const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), nx = Math.max(2, Math.round(im.naturalWidth * k)), ny = Math.max(2, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, nx, ny); const px = g.getImageData(0, 0, nx, ny).data, d = new Uint16Array(nx * ny);
+  im.onload = () => { const k = Math.min(1, 1024 * relPrecK() / Math.max(im.naturalWidth, im.naturalHeight)), nx = Math.max(2, Math.round(im.naturalWidth * k)), ny = Math.max(2, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, nx, ny); const px = g.getImageData(0, 0, nx, ny).data, d = new Uint16Array(nx * ny);
     for (let i = 0; i < nx * ny; i++) { const a = px[i * 4 + 3]; d[i] = a < 128 ? 0 : 1 + Math.round((0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255 * 65534); }
     URL.revokeObjectURL(url); const st = S.stock, ar = nx / ny, w = Math.min(st.w * 0.8, st.h * 0.8 * ar);
     relAdd({ kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), x: st.w / 2, y: st.h / 2, w, h: w / ar, rot: 0, zH: Math.min(5, st.t / 2), z0: 0, invert: false, smooth: 1, mode: 'add', visible: true }, { nx, ny, d }); toast(tr('Relief importé : réglez sa taille et son épaisseur Z.')); };
@@ -407,7 +414,7 @@ function stlRaster(T, orient, rx, ry, two) { /* two (0..1, depuis le bas du mod�
   const f0 = STL_OR[orient] || STL_OR.z, ax = (+rx || 0) * Math.PI / 180, ay = (+ry || 0) * Math.PI / 180, cl = v => Math.round(v * 1e12) / 1e12, cxr = cl(Math.cos(ax)), sxr = cl(Math.sin(ax)), cyr = cl(Math.cos(ay)), syr = cl(Math.sin(ay));
   const f = (ax || ay) ? (x, y, z) => { let [a, b, c] = f0(x, y, z); [b, c] = [b * cxr - c * sxr, b * sxr + c * cxr]; [a, c] = [a * cyr + c * syr, -a * syr + c * cyr]; return [a, b, c]; } : f0, n = T.length / 9, P = new Float32Array(T.length); let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let i = 0; i < n * 3; i++) { const q = f(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; if (q[2] < z0) z0 = q[2]; if (q[2] > z1) z1 = q[2]; }
-  const W = x1 - x0, Hh = y1 - y0, Z = Math.max(1e-6, z1 - z0), c = Math.max(W, Hh) / 1023 || 1, nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), zb = new Float32Array(nx * ny).fill(-Infinity), TW = two !== undefined && two !== null, zl = TW ? new Float32Array(nx * ny).fill(Infinity) : null, ca = TW ? new Uint8Array(nx * ny) : null;
+  const W = x1 - x0, Hh = y1 - y0, Z = Math.max(1e-6, z1 - z0), c = Math.max(W, Hh) / (1023 * relPrecK()) || 1, nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), zb = new Float32Array(nx * ny).fill(-Infinity), TW = two !== undefined && two !== null, zl = TW ? new Float32Array(nx * ny).fill(Infinity) : null, ca = TW ? new Uint8Array(nx * ny) : null;
   for (let t = 0; t < n; t++) { const o = t * 9, ax = (P[o] - x0) / c, ay = (y1 - P[o + 1]) / c, az = P[o + 2], bx = (P[o + 3] - x0) / c, by = (y1 - P[o + 4]) / c, bz = P[o + 5], qx = (P[o + 6] - x0) / c, qy = (y1 - P[o + 7]) / c, qz = P[o + 8];
     const den = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy); if (Math.abs(den) < 1e-12) continue;
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 1e-9)), i1 = Math.min(nx - 1, Math.floor(Math.max(ax, bx, qx) + 1e-9)), j0 = Math.max(0, Math.ceil(Math.min(ay, by, qy) - 1e-9)), j1 = Math.min(ny - 1, Math.floor(Math.max(ay, by, qy) + 1e-9));
@@ -491,7 +498,7 @@ function relTwoUi(it, set) { const stl = it.kind === 'stl', on = relTwo(it); $('
   $('#rlTwoInfo').textContent = trf('Face 1 : {a} mm au-dessus du plan de joint. Face 2 : {b} mm en dessous (pièce retournée).', { a: fr(zH * (1 - p), 2), b: fr(zH * p, 2) }) + ' ' + (a ? trf('Contre-dépouilles (en rouge sur le plan) : {a} % de la surface, cachées des deux côtés ; elles resteront pleines.', { a: pc(a) }) : tr('Aucune contre-dépouille : tout le modèle est accessible d’un côté ou de l’autre.')); }
 function relTabUi(it, set) { const T = it.tabs || {}, tb = !!T.on; $('#rlTabs').checked = tb; $('#rlTabRow').hidden = $('#rlTabEditRow').hidden = $('#rlTabInfo').hidden = !tb; set('#rlTabN', T.list && T.on ? T.list.length : T.n || TAB_DEF.n); set('#rlTabL', +(T.L || TAB_DEF.L)); set('#rlTabT', +(T.t || TAB_DEF.t)); set('#rlTabW', +(T.W || TAB_DEF.W)); } // ponts d'attache : tous les reliefs (deux faces : au milieu de la pièce ; une face : sur le bas du relief)
 function relUcGet(it) { const U = relUc[it.id], g = relGrid[it.id]; if (U && g && U.nx === g.nx && U.ny === g.ny && Math.abs(U.jz - relJz(it)) < 1e-6) return U; if (!relMesh[it.id] || !relTwo(it)) return null; relTwinRaster(it, false); return relUc[it.id] || null; } // après ouverture d'un projet : recalculé depuis le maillage
-function relPanel(soft) {
+function relPanel(soft) { { const e = document.getElementById('relPrec'); if (e) e.value = String(relPrecK()); }
   const ul = $('#relList'), box = $('#relProps'); if (!ul) return; if (S.ui.relGrp && !relGroups().some(g => g.id === S.ui.relGrp)) S.ui.relGrp = null; relGrpPanel(); if (relVecPick && !relCur()) relVecPick = null; if (typeof rvReq === 'function') rvReq(); const it = relCur(); box.hidden = !it;
   if (it) {
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
@@ -591,6 +598,7 @@ function bindRelPanel() {
   $$('#rlAnchor button').forEach(b => b.onclick = () => { S.ui.relAnchor = b.dataset.a; relPanel(true); });
   $('#rlTop').onchange = () => relSet(i => { const v = num('#rlTop'); if (isFinite(v)) i.top = v; });
   $('#rlBot').onchange = () => relSet(i => { const v = num('#rlBot'); if (isFinite(v)) i.top = S.stock.t - v - (+i.zH || 0) - relBase(i); });
+  $('#relPrec').onchange = e => relPrecSet(e.target.value);
   $('#rlBase').onchange = () => relSet(i => { const v = num('#rlBase'); i.base = v > 0 ? v : 0; });
   $('#rlLink').onchange = () => relSet(i => { i.linked = $('#rlLink').checked; });
   const keepA = (i, fn) => { const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(i), an); fn(); const pb = anchorPt(relBox(i), an); i.x += pa[0] - pb[0]; i.y += pa[1] - pb[1]; };
@@ -642,7 +650,7 @@ function relGenGrid(G) {
   if ((G.type === 'sweep' && !relSwReady(G)) || (G.type === 'spin' && !relSpReady(G)) || (G.type === 'extrude' && !relExReady(G)) || ((G.type === 'dome' || G.type === 'loft') && !relDoReady(G))) return { g: { nx: 2, ny: 2, d: new Uint16Array(4) }, box: relSwPendBox(G) }; /* lissage en attente de ses rails, révolution de son profil */
   const exNew = relExIsNew(G), exBand = Math.max(0.01, +G.W || 1), P = G.polys, pad = G.type === 'extrude' ? (exNew ? (G.side && G.side !== 'center' ? exBand : exBand / 2) * (G.sharp ? 4 : 1) + 0.5 : (+G.W || 1) / 2 + 0.5) : G.tight ? 0 : 0.5; /* dôme, raccord récents : cadre du relief = cadre du dessin (cercle de 50 → relief de 50 × 50) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const pl of (G.type === 'spin' ? [{ pts: (B => [[B[0], B[1]], [B[2], B[3]]])(relSpinFn(G).box) }] : P)) for (const q of pl.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
-  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad; const W = x1 - x0, Hh = y1 - y0, c = Math.max(0.04, Math.max(W, Hh) / 1023), nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), N = nx * ny;
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad; const W = x1 - x0, Hh = y1 - y0, c = Math.max(0.04 / relPrecK(), Math.max(W, Hh) / (1023 * relPrecK())), nx = Math.max(2, Math.round(W / c) + 1), ny = Math.max(2, Math.round(Hh / c) + 1), N = nx * ny;
   const X = i => x0 + i * c, Y = j => y1 - j * c, h = new Float32Array(N).fill(NaN);
   // distance exacte aux segments des vecteurs (la distance sur la grille fait des marches : sur une pente raide, elles deviennent des vagues)
   const segIdx = pls => { const B = c * 8, M = new Map(), key = (a, b) => a + ',' + b;
