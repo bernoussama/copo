@@ -224,7 +224,7 @@ function onLine(l) {
     ui(); return; }
   if (/^\[PRB:/.test(l)) { const m = /PRB:([-\d.]+),([-\d.]+),([-\d.]+)(?:,[-\d.]+)*:(\d)/.exec(l); if (m) K.prb = { p: [+m[1], +m[2], +m[3]], ok: m[4] === '1' }; log(l); return; }
   if (/^\[GC:/.test(l)) { const m = /G5([4-9])/.exec(l); if (m) K.wcs = +m[1] - 3; log(l, 'm'); return; }
-  if (/^\[G54:/.test(l)) { const m = /G54:([-\d.]+),([-\d.]+),([-\d.]+)/.exec(l); if (m) K.g54 = [+m[1], +m[2], +m[3]]; log(l, 'm'); return; }
+  { const m = /^\[G(5[4-9]|92):([-\d.]+),([-\d.]+),([-\d.]+)/.exec(l); if (m) { const v = [+m[2], +m[3], +m[4]]; if (m[1] === '92') K.g92v = v; else { (K.wa = K.wa || {})[+m[1] - 53] = v; if (m[1] === '54') K.g54 = v; } log(l, 'm'); return; } } /* 1.679 : toutes les origines lues par $# */
   if (/^\[OPT:/.test(l)) { const m = /^\[OPT:[^,]*,(\d+),(\d+)/.exec(l); if (m && +m[2] >= 64) K.rx = Math.min(+m[2], 4096) - 1; log(l + (K.rx && K.rx !== RX ? ' — tampon de réception : ' + (K.rx + 1) + ' octets' : ''), 'm'); return; }
   if (/^\[VER:/.test(l)) { K.ver = l.slice(5, -1); if (/fluidnc/i.test(l)) K.fluid = true; log(l); return; }
   { const m = /^\$(\d+)=(-?[\d.]+)/.exec(l); if (m) { K.set[+m[1]] = +m[2]; log(l, 'm'); return; } }
@@ -239,7 +239,7 @@ function status(l) {
   K.pn = (f.find(x => x.startsWith('Pn:')) || '').slice(3); if (/P/.test(K.pn)) K.prbT = Date.now(); /* 1.675 : dernier contact vu (test fait avant d'appuyer sur Palper) */ K.acc = (f.find(x => x.startsWith('A:')) || '').slice(2); if (wp) K.mpos = wp.map((v, i) => v + K.wco[i]);
   for (let i = 0; i < 3; i++) if (Math.abs(K.mpos[i]) > 0.5) K.sp[i] = Math.sign(K.mpos[i]);
   const prev = K.st; K.st = st; K.lastSt = performance.now();
-  if (K.wcsFix && st === 'Idle' && !K.busy && !K.prog && !K.fly.length && !K.out.length) { K.wcsFix = false; wcsRestore(); } /* 1.676 : après une remise à zéro (arrêt, reconnexion), origine active renvoyée, comme gSender */
+  if (K.wcsFix && st === 'Idle' && !K.busy && !K.prog && !K.fly.length && !K.out.length) { K.wcsFix = false; wcsCheck(); } /* 1.676 : après une remise à zéro (arrêt, reconnexion), origine active renvoyée, comme gSender */
   if (st !== 'Alarm' && K.alarm && prev === 'Alarm') K.alarm = null;
   if (K.prog && (st === 'Run' || st === 'Hold' || st === 'Idle')) trackPath();
   if (K.prog && K.prog.all && !K.prog.tc && !K.prog.err && !K.fly.length && !K.out.length && st === 'Idle' && Date.now() - K.prog.t0 > 1500) progDone();
@@ -311,7 +311,7 @@ async function disconnect() { if (K.prog) { say('Arrêtez l’usinage avant de d
 /* ---------------- origine machine ---------------- */
 async function home(ax) {
   if (!conn() || moving() || K.prog) return; K.busy = 'home'; ui();
-  try { await cmd(ax ? '$H' + ax.toUpperCase() : '$H'); K.homedAx = ax ? (K.homedAx || '') + ax : 'xyz'; if (AX.every(a => K.homedAx.includes(a))) { K.homed = true; K.lostPos = false; K.alarm = null; say('Origine machine faite.'); if (K.pieceFixed) U.vol = allSet() ? 4 : 3; } }
+  try { await cmd(ax ? '$H' + ax.toUpperCase() : '$H'); K.homedAx = ax ? (K.homedAx || '') + ax : 'xyz'; if (AX.every(a => K.homedAx.includes(a))) { K.homed = true; K.lostPos = false; K.alarm = null; say('Origine machine faite.'); K.wcsFix = true; /* 1.679 : origine pièce vérifiée après la prise d'origine */ if (K.pieceFixed) U.vol = allSet() ? 4 : 3; } }
   catch (e) { say('Prise d’origine interrompue (' + e + ').'); }
   K.busy = ''; ui();
 }
@@ -323,14 +323,23 @@ async function unlock() { if (!conn()) return;
   if (K.needReset || (K.alarm && [1, 2, 10].includes(K.alarm.n))) await softReset();
   try { await cmdT('$X', 3000); } catch (e) { if (e === 'timeout') { await softReset(); try { await cmdT('$X', 3000); } catch { } } }
   try { await cmdT('G90', 3000); } catch { }
-  if (limOn() && !K.homed) K.homeSkip = true; K.alarm = null; ui(); if (/[XYZ]/.test(K.pn || '')) say('Fin de course encore appuyé : éloignez la machine de la butée avec les flèches, dans l’autre sens.'); }
+  if (limOn() && !K.homed) K.homeSkip = true; K.alarm = null; K.wcsFix = true; /* 1.679 : origine pièce vérifiée après le déverrouillage */ ui(); if (/[XYZ]/.test(K.pn || '')) say('Fin de course encore appuyé : éloignez la machine de la butée avec les flèches, dans l’autre sens.'); }
 
 /* ---------------- origine pièce ---------------- */
 /* 1.676 : après une remise à zéro, la carte revient sur G54 et certaines (GRBL modifiés) n'envoient plus le décalage d'origine (WCO) : coordonnées pièce affichées 0, 0, 0.
    COPO renvoie l'origine active (G54…G59, aucun mouvement) : la carte la reprend et renvoie son décalage. Si ce décalage n'est plus celui d'avant l'arrêt, avertissement. */
-async function wcsRestore() { if (!conn()) return; const n = +(K.wcsKeep || K.wcs) || 1; K.wcsKeep = null; const g = 'G5' + (3 + n); K.wcs = n; try { await cmd(g, true); } catch { return; } log('> ' + g + ' (origine active reprise après la remise à zéro)', 'a');
-  const prev = K.wcoPrev; K.wcoPrev = null; if (!prev) return; const t0 = Date.now(); while (!K.wcoSeen && Date.now() - t0 < 3000) { rt('?'); await sleep(150); }
-  if (K.wcoSeen && prev.some((v, i) => Math.abs(v - K.wco[i]) > 0.05)) { K.wcoWas = prev; say('Attention : l’origine pièce ' + g + ' de la machine a changé pendant l’arrêt (avant X ' + f2(prev[0]) + ' Y ' + f2(prev[1]) + ' Z ' + f2(prev[2]) + ', maintenant X ' + f2(K.wco[0]) + ' Y ' + f2(K.wco[1]) + ' Z ' + f2(K.wco[2]) + ', en coordonnées machine). Vérifiez le zéro pièce avant de reprendre.'); ui(); } }
+async function wcsCheck() { if (!conn() || K.prog || K.busy) return; const n = +(K.wcsKeep || K.wcs) || 1; K.wcsKeep = null; K.wcs = n; const g = 'G5' + (3 + n), prev = K.wcoPrev; K.wcoPrev = null;
+  /* 1.679 : après un incident (remise à zéro, alarme, prise d'origine), certaines cartes (GRBL modifiés : TTC, Lunyee…) gardent un décalage d'origine faux : coordonnées à 0 et G0 X0 Y0 ne bouge plus.
+     COPO lit les origines enregistrées ($#), compare avec le décalage appliqué (WCO) et, s'ils diffèrent, recharge l'origine en passant par une autre (G55 puis G54) : seule façon qui marche sur ces cartes. Aucun mouvement. */
+  const wco = async () => { K.wcoSeen = false; const t0 = Date.now(); while (!K.wcoSeen && Date.now() - t0 < 3000) { rt('?'); await sleep(150); } return K.wcoSeen; };
+  const ok = () => { const w = K.wa && K.wa[n]; if (!w) return null; const g9 = K.g92v || [0, 0, 0]; return w.every((v, i) => Math.abs(v + g9[i] - K.wco[i]) < 0.01); };
+  try { K.wa = {}; await cmd('$#', true); } catch { return; } await sleep(80);
+  const seen = await wco(); let good = seen ? ok() : null;
+  if (good === false || (good === null && !seen)) { const o = n === 1 ? 2 : 1; try { await cmd('G5' + (3 + o), true); await cmd(g, true); } catch { return; } log('> G5' + (3 + o) + ' puis ' + g + ' : origine ' + g + ' rechargée (' + (good === false ? 'la carte appliquait un autre décalage' : 'décalage non reçu') + ')', 'a'); if (await wco()) good = ok(); }
+  else { try { await cmd(g, true); } catch { } }
+  if (good === false) { say('Attention : la machine n’applique toujours pas l’origine ' + g + ' enregistrée. Vérifiez le zéro pièce avant de lancer un usinage.'); ui(); return; }
+  if (prev && K.wcoSeen && prev.some((v, i) => Math.abs(v - K.wco[i]) > 0.05)) { K.wcoWas = prev; say('Attention : l’origine pièce ' + g + ' de la machine a changé pendant l’arrêt (avant X ' + f2(prev[0]) + ' Y ' + f2(prev[1]) + ' Z ' + f2(prev[2]) + ', maintenant X ' + f2(K.wco[0]) + ' Y ' + f2(K.wco[1]) + ' Z ' + f2(K.wco[2]) + ', en coordonnées machine). Vérifiez le zéro pièce avant de reprendre.'); }
+  ui(); }
 async function setZero(a, v) { if (!conn() || moving()) return; v = +v || 0; try { await cmd('G10 L20 P' + K.wcs + ' ' + a.toUpperCase() + n3(v)); K.ws[a] = true; K.originLost = false; if (a === 'z' && K.prog && K.prog.tc && K.prog.tc.ready) K.prog.tc.probed = true; } catch (e) { say('Refusé par la machine : ' + e); } ui(); }
 async function zeroAll() { if (!conn() || moving()) return; try { await cmd('G10 L20 P' + K.wcs + ' X0 Y0'); K.ws.x = true; K.ws.y = true; K.originLost = false; } catch (e) { say('Refusé : ' + e); } ui(); }
 function keepG54() { K.ws = { x: true, y: true, z: true }; K.originLost = false; ui(); say('Origine pièce enregistrée dans la machine reprise. Vérifiez-la.'); }
