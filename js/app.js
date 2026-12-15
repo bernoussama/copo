@@ -74,7 +74,9 @@ const layerOf = s => S.layers.find(l => l.id === s.layer) || S.layers[0];
 const faceOf = s => (layerOf(s).face === 2 ? 2 : 1);
 const faceShown = f => (S.ui.faceView || 'all') === 'all' || +S.ui.faceView === f;
 const shown = s => layerOf(s).visible && faceShown(faceOf(s));
-const editable = s => { const l = layerOf(s); return l.visible && !l.locked; };
+const editable = s => { const l = layerOf(s); return l.visible && !l.locked && !s.locked; }; /* s.locked : vecteur verrouillé seul (issue 101) */
+function hitLocked(p, px = 6) { const tol = px / S.view.s; let best = null, bd = tol; for (const s of S.shapes) { if (!s.locked || !shown(s)) continue; const l = layerOf(s); if (!l.visible || l.locked) continue; const d = edgeDist(s, p); if (d <= bd) { bd = d; best = s; } } return best; }
+function vecLock(ss, on) { ss = ss.filter(Boolean); if (!ss.length) return; for (const s of ss) { if (on) { s.locked = true; S.sel.delete(s.id); } else delete s.locked; } commit(); renderSel(); dRefresh(); draw(); toast(trf(on ? '{n} vecteur(s) verrouillé(s) : clic droit dessus pour les déverrouiller.' : '{n} vecteur(s) déverrouillé(s).', { n: ss.length })); }
 const shapeById = id => S.shapes.find(s => s.id === id);
 function ensureActiveLayer() { const l = S.layers.find(x => x.id === S.layerActive) || S.layers[0]; S.layerActive = l.id; if (!l.visible || l.locked) { l.visible = true; l.locked = false; renderLayers(); toast('Le calque « ' + l.name + ' » a été affiché et déverrouillé pour dessiner.'); } }
 function mkShape(nodes, closed, opt = {}) {
@@ -125,7 +127,7 @@ function gridSteps() { if (UNIT.len === 'in') { const st = [1 / 64, 1 / 32, 1 / 
 let SHC = null, shcTimer = 0, shcView = '';
 let CLP = null; function clampPat(g) { if (!CLP) { const c = document.createElement('canvas'); c.width = c.height = 10; const x = c.getContext('2d'); x.fillStyle = 'rgba(232,145,45,.12)'; x.fillRect(0, 0, 10, 10); x.strokeStyle = 'rgba(232,145,45,.75)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-2, 12); x.lineTo(12, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(8, 12); x.lineTo(12, 8); x.stroke(); CLP = c; } return g.createPattern(CLP, 'repeat'); }
 function shpStroke(g, s, C, tpMode, deci) {
-  const lk = layerOf(s).locked; g.strokeStyle = layerOf(s).color || (lk ? C.drawMuted : C.draw); if (lk) g.globalAlpha = 0.45; if (tpMode) g.globalAlpha = 0.4; g.lineWidth = 1.4; g.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
+  const lk = layerOf(s).locked || !!s.locked; g.strokeStyle = layerOf(s).color || (lk ? C.drawMuted : C.draw); if (lk) g.globalAlpha = 0.45; if (tpMode) g.globalAlpha = 0.4; g.lineWidth = 1.4; g.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
   const P = s.pts; g.beginPath();
   if (!deci) P.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1])));
   else { let lx = sx(P[0][0]), ly = sy(P[0][1]); g.moveTo(lx, ly); for (let i = 1; i < P.length; i++) { const x = sx(P[i][0]), y = sy(P[i][1]); if (i === P.length - 1 || Math.abs(x - lx) + Math.abs(y - ly) >= 0.5) { g.lineTo(x, y); lx = x; ly = y; } } }
@@ -138,7 +140,7 @@ function shpStroke(g, s, C, tpMode, deci) {
 function shpLayer(C, tpMode) {
   let n = 0; for (const s of S.shapes) n += s.pts ? s.pts.length : 0; if (n < 30000) { SHC = null; return null; }
   const neId = S.ui.tool === 'nodes' && S.ne ? S.ne.sid : null, list = S.shapes.filter(s => s.pts && s.pts.length && shown(s) && !S.sel.has(s.id) && s.id !== neId); if (!list.length) return null;
-  const sig = [W, H, DPR, C.draw, C.drawMuted, tpMode ? 1 : 0, S.ui.showEnds !== false ? 1 : 0, list.map(s => { const l = layerOf(s); return objId(s.pts) + (s.closed ? 'c' : 'o') + (l.color || '') + (l.locked ? 'L' : '') + (l.clamp ? 'B' : '') + faceOf(s); }).join(',')].join('|'), set = new Set(list);
+  const sig = [W, H, DPR, C.draw, C.drawMuted, tpMode ? 1 : 0, S.ui.showEnds !== false ? 1 : 0, list.map(s => { const l = layerOf(s); return objId(s.pts) + (s.closed ? 'c' : 'o') + (l.color || '') + (l.locked || s.locked ? 'L' : '') + (l.clamp ? 'B' : '') + faceOf(s); }).join(',')].join('|'), set = new Set(list);
   const v = S.view, vk = v.s + ',' + v.ox + ',' + v.oy; if (vk !== shcView) { shcView = vk; clearTimeout(shcTimer); shcTimer = setTimeout(() => { shcTimer = 0; draw(); }, 150); }
   const blit = c => { const X = Math.round(sx(c.wx) * DPR) / DPR, Y = Math.round(sy(c.wy) * DPR) / DPR; ctx.drawImage(c.cv, X, Y, c.w / DPR, c.h / DPR); };
   if (SHC && SHC.sig === sig && SHC.s === v.s) { const X = sx(SHC.wx), Y = sy(SHC.wy), exact = Math.abs(X * DPR - Math.round(X * DPR)) < 1e-6 && Math.abs(Y * DPR - Math.round(Y * DPR)) < 1e-6; /* décalage d'une fraction de pixel : image refaite exacte quand la vue s'arrête */
@@ -186,7 +188,7 @@ function render() {
   let selNodes = 0; if (S.ui.tool !== 'nodes') for (const s of S.shapes) if (S.sel.has(s.id) && s.nodes && s.nodes.length < 300) { selNodes += s.nodes.length; if (selNodes > 20000) break; }
   const shpDone = shpLayer(C, tpMode);
   for (const s of S.shapes) {
-    if (!shown(s) || (shpDone && shpDone.has(s))) continue; const sel = S.sel.has(s.id), lk = layerOf(s).locked;
+    if (!shown(s) || (shpDone && shpDone.has(s))) continue; const sel = S.sel.has(s.id), lk = layerOf(s).locked || !!s.locked;
     ctx.strokeStyle = sel ? C.acc : (layerOf(s).color || (lk ? C.drawMuted : C.draw)); if (lk && !sel) ctx.globalAlpha = 0.45; if (tpMode && !sel) ctx.globalAlpha = 0.4; ctx.lineWidth = sel ? (tpMode ? 2.8 : 2.2) : 1.4; ctx.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
     pathOf(s.pts, s.closed); if (s.closed && layerOf(s).clamp) { ctx.save(); ctx.fillStyle = clampPat(ctx) || 'rgba(232,145,45,.25)'; ctx.fill(); ctx.restore(); if (!sel) { ctx.strokeStyle = '#e8912d'; ctx.lineWidth = 2; } } /* 1.644 : bride hachurée orange */ ctx.stroke(); ctx.setLineDash([]);
     if (!s.closed && S.ui.showEnds !== false && s.pts.length > 1) { ctx.fillStyle = ctx.strokeStyle; const r = sel ? 2.2 : 1.7; for (const q of [s.pts[0], s.pts[s.pts.length - 1]]) { ctx.beginPath(); ctx.arc(sx(q[0]), sy(q[1]), r, 0, 7); ctx.fill(); } }
@@ -687,7 +689,7 @@ function relDup() { const it = relCur(); if (!it) return; const g = relGrid[it.i
 
 
 // ===== menu du clic droit (2D et 3D) =====
-const CMI = { copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9"/></svg>', paste: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M15 5.5h2.5A1.5 1.5 0 0 1 19 7v12.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5V7a1.5 1.5 0 0 1 1.5-1.5H9"/></svg>', cut: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4M15.7 15.7 6 4"/></svg>', dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>', del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>', mach: '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 20h14"/></svg>', fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>', ctr: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>', eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' };
+const CMI = { lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>', copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9"/></svg>', paste: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M15 5.5h2.5A1.5 1.5 0 0 1 19 7v12.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5V7a1.5 1.5 0 0 1 1.5-1.5H9"/></svg>', cut: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4M15.7 15.7 6 4"/></svg>', dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>', del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>', mach: '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 20h14"/></svg>', fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>', ctr: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>', eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' };
 Object.assign(CMI, { recalc: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>', top: '<svg viewBox="0 0 24 24"><path d="M5 4h14M7 13l5-5 5 5M12 8v12"/></svg>', bottom: '<svg viewBox="0 0 24 24"><path d="M5 20h14M7 11l5 5 5-5M12 16V4"/></svg>' });
 function cmIco(k) { return CMI[k] || (DI[k] || BICO[k] || '').replace('<svg', '<svg class="bico"'); }
 function cmClose() { document.querySelectorAll('.cmenu').forEach(m => m.remove()); }
@@ -741,6 +743,7 @@ function cmVector(in3d) {
     { label: 'Miroir…', ico: 'mirror', fn: () => { setTab('dessin'); dSec('mirror'); } },
     { label: 'Rotation…', ico: 'rotate', fn: () => { setTab('dessin'); dSec('rotate'); } },
     { label: 'Centrer sur le brut', ico: 'ctr', fn: () => act('center') },
+    { label: 'Verrouiller', ico: 'lock', fn: () => vecLock(selShapes(), true) },
     '-',
     { label: 'Incrustation', sub: [{ label: 'En V…', fn: () => ilOpen(), off: !nc }, { label: 'En poche (fraise droite)…', fn: () => ipOpen(), off: !nc }] },
     { label: 'Créer un relief', sub: [{ label: 'Dôme', fn: () => relFromDrawing('dome'), off: !nc }, { label: 'Extrusion', fn: () => relFromDrawing('extrude') }] },
@@ -798,6 +801,7 @@ function cm2D(e) {
   if (h) { if (!S.sel.has(h.id)) { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel) { S.relSel = null; relPanel(); } S.sel.clear(); groupIds(h).forEach(id => S.sel.add(id)); renderSel(); dRefresh(); draw(); } const [t, L] = cmVector(false); cmOpen(L, e.clientX, e.clientY, t); return; }
   const hi = imgHit(p); if (hi) { if (S.imgSel !== hi.id) selectImg(hi.id); const c = cmImage(); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
   const hr = relHit(p); if (hr) { if (relCmPick(hr.id, e)) return; const c = cmRelief(false); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
+  const hl = hitLocked(p); if (hl) { const nL = S.shapes.filter(x => x.locked).length; cmOpen([{ label: 'Déverrouiller', ico: 'lock', fn: () => vecLock([hl], false) }, { label: trf('Déverrouiller tous les vecteurs ({n})', { n: nL }), fn: () => vecLock(S.shapes.filter(x => x.locked), false), off: nL < 2 }], e.clientX, e.clientY, tr('Vecteur verrouillé')); return; }
   rightClick(); // dans le vide : ferme l'outil ou les réglages en cours et désélectionne, sans menu
 }
 function cm3D(e, mx, my) {
