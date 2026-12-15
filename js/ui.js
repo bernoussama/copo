@@ -1442,13 +1442,19 @@ function act(a, btn) {
     }
     case 'neLine': case 'neCurve': case 'neAdd': case 'neArc': {
       if (!nes) return toast('Sélectionnez un vecteur avec l’outil Nœuds.');
-      let k = ne.seg; if (k === null && ne.ni !== null) k = Math.min(ne.ni, nseg(nes) - 1); if (k === null || k < 0) return toast('Cliquez d’abord sur un segment.');
-      const A = nes.nodes[k], B = nes.nodes[(k + 1) % nes.nodes.length];
-      if (a === 'neArc') { const g = segOf(nes, k); if (g.arc) return toast(tr('Ce segment est déjà un arc : tirez son point de contrôle (losange) pour changer son rayon.')); const nb = g.line ? 0.2 : bOf3(g.p0, bez(g, 0.5), g.p3); A.b = nb != null ? nb : 0.2; ARC_H.delete(A); A.sm = false; B.sm = false; refresh(nes); commit(); draw(); return; } // segment en arc : passe par le milieu de la courbe (une droite devient un arc de 45°)
-      if (a === 'neLine') { delete A.b; A.o = null; B.i = null; A.sm = false; B.sm = false; }
-      if (a === 'neCurve') { if (isArcB(A.b)) { delete A.b; ARC_H.delete(A); refresh(nes); commit(); draw(); return; } // l'arc devient une courbe (poignées de la Bézier la plus proche)
- if (!A.o) A.o = [(B.x - A.x) / 3, (B.y - A.y) / 3]; if (!B.i) B.i = [(A.x - B.x) / 3, (A.y - B.y) / 3]; }
+      const nn = nes.nodes.length, ns = nseg(nes); let k = ne.seg; if (k === null && ne.ni !== null) k = Math.min(ne.ni, ns - 1);
+      /* 1.677 : plusieurs nœuds choisis : tous les segments entre eux ; rien de choisi : tout le vecteur (un cercle passe en 4 courbes d'un coup) */
+      let segs; const sel = neSel(); if (a !== 'neAdd' && sel.length > 1) { const S2 = new Set(sel); segs = []; for (let q = 0; q < ns; q++) if (S2.has(q) && S2.has((q + 1) % nn)) segs.push(q); if (!segs.length) segs = [k]; }
+      else if (a !== 'neAdd' && (k === null || k < 0)) segs = [...Array(ns).keys()]; else segs = [k];
+      if (k === null && a === 'neAdd') return toast('Cliquez d’abord sur un segment.');
       if (a === 'neAdd') { refresh(nes); const idx = insertNode(nes, k + 0.5); ne.ni = idx; ne.ms = null; ne.seg = null; commit(); draw(); return; }
+      let ch = 0;
+      for (const q of segs) { const A = nes.nodes[q], B = nes.nodes[(q + 1) % nn];
+        if (a === 'neArc') { const g = segOf(nes, q); if (g.arc) continue; const nb = g.line ? 0.2 : bOf3(g.p0, bez(g, 0.5), g.p3); A.b = nb != null ? nb : 0.2; ARC_H.delete(A); A.sm = false; B.sm = false; ch++; continue; } // segment en arc : passe par le milieu de la courbe (une droite devient un arc de 45°)
+        if (a === 'neLine') { delete A.b; A.o = null; B.i = null; A.sm = false; B.sm = false; ch++; continue; }
+        if (a === 'neCurve') { if (isArcB(A.b)) { delete A.b; ARC_H.delete(A); ch++; continue; } // l'arc devient une courbe (poignées de la Bézier la plus proche)
+          if (!A.o) A.o = [(B.x - A.x) / 3, (B.y - A.y) / 3]; if (!B.i) B.i = [(A.x - B.x) / 3, (A.y - B.y) / 3]; ch++; } }
+      if (a === 'neArc' && !ch) return toast(tr('Ce segment est déjà un arc : tirez son point de contrôle (losange) pour changer son rayon.'));
       refresh(nes); commit(); draw(); return;
     }
     case 'neClose': {
