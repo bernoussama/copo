@@ -947,7 +947,7 @@ const QB_DEF = { top: ['dessin|tool=select', 'dessin|tool=nodes', '-', 'dessin|t
   side: ['relief|act=relStl', 'relief|act=relGray', 'relief|act=relDome', 'relief|act=relExt', 'relief|act=relSweep', 'relief|act=relSpin', 'relief|act=relLoft', '-', 'parcours|newtp=profile', 'parcours|newtp=pocket', 'parcours|newtp=vcarve', 'parcours|newtp=drill', 'parcours|newtp=chamfer', 'parcours|newtp=relief'] };
 const QB_ATTR = ['tool', 'sec', 'dact', 'newtp', 'act'];
 const QB_SKIP = '.setx, .tipi, .ogrid button, .lockb, .cfg button, .cmenu button, .qbar button, [data-act="tgl"], .libcard';
-function qbLoad() { try { const o = JSON.parse(LS.get('copo.qbar') || 'null'); if (o) { QB.on = !!o.on; QB.top = Array.isArray(o.top) ? o.top : QB_DEF.top.slice(); QB.side = Array.isArray(o.side) ? o.side : QB_DEF.side.slice(); return; } } catch { } QB.top = QB_DEF.top.slice(); QB.side = QB_DEF.side.slice(); }
+function qbLoad() { try { const o = JSON.parse(LS.get('copo.qbar') || 'null'); if (o) { QB.on = !!o.on; QB.top = Array.isArray(o.top) ? o.top : QB_DEF.top.slice(); QB.side = Array.isArray(o.side) ? o.side : QB_DEF.side.slice(); return; } } catch { } QB.on = true; QB.top = QB_DEF.top.slice(); QB.side = QB_DEF.side.slice(); } /* visibles par défaut : clic droit sur une barre › Masquer */
 function qbSave() { try { LS.set('copo.qbar', JSON.stringify(QB)); } catch { } }
 /* clé d'un bouton du panneau : onglet|attribut=valeur (|q=… pour les boutons qui en ont un) */
 function qbKey(b) { const pane = b.closest('.pane'); if (!pane || b.closest(QB_SKIP) || b.matches(QB_SKIP)) return null; for (const a of QB_ATTR) { const v = b.dataset[a]; if (v) return pane.dataset.pane + '|' + a + '=' + v + (b.dataset.q ? '|q=' + b.dataset.q : ''); } return null; }
