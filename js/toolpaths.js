@@ -968,8 +968,24 @@ function buildRelief(p, tool, shapes, M) {
     }
   } else {
     const allow = Math.max(0, +p.rlAllow || 0), pass = Math.max(0.05, +p.pass > 0 ? +p.pass : (+tool.pass || D / 2)), L = lines(+p.rlAng || 0);
-    const rows = [chainOrder(L).map(([ln, t0, t1]) => sample(ln, t0, t1).map(q => [q[0], q[1], Math.min(0, q[2] + allow)]))];
-    let zmin = 0; for (const r of rows) for (const P of r) for (const q of P) if (q[2] < zmin) zmin = q[2];
+    /* 1.673 (ébauche de l'œuf) : lignes gardées ligne par ligne (k = rang de la ligne), points dans le sens croissant de t, pour l'ordre par zones ci-dessous */
+    const rowsK = L.map(ln => ln.sp.map(([t0, t1]) => sample(ln, Math.min(t0, t1), Math.max(t0, t1)).map(q => [q[0], q[1], Math.min(0, q[2] + allow)])));
+    let zmin = 0; for (const r of rowsK) for (const P of r) for (const q of P) if (q[2] < zmin) zmin = q[2];
+    const tOf = (k, q) => (q[0] - L[k].A[0]) * L[k].u[0] + (q[1] - L[k].A[1]) * L[k].u[1];
+    /* ordre par zones (balayage en « boustrophédon ») : les tronçons des lignes voisines qui se recouvrent un à un forment une zone (au-dessus de l'œuf, à gauche,
+       à droite, en dessous…) ; chaque zone est faite en entier en zigzag, ligne après ligne, avant la suivante (la plus proche). Chaque passe longe la précédente :
+       la fraise ne prend que le pas latéral, sauf à la première passe d'une zone. Avant : tronçon le plus proche à chaque fois, la fraise sautait d'une zone à
+       l'autre, taillait en pleine largeur en laissant une bande, et revenait la prendre. */
+    const zoneOrder = (perK, from) => { const cells = []; let prev = [];
+      perK.forEach((runs, k) => { const cur = runs.map(P => ({ P, k, a: tOf(k, P[0]), b: tOf(k, P[P.length - 1]), cell: null })); const ov = (x, y) => Math.min(x.b, y.b) - Math.max(x.a, y.a) > -1e-6;
+        for (const r of cur) { const up = prev.filter(q => ov(q, r)); if (up.length === 1 && cur.filter(q => ov(q, up[0])).length === 1 && prev.length && up[0].cell.last === k - 1) { r.cell = up[0].cell; r.cell.runs.push(r); r.cell.last = k; } else { r.cell = { runs: [r], last: k }; cells.push(r.cell); } }
+        prev = cur; });
+      const out = []; let at = from; const left = new Set(cells);
+      while (left.size) { let best = null;
+        for (const C of left) for (const rev of [false, true]) { const R0 = rev ? C.runs[C.runs.length - 1] : C.runs[0]; for (const fl of [false, true]) { const q = fl ? R0.P[R0.P.length - 1] : R0.P[0], d = at ? Math.hypot(q[0] - at[0], q[1] - at[1]) : (rev || fl ? 1 : 0) + R0.k * 1e-3; if (!best || d < best.d) best = { d, C, rev, fl }; } }
+        left.delete(best.C); const seq = best.rev ? best.C.runs.slice().reverse() : best.C.runs;
+        seq.forEach((r, i) => { let P = r.P; if (i === 0 ? best.fl : Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]) < Math.hypot(P[0][0] - at[0], P[0][1] - at[1])) P = P.slice().reverse(); out.push(P); at = P[P.length - 1]; }); }
+      return out; };
     /* 1.639 : contour à chaque niveau, au ras de la matière (relief plus surépaisseur), après les lignes parallèles. Les lignes seules ratent une bande libre plus étroite
        que le pas latéral là où elles la longent : au pied d'une sphère (bande de 0,5 mm autour d'elle), sur les côtés parallèles aux lignes, la fraise ne descendait
        pas et laissait 7 à 12 mm de matière au-dessus du joint (là où il n'y a pas de pont) */
@@ -995,7 +1011,7 @@ function buildRelief(p, tool, shapes, M) {
       const zk = Math.max(z, zmin), zPrev = zk + pass; nlev++;
       if (p.rlRStrat === 'raster') { // balayage 3D : chaque ligne suit la surface (plus surépaisseur) sans descendre sous le niveau
         const zr = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let last = null;
-        for (const r of rows) for (const P of r) { if (!P.some(q => q[2] < zk - 1e-6)) continue; nl++; const f0 = [P[0][0], P[0][1], Math.max(zk, P[0][2])]; link(last, f0, zr, Math.min(0, zPrev), rampL > 0 ? P.map(q => [q[0], q[1], Math.max(zk, q[2])]) : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], Math.max(zk, P[i][2]), feed); last = [P[P.length - 1][0], P[P.length - 1][1], Math.max(zk, P[P.length - 1][2])]; }
+        for (const P of zoneOrder(rowsK.map(r => r.filter(P => P.some(q => q[2] < zk - 1e-6))), null)) { nl++; const f0 = [P[0][0], P[0][1], Math.max(zk, P[0][2])]; link(last, f0, zr, Math.min(0, zPrev), rampL > 0 ? P.map(q => [q[0], q[1], Math.max(zk, q[2])]) : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], Math.max(zk, P[i][2]), feed); last = [P[P.length - 1][0], P[P.length - 1][1], Math.max(zk, P[P.length - 1][2])]; }
         last = eachLoop(zk, last, P => { link(last, P[0], zr, Math.min(0, zPrev), rampL > 0 ? P : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; });
         mb.up(M.clearZ);
         if (zk <= zmin) break; continue;
@@ -1007,17 +1023,14 @@ function buildRelief(p, tool, shapes, M) {
         for (let i = 1; i < n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; if (ok && (!inB(x, y) || zAt(x, y) + allow > zk + Math.max(0.02, allow * 0.5))) ok = false; hm = Math.max(hm, topAt(x, y)); }
         if (ok) { mb.g1(to[0], to[1], to[2], feed); return; } const h = Math.min(M.clearZ, hm + 1); mb.up(h); mb.lift = () => h; link(null, to, zrz, Math.min(0, zPrev), run); mb.lift = null; nlift++; };
       // tronçons où la surface (plus surépaisseur) est sous le niveau, coupés dès qu'elle dépasse ; puis enchaînés au plus proche (zigzag sur le même niveau, sans remonter)
-      const runs = []; for (const r of rows) for (const P of r) { let run = null; for (const q of P) { if (q[2] < zk - 1e-6) (run = run || []).push([q[0], q[1], zk]); else { if (run && run.length >= 2) runs.push(run); run = null; } } if (run && run.length >= 2) runs.push(run); }
-      const tolZ = Math.max(0.02, allow * 0.5), direct = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > Lmax) return false; const n = Math.max(1, Math.ceil(L / c)); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (!inB(x, y) || zAt(x, y) + allow > zk + tolZ) return false; } return true; };
-      const used = new Uint8Array(runs.length);
-      for (let left = runs.length; left > 0; left--) {
-        let pick = -1, rev = false;
-        if (lastR) { const cand = []; for (let k = 0; k < runs.length; k++) if (!used[k]) { const A = runs[k][0], B = runs[k][runs[k].length - 1], da = Math.hypot(A[0] - lastR[0], A[1] - lastR[1]), db = Math.hypot(B[0] - lastR[0], B[1] - lastR[1]); cand.push([Math.min(da, db), k, db < da]); }
-          cand.sort((u, v) => u[0] - v[0]); for (let t = 0; t < Math.min(10, cand.length) && cand[t][0] <= Lmax; t++) { const rr = runs[cand[t][1]], q0 = cand[t][2] ? rr[rr.length - 1] : rr[0]; if (direct(lastR, q0)) { pick = cand[t][1]; rev = cand[t][2]; break; } }
-          if (pick < 0) { pick = cand[0][1]; rev = cand[0][2]; } }
-        else pick = used.indexOf(0);
-        used[pick] = 1; const run = rev ? runs[pick].slice().reverse() : runs[pick]; nl++;
-        if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
+      const perK = rowsK.map(r => { const out = []; for (const P of r) { let run = null; for (const q of P) { if (q[2] < zk - 1e-6) (run = run || []).push([q[0], q[1], zk]); else { if (run && run.length >= 2) out.push(run); run = null; } } if (run && run.length >= 2) out.push(run); } return out; });
+      const tolZ = Math.max(0.02, allow * 0.5), direct = (a, b) => { const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 > Lmax) return false; const n = Math.max(1, Math.ceil(L2 / c)); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (!inB(x, y) || zAt(x, y) + allow > zk + tolZ) return false; } return true; };
+      /* passage à la ligne voisine sans remonter : en biais si possible, sinon en escalier (le long d'une des deux lignes puis à travers), qui reste dans la limite au bord */
+      const uu = L.length ? L[0].u : [1, 0], step2 = (E, S) => { if (direct(E, S)) return [S]; const dt = (S[0] - E[0]) * uu[0] + (S[1] - E[1]) * uu[1];
+        const V1 = [S[0] - uu[0] * dt, S[1] - uu[1] * dt, zk], V2 = [E[0] + uu[0] * dt, E[1] + uu[1] * dt, zk];
+        for (const V of [V1, V2]) if (direct(E, V) && direct(V, S)) return [V, S]; return null; };
+      for (const run of zoneOrder(perK, lastR)) { nl++; const st = lastR && step2(lastR, run[0]);
+        if (st) for (const q of st) mb.g1(q[0], q[1], q[2], feed); else if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
         for (let i = 1; i < run.length; i++) mb.g1(run[i][0], run[i][1], run[i][2], feed); lastR = run[run.length - 1];
       }
       lastR = eachLoop(zk, lastR, P => { if (lastR) zlink(lastR, P[0], P); else link(null, P[0], zrz, Math.min(0, zPrev), P); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); lastR = P[P.length - 1]; });
