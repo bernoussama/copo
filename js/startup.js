@@ -984,6 +984,7 @@ function qbBarMenu(e, where, i) {
   items.push({ label: 'Rétablir les raccourcis par défaut', fn: () => { QB[where] = QB_DEF[where].slice(); qbSave(); qbRender(); } }, { label: 'Vider cette barre', fn: () => { QB[where] = []; qbSave(); qbRender(); }, off: !QB[where].length }, '-', { label: 'Exporter les barres…', fn: qbExport }, { label: 'Importer des barres…', fn: qbImport }, '-', { label: 'Masquer les barres de raccourcis', fn: () => qbSet(false) });
   cmOpen(items, e.clientX, e.clientY, tr('Barres de raccourcis'));
 }
+if (/firefox/i.test(navigator.userAgent)) document.documentElement.classList.add('ff');
 (function qbInit() {
   qbLoad(); const T = $('#qbTop'), Sd = $('#qbSide'); if (!T) return;
   for (const el of [T, Sd]) {
@@ -995,7 +996,7 @@ function qbBarMenu(e, where, i) {
       const kids = [...el.querySelectorAll('[data-i]')]; let ti = QB[tw].length; for (const c of kids) { const r = c.getBoundingClientRect(); if (side ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2) { ti = +c.dataset.i; break; } } qbMove(fw, +fi, tw, ti); });
   }
   /* clic droit sur un bouton du panneau : l'ajouter à une barre */
-  document.addEventListener('contextmenu', e => { if (!e.target.closest || matchMedia('(max-width:900px)').matches) return; const b = e.target.closest('.pane button'); if (!b) return; const k = qbKey(b); if (!k) return; e.preventDefault();
+  document.addEventListener('contextmenu', e => { if (!e.target.closest || matchMedia('(max-width:900px)').matches) return; let b = e.target.closest('.pane button'); if (!b && e.target.closest('.pane')) b = [...e.target.closest('.pane').querySelectorAll('button:disabled')].find(x => { const r = x.getBoundingClientRect(); return r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }); /* bouton grisé : Firefox ne lui envoie pas le clic droit (pointer-events coupé, voir .ff), on le retrouve sous le pointeur */ if (!b) return; const k = qbKey(b); if (!k) return; e.preventDefault();
     cmOpen([{ label: 'Ajouter à la barre du haut', fn: () => qbAdd(k, 'top'), off: QB.on && QB.top.includes(k) }, { label: 'Ajouter à la barre latérale', fn: () => qbAdd(k, 'side'), off: QB.on && QB.side.includes(k) }], e.clientX, e.clientY, tr('Barres de raccourcis')); }, true);
   const c = $('#cfgQbar'); if (c) { c.checked = QB.on; c.onchange = () => qbSet(c.checked); }
   matchMedia('(max-width:900px)').addEventListener('change', qbRender);

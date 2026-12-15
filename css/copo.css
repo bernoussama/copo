@@ -751,3 +751,6 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 .orgrow select{width:auto;flex:1;min-width:8em}.orgrow .ow{color:var(--warn,#e0a000);font-size:var(--fs-12-5,12.5px);width:100%}
 .tllist{margin:var(--sp-4) 0 0;padding-left:1.4em;display:grid;gap:var(--sp-2);font-size:var(--fs-12-5,12.5px);color:var(--muted)}
 #tlInfo .warn{color:var(--warn,#e0a000)}
+
+/* Firefox n'envoie aucun événement souris aux boutons grisés : le clic droit passe au panneau, qui retrouve le bouton (barres de raccourcis) */
+.ff .pane button:disabled{pointer-events:none}
