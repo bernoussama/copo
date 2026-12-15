@@ -487,7 +487,8 @@ function relFitWarn(it) { const st = S.stock, m = []; if ((+it.top || 0) + (+it.
 const MESH_EXT = /\.(stl|step|stp|iges|igs|brep|brp|3mf|obj|rlf)$/i;
 function occtRead(buf, format) { return new Promise((res, rej) => { let w; try { w = new Worker('lib/occt/occt-worker.js'); } catch (e) { rej(e); return; }
   const done = () => { try { w.terminate(); } catch { } }; w.onmessage = e => { done(); if (e.data && e.data.ok) res(e.data.T); else rej(new Error(tr('Fichier illisible par OpenCascade.') + (e.data && e.data.err && e.data.err !== 'read' ? ' (' + e.data.err + ')' : ''))); };
-  w.onerror = e => { done(); rej(new Error(tr('Le lecteur STEP n’a pas pu se charger (connexion ?).'))); }; w.postMessage({ format, buffer: buf }, [buf]); }); }
+  w.onerror = e => { done(); rej(new Error(tr('Le lecteur STEP n’a pas pu se charger (connexion ?).'))); }; const k = relPrecK(), Q = k >= 4 ? [0.003, 0.035] : k === 2 ? [0.005, 0.05] : [0.01, 0.08]; /* 1.664 : facettes plus fines (avant 0,02 mm / 0,2 rad : 11° par facette, visibles sur les petits rayons), selon la Précision des reliefs */
+  w.postMessage({ format, buffer: buf, tol: Q[0], ang: Q[1] }, [buf]); }); }
 function objParse(txt) { const V = [], out = []; for (const ln of txt.split(/\r?\n/)) { const t = ln.trim().split(/\s+/); if (t[0] === 'v') V.push([+t[1], +t[2], +t[3]]); else if (t[0] === 'f') { const id = t.slice(1).map(q => { let i = parseInt(q, 10); return i < 0 ? V.length + i : i - 1; }).filter(i => i >= 0 && i < V.length); for (let k = 1; k + 1 < id.length; k++) out.push(...V[id[0]], ...V[id[k]], ...V[id[k + 1]]); } }
   if (!out.length) throw new Error(tr('Aucun triangle dans ce fichier OBJ.')); return new Float32Array(out); }
 async function tmfParse(buf) { const F = await pcbUnzip(buf), M = F.filter(f => /\.model$/i.test(f.name)); if (!M.length) throw new Error(tr('Fichier 3MF illisible.'));
