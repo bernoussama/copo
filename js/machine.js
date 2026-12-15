@@ -1415,7 +1415,9 @@ async function gpDo(id, lk) {
     case 'vFit': if (typeof rvFit === 'function') rvFit(true); rvReq(); break; case 'zIn': RV.dist *= 0.8; rvReq(); break; case 'zOut': RV.dist *= 1.25; rvReq(); break;
   }
 }
-let gpPrev = {}, gpJ = null;
+let gpPrev = {}, gpJ = null, gpV = null, gpT = 0, gpCont = false;
+/* 1.665 : manette comme le pavé et le clavier : un appui bref = un pas (pas choisi), maintenu plus de 0,35 s = continu */
+function gpOff() { clearTimeout(gpT); if (gpJ && gpCont) jogStop(); gpJ = null; gpV = null; gpCont = false; }
 function gpLoop() {
   requestAnimationFrame(gpLoop); let g = null; try { g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); } catch { return; }
   const cfgOpen = !!q('#cncGpT');
@@ -1423,8 +1425,8 @@ function gpLoop() {
     const id = q('#cncGpId'); if (id && g && !id.dataset.ok) { id.textContent = 'Détectée : ' + g.id.slice(0, 60); id.classList.add('ok'); id.dataset.ok = 1; }
     if (g) { g.buttons.forEach((b, i) => { const r = q('[data-gprow="' + i + '"]'); if (!r) return; if (b.pressed) { r.classList.add('on'); r.classList.add('last'); if (!gpPrev['c' + i]) { qa('#cncGpT tr.last').forEach(x => { if (x !== r) x.classList.remove('last'); }); r.scrollIntoView({ block: 'nearest' }); } } else r.classList.remove('on'); gpPrev['c' + i] = b.pressed; });
       qa('[data-gpax]').forEach(e => { const v = g.axes[+e.dataset.gpax] || 0; e.style.left = (50 + Math.min(0, v) * 50) + '%'; e.style.width = Math.abs(v) * 50 + '%'; }); }
-    if (gpJ) { jogStop(); gpJ = null; } return; }
-  if (!g || curTab !== 'usiner' || !K.T || !CF.gp.on && !(g.buttons.some((b, i) => b.pressed && (CF.gp.a[i] === 'gpTog')))) { if (gpJ) { jogStop(); gpJ = null; } return; }
+    if (gpJ) gpOff(); return; }
+  if (!g || curTab !== 'usiner' || !K.T || !CF.gp.on && !(g.buttons.some((b, i) => b.pressed && (CF.gp.a[i] === 'gpTog')))) { if (gpJ) gpOff(); return; }
   const G = CF.gp, lk = +G.lock < 0 ? true : !!(g.buttons[+G.lock] && g.buttons[+G.lock].pressed), fn = +G.fn >= 0 && g.buttons[+G.fn] && g.buttons[+G.fn].pressed, th = G.thr / 100, ax = i => { const v = g.axes[i] || 0; return Math.abs(v) < th ? 0 : Math.sign(v); };
   // boutons de déplacement maintenus, puis sticks
   let jv = null;
@@ -1433,7 +1435,10 @@ function gpLoop() {
   { const now = Date.now(); for (let i = 0; i < 4; i++) { const a = G.sa[i] || '', d = ax(i) * (i % 2 ? -1 : 1) * (G.si[i] ? -1 : 1); if (!['feed', 'spin', 'step'].includes(a) || !d) { gpPrev['s' + i] = 0; continue; } if (now - (gpPrev['s' + i] || 0) < 350) continue; gpPrev['s' + i] = now;
     if (a === 'feed') rt(d > 0 ? '\x91' : '\x92'); else if (a === 'spin') rt(d > 0 ? '\x9a' : '\x9b'); else { const k = CF.steps.indexOf(+CF.step); CF.step = CF.steps[Math.max(0, Math.min(3, k + (d > 0 ? 1 : -1)))]; cfSave(); ctlRender(); } } }
   const key = jv ? jv.join(',') : '';
-  if (key !== (gpJ || '')) { if (gpJ) jogStop(); gpJ = key || null; if (jv) setTimeout(() => { if (gpJ === key) jogStart(jv); }, gpJ ? 60 : 0); }
+  if (key !== (gpJ || '')) { const was = gpJ, wasV = gpV, wasC = gpCont; clearTimeout(gpT);
+    if (was && wasC) jogStop(); else if (was && !key && wasV) jogStep(wasV); /* relâché avant 0,35 s : un pas */
+    gpJ = key || null; gpV = jv; gpCont = false;
+    if (jv) gpT = setTimeout(() => { if (gpJ === key) { gpCont = true; jogStart(jv); } }, wasC ? 60 : 350); }
   g.buttons.forEach((b, i) => { if (b.pressed && !gpPrev['b' + i] && i !== +G.lock && i !== +G.fn) { const id = (fn ? G.a2[i] : G.a[i]) || ''; if (!gpJog(id)) gpDo(id, lk); } gpPrev['b' + i] = b.pressed; });
 }
 
