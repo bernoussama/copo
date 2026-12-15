@@ -724,6 +724,7 @@ function machImportText(txt, fn) {
   if (conv) { if (conv.err) return toast(conv.err); machStore(); const names = new Set(MACH.list.map(x => x.m.name)); let nm = conv.m.name || tr('Machine'); if (names.has(nm)) nm += ' ' + tr('(importée)'); conv.m.name = nm;
     const it = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), m: conv.m }; MACH.list.push(it); MACH.id = it.id; S.machine = { ...conv.m }; machAfter();
     return toast(trf('Machine « {m} » importée ({p}) et choisie.', { m: nm, p: postOf(conv.m).short || conv.m.post }) + (conv.warn.length ? ' ' + tr('À vérifier :') + ' ' + conv.warn.join(' ; ') + '.' : '')); }
+  if (o && o.reglages) return toast(tr('Ce fichier contient les réglages de l’onglet Usiner (pas, capteur, manette, macros), pas des machines : importez-le dans Usiner › Paramètres machine › Importer…')); /* issue 105 */
   const arr = Array.isArray(o) ? o : Array.isArray(o.machines) ? o.machines : o && o.post ? [o] : null; if (!arr || !arr.length) return toast(tr('Aucune machine dans ce fichier.'));
   machStore(); const names = new Set(MACH.list.map(x => x.m.name)); let n = 0;
   for (const raw of arr) { const m0 = raw && raw.m ? raw.m : raw; if (!m0 || typeof m0 !== 'object' || !m0.post) continue; const m = { ...MACH_DEF, ...JSON.parse(JSON.stringify(m0)) }; let nm = m.name || tr('Machine'); if (names.has(nm)) nm += ' ' + tr('(importée)'); m.name = nm; names.add(nm); MACH.list.push({ id: 'm' + Date.now().toString(36) + (n++), m }); }

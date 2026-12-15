@@ -1452,6 +1452,7 @@ function cfExport() {
 function cfImportText(txt) {
   let o = null; try { o = JSON.parse(txt); } catch { }
   if (o && o.reglages) { const keep = CF.on; if (o.reglages.blockZ == null && o.reglages.plate != null) o.reglages.blockZ = o.reglages.plate; CF = cfMerge(o.reglages); CF.on = keep; cfSave(); U.impSet = o.grbl && Object.keys(o.grbl).length ? o.grbl : null; U.pmode = CF.probe ? 'probe' : 'hand'; ctlRender(); ui(); msetOpen('machine'); say('Réglages importés' + (U.impSet ? ' (avec ' + Object.keys(U.impSet).length + ' réglages $ de la machine)' : '') + '.'); return; }
+  if (o && (o.copo === 'machines' || Array.isArray(o.machines))) { say('Ce fichier contient la bibliothèque de machines : importez-le dans Projet › Machine › Changer… › Importer…'); return; } /* issue 105 */
   const L = {}; for (const l of String(txt).split(/\r?\n/)) { const m = /^\s*\$(\d+)\s*=\s*(-?[\d.]+)/.exec(l); if (m) L[m[1]] = +m[2]; }
   if (Object.keys(L).length) { U.impSet = L; msetOpen('machine'); say(Object.keys(L).length + ' réglages $ lus dans le fichier.'); return; }
   say('Fichier non reconnu : réglages COPO (.json) ou liste de $n=valeur attendus.');

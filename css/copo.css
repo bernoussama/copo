@@ -256,7 +256,7 @@ textarea#gcOut{height:260px;font:var(--fs-12)/var(--lh-1-5) var(--f-mono);resize
 .cfg-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-10);width:min(980px,100%);height:min(760px,100%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;box-shadow:var(--shadow-cfg);overflow:hidden}
 .cfg-head{display:flex;align-items:center;gap:var(--sp-10);padding:var(--sp-11) var(--sp-14) var(--sp-11) var(--sp-18);border-bottom:1px solid var(--line)}.cfg-head>svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round}.cfg-head b{font:var(--fw-semibold) var(--fs-16) var(--f-head, inherit);flex:1}
 .cfg-head .iconbtn svg{width:18px;height:18px}
-.cfg-main{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:0}
+.cfg-main{display:grid;grid-template-columns:210px minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
 .cfg-nav{border-right:1px solid var(--line);padding:var(--sp-10) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-2);overflow:auto;background:var(--raised)}
 .cfg-nav button{display:flex;align-items:center;gap:var(--sp-10);text-align:left;padding:var(--sp-9) var(--sp-12);border:0;border-radius:var(--r-6);background:none;color:var(--muted);font:inherit;font-size:var(--fs-13-5);cursor:pointer}
 .cfg-nav button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
