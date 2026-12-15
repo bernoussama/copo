@@ -755,7 +755,7 @@ function nextStep() {
   const boot = K.st === 'Alarm' && !K.alarm && limOn() && !K.homed; // verrouillage normal au démarrage
   if (!CF.guide || (K.st === 'Alarm' && !boot) || K.st === 'Door' || K.st === 'Conn') return null; const P = K.prog;
   if (P) { if (!P.tc) return null; const kb = x => '<span class="cnc-kb">' + x + '</span>', X = '<b class="cx">X</b>', Y = '<b class="cy">Y</b>', Z = '<b class="cz">Z</b>';
-    if (!P.tc.ready || !P.tc.mounted) return { n: 5, t: 'Changement d’outil : montez la fraise demandée, puis cochez <b>1.</b> dans la carte « Changement d’outil ».' };
+    if (!P.tc.ready || !tcMounted(P)) return { n: 5, t: 'Changement d’outil : montez la fraise demandée, puis cochez <b>1.</b> dans la carte « Changement d’outil ».' };
     if (!P.tc.probed) return { n: 5, img: zSvg(), t: 'Changement d’outil, <b>zéro Z seulement</b> : amenez la fraise au-dessus de la pièce avec ' + kb(X + '−') + kb(X + '+') + kb(Y + '+') + kb(Y + '−') + ', approchez du dessus avec ' + kb(Z + '−') + ', puis ' + kb('Zéro Z ici') + ' (ou le capteur). Ne refaites pas X et Y.', sel: '#cncCtl [data-j="-1,0,0"], #cncCtl [data-j="1,0,0"], #cncCtl [data-j="0,1,0"], #cncCtl [data-j="0,-1,0"], #cncCtl [data-j="0,0,-1"]' };
     return { n: 5, t: 'Zéro Z refait : <b>▶ Reprendre l’usinage</b>.', sel: '#cncFloat [data-c=tcResume]' }; }
   if (!K.T) return { n: 1, t: 'Connectez la machine : <b>Connecter</b> (USB, ou machine simulée pour essayer).', btn: '<button class="cnc-btn sm" data-c="drivers">Pilotes USB</button>', sel: '#cncScroll [data-c=conMenu]' };
@@ -863,17 +863,19 @@ function faceCard() { // projet double face : une face à la fois
   const has2 = S.tps.some(t => t.visible && t.face === 2), has1 = S.tps.some(t => t.visible && t.face !== 2); if (has2 && !has1) U.face = 2; if (has1 && !has2) U.face = 1; if (!(has1 && has2)) return '';
   return '<div class="cnc-card2 cnc-face"><div class="cnc-seg"><button class="' + (U.face !== 2 ? 'on' : '') + '" data-c="face" data-v="1" ' + (K.prog ? 'disabled' : '') + '>Face 1 (dessus)</button><button class="' + (U.face === 2 ? 'on' : '') + '" data-c="face" data-v="2" ' + (K.prog ? 'disabled' : '') + '>Face 2 (dessous)</button></div>' + (K.flipTodo && allSet() && K.pieceFixed ? (K.flipTodo = false, '') : '') + (K.flipTodo ? '<div class="cnc-box warn cnc-s" style="margin:6px 0 0"><b class="t">⇅ Retournez la pièce pour la face 2</b>' + flipTxt() + ' Puis refaites l’origine pièce (X, Y et Z).</div>' + flipSvg() : CF.guide ? '<p class="cnc-s cnc-m" style="margin:5px 0 0">Projet double face, une face à la fois : après la face 1, retournez la pièce et refaites l’origine pièce.</p>' : '') + '</div>';
 }
+const tcMounted = P => !!(P && P.tc && (P.tc.mounted || !CF.guide)); /* sans les vérifications, pas de case « fraise montée » à cocher */
 function tcCard() {
   const P = K.prog; if (!P || !P.tc) return ''; const nm = esc(tName(P.tc.tool)), rd = P.tc.ready;
   return '<div class="cnc-card2 cnc-tc"><div class="cnc-ch"><span>🔧 Changement d’outil</span></div>' + (rd ? '<p style="margin:0 0 6px">Outil demandé : <b>' + nm + '</b>' + (EXT ? '' : ' (T' + P.tc.tool + ')') + '. Besoin de place : remontez avec <b class="cz">Z</b>+.</p>' +
-    '<label class="cnc-chk"><input type="checkbox" data-tc="mounted" ' + (P.tc.mounted ? 'checked' : '') + '><span><b>1.</b> Broche arrêtée : montez la <b>' + nm + '</b>, serrez la pince.</span></label>' +
+    (CF.guide ? '<label class="cnc-chk"><input type="checkbox" data-tc="mounted" ' + (P.tc.mounted ? 'checked' : '') + '><span><b>1.</b> Broche arrêtée : montez la <b>' + nm + '</b>, serrez la pince.</span></label>'
+      : '<p class="cnc-s" style="margin:4px 0"><b>1.</b> Broche arrêtée : montez la <b>' + nm + '</b>, serrez la pince.</p>') + /* 1.666 : case à cocher seulement avec les vérifications */
     '<p class="cnc-s" style="margin:4px 0"><b>2.</b> Fraise au-dessus de la pièce (flèches X Y), puis <b>zéro Z seulement</b> : ' + (P.tc.probed ? '<b style="color:var(--v-ok)">✓ Z refait</b>' : '') + '</p>' + tcZCtl() + '<p class="cnc-s cnc-m" style="margin:2px 0 4px">Ne refaites pas X et Y.</p>' +
     '<p class="cnc-s" style="margin:4px 0"><b>3.</b> ▶ Reprendre : remontée au Z de sécurité (Z' + f2(tcSafeZ(P.tc), 1) + '), puis le programme continue.</p>' +
     '<div class="cnc-row" style="justify-content:space-between;margin-top:8px"><button class="cnc-btn sm" data-c="stop">Arrêter l’usinage</button><button class="cnc-btn pri" data-c="tcResume" ' + (P.tc.probed ? '' : 'disabled') + '>▶ Reprendre l’usinage</button></div>'
     : '<p class="cnc-m" style="margin:0">Fin des mouvements en cours et arrêt de la broche…</p>') + '</div>';
 }
 function tcZCtl() { // zéro Z pendant le changement d'outil, directement dans la carte (plus besoin de chercher la carte Palpage plus bas)
-  const c = conn(), P = K.prog, lock = !(P.tc.ready && P.tc.mounted), dis = !c || K.st === 'Alarm' || !!K.busy || lock; U.paxis = 'Z';
+  const c = conn(), P = K.prog, lock = !(P.tc.ready && tcMounted(P)), dis = !c || K.st === 'Alarm' || !!K.busy || lock; U.paxis = 'Z';
   if (!CF.probe) U.pmode = 'hand'; const auto = U.pmode === 'probe';
   let h = '<div class="cnc-tcz">' + (CF.probe ? '<div class="cnc-seg cnc-pm"><button class="' + (!auto ? 'on' : '') + '" data-c="pmode" data-v="hand">✋ Manuel (Z)</button><button class="' + (auto ? 'on' : '') + '" data-c="pmode" data-v="probe">⚡ Automatique (capteur)</button></div>' : '');
   if (auto) h += '<div class="cnc-row wrap" style="gap:10px;margin-top:6px">' + prbFields('Z') + '<span class="cnc-s"><span class="cnc-led ' + (/P/.test(K.pn) ? 'on' : '') + '" data-live="led"></span>contact <b data-live="ledt">' + (/P/.test(K.pn) ? 'fermé' : 'ouvert') + '</b>' + (K.kind === 'sim' ? ' <button class="cnc-btn lnk" data-c="simTouch">simuler</button>' : '') + '</span></div>' +
@@ -989,7 +991,7 @@ function gridCard() {
   return h + '</div>';
 }
 function probeCard() {
-  const c = conn(), P = K.prog, tc = !!(P && P.tc), lock = tc && !(P.tc.ready && P.tc.mounted), dis = !c || K.st === 'Alarm' || !!K.busy || (moving() && !tc) || lock, st = S.stock, o = stockO();
+  const c = conn(), P = K.prog, tc = !!(P && P.tc), lock = tc && !(P.tc.ready && tcMounted(P)), dis = !c || K.st === 'Alarm' || !!K.busy || (moving() && !tc) || lock, st = S.stock, o = stockO();
   if (tc) U.paxis = 'Z';
   let h = '<div class="cnc-card2 cnc-pc"><div class="cnc-ch"><span>⌖ Palpage et zéro</span>' + (tc ? '' : '<button data-c="probeT" title="Fermer">✕</button>') + '</div>' + (tc ? '' : gpTabs(0));
   if (!CF.probe) U.pmode = 'hand'; const auto = U.pmode === 'probe';
