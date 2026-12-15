@@ -1,0 +1,36 @@
+[
+ {
+  "nom": "Calque-1_ebauche-relief_6mm",
+  "type": "relief",
+  "erreur": "",
+  "resume": "ébauche · 6 niveaux · pas latéral 2,40 mm",
+  "mouvements": 9782,
+  "longueur": 4477,
+  "encombrement": [
+   70.71,
+   73.16,
+   -17.5,
+   129.05,
+   152.62,
+   0
+  ],
+  "empreinte": "e390154b"
+ },
+ {
+  "nom": "ebauche-relief-balayage3D",
+  "type": "relief",
+  "erreur": "",
+  "resume": "ébauche · balayage 3D · 6 niveaux · pas latéral 2,40 mm",
+  "mouvements": 28953,
+  "longueur": 10100,
+  "encombrement": [
+   70.71,
+   73.16,
+   -17.5,
+   129.05,
+   152.62,
+   0
+  ],
+  "empreinte": "7ee178c6"
+ }
+]
