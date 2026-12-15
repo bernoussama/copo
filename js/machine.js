@@ -228,17 +228,18 @@ function onLine(l) {
   if (/^\[OPT:/.test(l)) { const m = /^\[OPT:[^,]*,(\d+),(\d+)/.exec(l); if (m && +m[2] >= 64) K.rx = Math.min(+m[2], 4096) - 1; log(l + (K.rx && K.rx !== RX ? ' — tampon de réception : ' + (K.rx + 1) + ' octets' : ''), 'm'); return; }
   if (/^\[VER:/.test(l)) { K.ver = l.slice(5, -1); if (/fluidnc/i.test(l)) K.fluid = true; log(l); return; }
   { const m = /^\$(\d+)=(-?[\d.]+)/.exec(l); if (m) { K.set[+m[1]] = +m[2]; log(l, 'm'); return; } }
-  if (/^Grbl|^GrblHAL/i.test(l)) { K.fluid = /fluidnc/i.test(l) || K.fluid; K.hal = /grblhal/i.test(l); K.ctrl = K.fluid ? 'FluidNC' : K.hal ? 'grblHAL' : 'GRBL'; K.welcome = true; log(l, 'a'); flush('reset', true); if (K.prog) progAbort('reset'); ui(); return; }
+  if (/^Grbl|^GrblHAL/i.test(l)) { K.fluid = /fluidnc/i.test(l) || K.fluid; K.hal = /grblhal/i.test(l); K.ctrl = K.fluid ? 'FluidNC' : K.hal ? 'grblHAL' : 'GRBL'; K.welcome = true; log(l, 'a'); K.wcsFix = true; if (K.wcsKeep == null) K.wcsKeep = K.wcs; K.wcoPrev = K.wcoSeen ? K.wco.slice() : null; K.wcoSeen = false; flush('reset', true); if (K.prog) progAbort('reset'); ui(); return; }
   if (/Reset to continue/i.test(l)) K.needReset = true; /* 1.625 : la carte attend une remise à zéro (0x18) */
   log(l, /^\[MSG/.test(l) ? 'a' : '');
 }
 function status(l) {
   const f = l.slice(1, -1).split('|'); K.sub = f[0]; const st = f[0].split(':')[0]; let wp = null;
   for (const x of f.slice(1)) { const i = x.indexOf(':'), k = x.slice(0, i), v = x.slice(i + 1).split(',').map(Number);
-    if (k === 'MPos') K.mpos = v; else if (k === 'WPos') wp = v; else if (k === 'WCO') K.wco = v; else if (k === 'FS') K.fs = v; else if (k === 'F') K.fs = [v[0], 0]; else if (k === 'Ov') K.ov = v; }
+    if (k === 'MPos') K.mpos = v; else if (k === 'WPos') wp = v; else if (k === 'WCO') { K.wco = v; K.wcoSeen = true; } else if (k === 'FS') K.fs = v; else if (k === 'F') K.fs = [v[0], 0]; else if (k === 'Ov') K.ov = v; }
   K.pn = (f.find(x => x.startsWith('Pn:')) || '').slice(3); if (/P/.test(K.pn)) K.prbT = Date.now(); /* 1.675 : dernier contact vu (test fait avant d'appuyer sur Palper) */ K.acc = (f.find(x => x.startsWith('A:')) || '').slice(2); if (wp) K.mpos = wp.map((v, i) => v + K.wco[i]);
   for (let i = 0; i < 3; i++) if (Math.abs(K.mpos[i]) > 0.5) K.sp[i] = Math.sign(K.mpos[i]);
   const prev = K.st; K.st = st; K.lastSt = performance.now();
+  if (K.wcsFix && st === 'Idle' && !K.busy && !K.prog && !K.fly.length && !K.out.length) { K.wcsFix = false; wcsRestore(); } /* 1.676 : après une remise à zéro (arrêt, reconnexion), origine active renvoyée, comme gSender */
   if (st !== 'Alarm' && K.alarm && prev === 'Alarm') K.alarm = null;
   if (K.prog && (st === 'Run' || st === 'Hold' || st === 'Idle')) trackPath();
   if (K.prog && K.prog.all && !K.prog.tc && !K.prog.err && !K.fly.length && !K.out.length && st === 'Idle' && Date.now() - K.prog.t0 > 1500) progDone();
@@ -325,6 +326,11 @@ async function unlock() { if (!conn()) return;
   if (limOn() && !K.homed) K.homeSkip = true; K.alarm = null; ui(); if (/[XYZ]/.test(K.pn || '')) say('Fin de course encore appuyé : éloignez la machine de la butée avec les flèches, dans l’autre sens.'); }
 
 /* ---------------- origine pièce ---------------- */
+/* 1.676 : après une remise à zéro, la carte revient sur G54 et certaines (GRBL modifiés) n'envoient plus le décalage d'origine (WCO) : coordonnées pièce affichées 0, 0, 0.
+   COPO renvoie l'origine active (G54…G59, aucun mouvement) : la carte la reprend et renvoie son décalage. Si ce décalage n'est plus celui d'avant l'arrêt, avertissement. */
+async function wcsRestore() { if (!conn()) return; const n = +(K.wcsKeep || K.wcs) || 1; K.wcsKeep = null; const g = 'G5' + (3 + n); K.wcs = n; try { await cmd(g, true); } catch { return; } log('> ' + g + ' (origine active reprise après la remise à zéro)', 'a');
+  const prev = K.wcoPrev; K.wcoPrev = null; if (!prev) return; const t0 = Date.now(); while (!K.wcoSeen && Date.now() - t0 < 3000) { rt('?'); await sleep(150); }
+  if (K.wcoSeen && prev.some((v, i) => Math.abs(v - K.wco[i]) > 0.05)) { K.wcoWas = prev; say('Attention : l’origine pièce ' + g + ' de la machine a changé pendant l’arrêt (avant X ' + f2(prev[0]) + ' Y ' + f2(prev[1]) + ' Z ' + f2(prev[2]) + ', maintenant X ' + f2(K.wco[0]) + ' Y ' + f2(K.wco[1]) + ' Z ' + f2(K.wco[2]) + ', en coordonnées machine). Vérifiez le zéro pièce avant de reprendre.'); ui(); } }
 async function setZero(a, v) { if (!conn() || moving()) return; v = +v || 0; try { await cmd('G10 L20 P' + K.wcs + ' ' + a.toUpperCase() + n3(v)); K.ws[a] = true; K.originLost = false; if (a === 'z' && K.prog && K.prog.tc && K.prog.tc.ready) K.prog.tc.probed = true; } catch (e) { say('Refusé par la machine : ' + e); } ui(); }
 async function zeroAll() { if (!conn() || moving()) return; try { await cmd('G10 L20 P' + K.wcs + ' X0 Y0'); K.ws.x = true; K.ws.y = true; K.originLost = false; } catch (e) { say('Refusé : ' + e); } ui(); }
 function keepG54() { K.ws = { x: true, y: true, z: true }; K.originLost = false; ui(); say('Origine pièce enregistrée dans la machine reprise. Vérifiez-la.'); }
@@ -1039,6 +1045,7 @@ function originBody() {
   const w = wpos(), dis = moving() && !(K.prog && K.prog.tc), st = S.stock, bl = typeof originKey === 'function' ? originKey(st) === 'bl' : true, o = stockO();
   let h = (allSet() && !K.prog ? '<div class="cnc-row" style="justify-content:space-between;margin-bottom:6px"><span class="cnc-s">✓ X Y Z définis</span><button class="cnc-btn sm" data-c="wsRedo">Refaire l’origine pièce</button></div>' : '') /* après un arrêt ou une erreur, les étapes se refont */ + '<div class="cnc-box info cnc-row" style="gap:10px"><svg width="70" height="50" viewBox="0 0 70 50" style="flex:none"><rect x="6" y="6" width="58" height="38" fill="var(--stock)" stroke="var(--stock-edge)"/><circle cx="' + (6 + 58 * Math.min(1, Math.max(0, o.ox / (+st.w || 1)))) + '" cy="' + (44 - 38 * Math.min(1, Math.max(0, o.oy / (+st.h || 1)))) + '" r="4.5" fill="var(--danger)"/></svg><span>Origine du projet : <b>' + esc(tr(originLabel(st))) + '</b>, Z0 sur ' + (st.originZ === 'bottom' ? '<b>la table</b>' : '<b>le dessus du brut</b>') + '.</span></div>';
   if (K.prog && K.prog.tc) h += '<div class="cnc-box warn"><b class="t">Changement d’outil en cours</b>Refaites seulement le <b>Z</b> (fenêtre de droite).</div>';
+  if (K.wcoWas) h += '<div class="cnc-box warn"><b class="t">Origine pièce changée pendant l’arrêt</b>Avant : X ' + f2(K.wcoWas[0]) + ' · Y ' + f2(K.wcoWas[1]) + ' · Z ' + f2(K.wcoWas[2]) + '<br>Maintenant : X ' + f2(K.wco[0]) + ' · Y ' + f2(K.wco[1]) + ' · Z ' + f2(K.wco[2]) + ' (coordonnées machine)<div style="margin-top:6px"><button class="cnc-btn sm pri" data-c="wcoBack">Remettre celle d’avant</button> <button class="cnc-btn sm" data-c="wcoKeep">Garder la nouvelle</button></div></div>';
   if (K.originLost) h += '<div class="cnc-box warn"><b class="t">Origine pièce à refaire</b>Sans fins de course, un arrêt pendant un mouvement fait perdre la position.</div>';
   if (K.g54 && K.g54.some(v => Math.abs(v) > 0.001) && !allSet() && !K.originLost) h += '<div class="cnc-box"><b class="t">Origine enregistrée dans la machine</b>G54 : X ' + f2(K.g54[0]) + ' · Y ' + f2(K.g54[1]) + ' · Z ' + f2(K.g54[2]) + '<div style="margin-top:6px"><button class="cnc-btn sm" data-c="keepG54">La reprendre (même pièce, même fraise)</button></div></div>';
   h += U.probeOpen ? '<p class="cnc-s" style="margin:4px 0">Le menu <b>⌖ Palpage et zéro</b> est ouvert en haut de ce panneau : capteur, ou zéro Z à la main sur cale ou plaque.</p>' : '<button class="cnc-btn pri big" style="margin:4px 0" data-c="probeT">⌖ Ouvrir le palpage et zéro Z</button>';
@@ -1283,6 +1290,8 @@ async function onClick(e) {
     case 'paxis': U.paxis = b.dataset.v; U.prbAsk = null; ovRender(); break;
     case 'probe': if (CF.prbChk !== false && !K.busy) { U.prbAsk = U.paxis; U.prbSeen = /P/.test(K.pn) || (K.prbT > (K.prbDone || 0) && Date.now() - K.prbT < 15 * 60000); /* 1.675 : un contact testé avant d'appuyer (depuis le dernier palpage, moins de 15 min) suffit : plus besoin de retourner à la machine */ ovRender(); tcRender(); } else probe(); break;
     case 'prbNo': U.prbAsk = null; ovRender(); tcRender(); break;
+    case 'wcoBack': { const w = K.wcoWas; K.wcoWas = null; if (w) { try { await cmd('G10 L2 P' + (+K.wcs || 1) + ' X' + n3(w[0]) + ' Y' + n3(w[1]) + ' Z' + n3(w[2])); say('Origine pièce d’avant l’arrêt remise.'); } catch (er) { say('Refusé : ' + er); } } ui(); break; }
+    case 'wcoKeep': K.wcoWas = null; ui(); break;
     case 'prbNoAsk': CF.prbChk = false; cfSave(); U.prbSeen = true; ovRender(); tcRender(); say('Test de contact désactivé : vérifiez le voyant de la sonde vous-même avant de palper (réactivable dans Paramètres machine).'); break;
     case 'prbGo': U.prbAsk = null; ovRender(); tcRender(); probe(); break;
     case 'tcProbe': U.paxis = 'Z'; probe(); break;
