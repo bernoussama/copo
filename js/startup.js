@@ -940,3 +940,65 @@ async function projGuard(next) {
 function appStandalone() { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } }
 async function appQuit() { if (typeof projGuard === 'function' && !(await projGuard('#quit'))) return; projDirty(false); /* rien à perdre : pas de deuxième question du navigateur */ window.close(); setTimeout(() => { if (!window.closed) toast(tr('Le navigateur n’autorise pas COPO à fermer cette fenêtre : fermez-la avec sa croix (ou Cmd+Q sur Mac). Votre travail est gardé dans « Dernière session ».')); }, 300); }
 document.querySelectorAll('.appOnly').forEach(x => { x.hidden = !appStandalone(); });
+
+/* ---------- barres de raccourcis (ordinateur, issue 106) : une en haut de la vue, une sur le côté ; clic droit sur un bouton du panneau pour l'y ajouter ---------- */
+const QB = { on: false, top: [], side: [] };
+const QB_DEF = { top: ['dessin|tool=select', 'dessin|tool=nodes', '-', 'dessin|tool=poly', 'dessin|tool=rect', 'dessin|tool=circle', 'dessin|tool=ellipse', 'dessin|tool=polygon', 'dessin|tool=arc', 'dessin|tool=text', '-', 'dessin|sec=offset', 'dessin|sec=mirror', 'dessin|sec=array', 'dessin|sec=align', '-', 'dessin|dact=boolU', 'dessin|dact=boolS', 'dessin|dact=group', '-', 'dessin|tool=trim', 'dessin|tool=cut', 'dessin|tool=fillet', 'dessin|tool=chamfer', '-', 'dessin|tool=measure', 'dessin|tool=dim'],
+  side: ['relief|act=relStl', 'relief|act=relGray', 'relief|act=relDome', 'relief|act=relExt', 'relief|act=relSweep', 'relief|act=relSpin', 'relief|act=relLoft', '-', 'parcours|newtp=profile', 'parcours|newtp=pocket', 'parcours|newtp=vcarve', 'parcours|newtp=drill', 'parcours|newtp=chamfer', 'parcours|newtp=relief'] };
+const QB_ATTR = ['tool', 'sec', 'dact', 'newtp', 'act'];
+const QB_SKIP = '.setx, .tipi, .ogrid button, .lockb, .cfg button, .cmenu button, .qbar button, [data-act="tgl"], .libcard';
+function qbLoad() { try { const o = JSON.parse(LS.get('copo.qbar') || 'null'); if (o) { QB.on = !!o.on; QB.top = Array.isArray(o.top) ? o.top : QB_DEF.top.slice(); QB.side = Array.isArray(o.side) ? o.side : QB_DEF.side.slice(); return; } } catch { } QB.top = QB_DEF.top.slice(); QB.side = QB_DEF.side.slice(); }
+function qbSave() { try { LS.set('copo.qbar', JSON.stringify(QB)); } catch { } }
+/* clé d'un bouton du panneau : onglet|attribut=valeur (|q=… pour les boutons qui en ont un) */
+function qbKey(b) { const pane = b.closest('.pane'); if (!pane || b.closest(QB_SKIP) || b.matches(QB_SKIP)) return null; for (const a of QB_ATTR) { const v = b.dataset[a]; if (v) return pane.dataset.pane + '|' + a + '=' + v + (b.dataset.q ? '|q=' + b.dataset.q : ''); } return null; }
+function qbSrc(k) { const m = /^([^|]+)\|([a-z]+)=([^|]+)(?:\|q=(.+))?$/.exec(k); if (!m) return null; const pane = document.querySelector('.pane[data-pane="' + m[1] + '"]'); if (!pane) return null; const sel = '[data-' + m[2] + '="' + CSS.escape(m[3]) + '"]' + (m[4] ? '[data-q="' + CSS.escape(m[4]) + '"]' : ''); return [...pane.querySelectorAll('button' + sel)].find(b => !b.closest(QB_SKIP)) || null; }
+function qbLabel(b) { const t = (b.getAttribute('aria-label') || '').trim(), x = (b.textContent || '').replace(/\s+/g, ' ').trim(), ti = (b.title || b.dataset.tip || '').trim(); return x && !b.querySelector('svg') ? x : (ti || t || x); }
+let qbObs = null;
+function qbRender() {
+  const st = document.querySelector('.stage'), T = $('#qbTop'), Sd = $('#qbSide'); if (!st || !T) return;
+  const on = QB.on && !matchMedia('(max-width:900px)').matches; st.classList.toggle('qb', on); T.hidden = Sd.hidden = !on; if (qbObs) qbObs.disconnect(); if (!on) return;
+  qbObs = new MutationObserver(qbSync);
+  for (const [el, list, where] of [[T, QB.top, 'top'], [Sd, QB.side, 'side']]) {
+    el.innerHTML = ''; el.setAttribute('aria-label', tr(where === 'top' ? 'Raccourcis' : 'Raccourcis (barre latérale)'));
+    list.forEach((k, i) => {
+      if (k === '-') { const s = document.createElement('span'); s.className = 'qsep'; s.dataset.i = i; s.dataset.w = where; s.draggable = true; el.appendChild(s); return; }
+      const src = qbSrc(k); if (!src) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.dataset.i = i; b.dataset.w = where; b.draggable = true;
+      const svg = src.querySelector('svg'), lab = qbLabel(src); if (svg) b.innerHTML = svg.outerHTML; else { b.textContent = lab; b.classList.add('txt'); } b.title = lab; b.setAttribute('aria-label', lab.split(/ [:(]/)[0]);
+      b.onclick = () => qbRun(k); el.appendChild(b); qbObs.observe(src, { attributes: true, attributeFilter: ['disabled', 'aria-pressed'] });
+    });
+  }
+  qbSync();
+}
+function qbSync() { for (const b of document.querySelectorAll('.qbar button[data-k]')) { const s = qbSrc(b.dataset.k); if (!s) continue; b.disabled = s.disabled; b.setAttribute('aria-pressed', s.getAttribute('aria-pressed') === 'true'); } }
+function qbRun(k) { const s = qbSrc(k); if (!s || s.disabled) return; const pane = s.closest('.pane').dataset.pane; const tb = document.querySelector('.tabs [data-tab="' + pane + '"]'); if (tb && tb.getAttribute('aria-selected') !== 'true') tb.click(); s.click(); }
+function qbAdd(k, where) { const L = QB[where]; if (L.includes(k)) return toast(tr('Ce bouton est déjà dans cette barre.')); L.push(k); QB.on = true; qbSave(); qbRender(); qbCfgSync(); }
+function qbDel(where, i) { QB[where].splice(i, 1); qbSave(); qbRender(); }
+function qbMove(fw, fi, tw, ti) { const it = QB[fw].splice(fi, 1)[0]; if (it === undefined) return; if (fw === tw && fi < ti) ti--; QB[tw].splice(Math.max(0, Math.min(ti, QB[tw].length)), 0, it); qbSave(); qbRender(); }
+function qbCfgSync() { const c = $('#cfgQbar'); if (c) c.checked = QB.on; }
+function qbSet(on) { QB.on = !!on; qbSave(); qbRender(); qbCfgSync(); }
+function qbExport() { saveFile('copo-barres.json', JSON.stringify({ copo: 'barres', version: 1, top: QB.top, side: QB.side }, null, 1), tr('Barres de raccourcis COPO')); }
+function qbImport() { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = () => { const x = f.files[0]; if (x) x.text().then(t => { try { const o = JSON.parse(t); if (o.copo !== 'barres' || !Array.isArray(o.top) || !Array.isArray(o.side)) throw 0; QB.top = o.top.map(String); QB.side = o.side.map(String); QB.on = true; qbSave(); qbRender(); qbCfgSync(); toast(tr('Barres de raccourcis importées.')); } catch { toast(tr('Fichier non reconnu : barres de raccourcis COPO (.json) attendues.')); } }); }; f.click(); }
+function qbBarMenu(e, where, i) {
+  const items = [];
+  if (i != null) items.push({ label: 'Retirer de la barre', ico: 'del', fn: () => qbDel(where, i) }, { label: 'Ajouter un séparateur après', fn: () => { QB[where].splice(i + 1, 0, '-'); qbSave(); qbRender(); } }, '-');
+  items.push({ label: 'Rétablir les raccourcis par défaut', fn: () => { QB[where] = QB_DEF[where].slice(); qbSave(); qbRender(); } }, { label: 'Vider cette barre', fn: () => { QB[where] = []; qbSave(); qbRender(); }, off: !QB[where].length }, '-', { label: 'Exporter les barres…', fn: qbExport }, { label: 'Importer des barres…', fn: qbImport }, '-', { label: 'Masquer les barres de raccourcis', fn: () => qbSet(false) });
+  cmOpen(items, e.clientX, e.clientY, tr('Barres de raccourcis'));
+}
+(function qbInit() {
+  qbLoad(); const T = $('#qbTop'), Sd = $('#qbSide'); if (!T) return;
+  for (const el of [T, Sd]) {
+    el.addEventListener('contextmenu', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); qbBarMenu(e, el === T ? 'top' : 'side', b ? +b.dataset.i : null); });
+    el.addEventListener('dragstart', e => { const b = e.target.closest('[data-i]'); if (!b) return; e.dataTransfer.setData('text/x-copo-qb', b.dataset.w + ':' + b.dataset.i); e.dataTransfer.effectAllowed = 'move'; b.classList.add('drag'); });
+    el.addEventListener('dragend', () => el.querySelectorAll('.drag').forEach(x => x.classList.remove('drag')));
+    el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('text/x-copo-qb')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } });
+    el.addEventListener('drop', e => { const d = e.dataTransfer.getData('text/x-copo-qb'); if (!d) return; e.preventDefault(); const [fw, fi] = d.split(':'), tw = el === T ? 'top' : 'side', side = tw === 'side';
+      const kids = [...el.querySelectorAll('[data-i]')]; let ti = QB[tw].length; for (const c of kids) { const r = c.getBoundingClientRect(); if (side ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2) { ti = +c.dataset.i; break; } } qbMove(fw, +fi, tw, ti); });
+  }
+  /* clic droit sur un bouton du panneau : l'ajouter à une barre */
+  document.addEventListener('contextmenu', e => { if (!e.target.closest || matchMedia('(max-width:900px)').matches) return; const b = e.target.closest('.pane button'); if (!b) return; const k = qbKey(b); if (!k) return; e.preventDefault();
+    cmOpen([{ label: 'Ajouter à la barre du haut', fn: () => qbAdd(k, 'top'), off: QB.on && QB.top.includes(k) }, { label: 'Ajouter à la barre latérale', fn: () => qbAdd(k, 'side'), off: QB.on && QB.side.includes(k) }], e.clientX, e.clientY, tr('Barres de raccourcis')); }, true);
+  const c = $('#cfgQbar'); if (c) { c.checked = QB.on; c.onchange = () => qbSet(c.checked); }
+  matchMedia('(max-width:900px)').addEventListener('change', qbRender);
+  if (typeof setLang === 'function') { const sl = setLang; setLang = async l => { await sl(l); qbRender(); }; }
+  setTimeout(qbRender, 0);
+})();

@@ -722,3 +722,23 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 
 /* 1.644 : calque de bridage */
 .layer .lclampv{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp-6);padding:var(--sp-2) 0 var(--sp-2) var(--sp-26);font-size:var(--fs-12);color:#e8912d}.layer .lclampv svg{width:15px;height:15px}.layer .lclampv input{width:62px;height:24px;padding:0 var(--sp-6)}
+
+/* barres de raccourcis (issue 106) */
+.stage.qb{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+.stage.qb>.qtop{grid-column:1/-1;grid-row:1}.stage.qb>.optbar{grid-column:1/-1;grid-row:2}.stage.qb>.qside{grid-column:1;grid-row:3}.stage.qb>.views{grid-column:2;grid-row:3}
+.qbar{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-6);background:var(--raised);border-bottom:1px solid var(--line);min-height:40px;overflow:auto;scrollbar-width:thin}
+.qbar[hidden]{display:none}
+.qbar.qside{flex-direction:column;border-bottom:0;border-right:1px solid var(--line);padding:var(--sp-6) var(--sp-3);min-height:0}
+.qbar:empty::before{content:"⋯";color:var(--muted);padding:0 var(--sp-8)}
+.qbar button{flex:none;min-width:34px;height:34px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:var(--r-6);background:transparent;color:var(--ink);cursor:pointer}
+.qbar button.txt{padding:0 var(--sp-8);font:inherit;font-size:var(--fs-12-5,12.5px);white-space:nowrap}
+.qbar.qside button.txt{width:100%;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+.qbar button:hover:not(:disabled){background:var(--white-07)}
+.qbar button[aria-pressed="true"]{background:var(--accent-soft,var(--white-07));color:var(--accent);border-color:var(--accent)}
+.qbar button:disabled{opacity:.35;cursor:default}
+.qbar button.drag,.qbar .qsep.drag{opacity:.3}
+.qbar svg{width:20px;height:20px}
+.qbar svg.rico{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.qbar .qsep{flex:none;width:1px;height:22px;margin:0 var(--sp-4);background:var(--muted);opacity:.45;cursor:grab}
+.qbar.qside .qsep{width:22px;height:1px;margin:var(--sp-4) 0}
+:root[data-theme="light"] .qbar button:hover:not(:disabled){background:var(--panel)}
