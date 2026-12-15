@@ -36,7 +36,7 @@ const CAS = {
   'vrais-arcs': ['grbl'], // arcs du dessin (bombé), 1.485
   'boite-filetee': ['grbl'], filetage: ['grbl'], 'dome-vcarve-projete': ['grbl'],
   'inlay-e': ['grbl'], 'inlay-javelot-10deg': ['grbl'], 'inlay-javelot-bezier': ['grbl'], 'soleil2-inlay': ['grbl'],
-  'oeuf-ebauche': ['grbl'], // ébauche de relief zone par zone, niveaux Z et balayage 3D (1.673)
+  'oeuf-ebauche': ['grbl'], 'zones-origines': ['grbl', 'linuxcnc'], // origines G55 et pause, défilement en Y en 3 zones, zone 2 avec goupilles (1.674) // ébauche de relief zone par zone, niveaux Z et balayage 3D (1.673)
 };
 // heure figée pendant la production du G-code (certains post-processeurs Vectric écrivent la date)
 const HEURE_FIXE = '2026-01-01T12:00:00';
@@ -58,7 +58,8 @@ async function gcodeDansLaPage(txt, posts, heureFixe) {
     };
     try {
       const tps = gcTps();
-      return posts.map(p => makeGcode(tps, S.tools, S.stock, machine(p)));
+      /* origines de travail et zones (1.674) : comme l'onglet G-code ; zone choisie : stock.tile.zoneTest (sinon la première) */
+      return posts.map(p => makeGcode(typeof gcPrep === 'function' ? gcPrep(tps, S.stock, S.tools, machine(p), (S.stock.tile && S.stock.tile.zoneTest) || 0) : tps, S.tools, S.stock, machine(p)));
     } finally { globalThis.Date = VraieDate; }
   };
   const erreurs = () => S.tps.filter(t => t.err).map(t => t.name + ' : ' + t.err);

@@ -160,6 +160,7 @@ footer p{max-width:none}
       <li><a href="#fr-circuit">Circuit imprimé (Gerber)</a></li>
       <li><a href="#fr-imbrication">Imbrication</a></li>
       <li><a href="#fr-double">Double face</a></li>
+      <li><a href="#fr-zones">Origines, grandes pièces</a></li>
       <li><a href="#fr-vues">Vues 2D et 3D</a></li>
       <li><a href="#fr-3d">Aperçu 3D</a></li>
       <li><a href="#fr-gcode">G-code</a></li>
@@ -175,7 +176,7 @@ footer p{max-width:none}
       <span class="eyebrow">FAO 2D pour CNC · dans le navigateur</span>
       <h1>COPO</h1>
       <p class="lede">COPO dessine vos pièces en vectoriel, calcule les parcours d'outils (profil, poche, V-carving, perçage) et écrit le G-code pour votre machine. Tout se passe dans le navigateur, sans installation et sans compte.</p>
-      <ul class="meta"><li>Version 1.673</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
+      <ul class="meta"><li>Version 1.674</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
       <div class="links">
         <a href="https://gbulleryahen-hash.github.io/copo/"><b>Ouvrir l'application</b><span>https://gbulleryahen-hash.github.io/copo/</span></a>
         <a href="https://github.com/gbulleryahen-hash/copo"><b>Dépôt GitHub (code, téléchargement)</b><span>https://github.com/gbulleryahen-hash/copo</span></a>
@@ -567,6 +568,21 @@ X74.36 A14.181</pre>
     <p><span class="ui">Dessin › Imbrication…</span> ouvre le bloc dans l'onglet Dessin. Sélectionnez les pièces (sans sélection, tout le dessin est pris) et réglez le nombre d'exemplaires, l'espacement, la marge du panneau, les rotations permises et la précision. COPO place les pièces selon leur forme réelle, les plus grandes d'abord, le plus en bas à gauche possible. Un groupe ou un texte reste d'un bloc. Les pièces qui ne tiennent pas restent sélectionnées et le taux d'occupation du panneau s'affiche.</p>
     <div class="note"><p>Pour du détourage, prenez un espacement au moins égal au diamètre de la fraise. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule l'imbrication si le résultat ne convient pas.</p></div>
 
+    <h2 id="fr-zones">Plusieurs origines et pièce plus grande que la machine</h2>
+    <p>Ces réglages sont cachés tant que la case <span class="ui">Paramètres › Général › Fonctions avancées</span> n’est pas cochée (ils réapparaissent si le projet les utilise).</p>
+    <h3>Origines de travail (G54 à G59)</h3>
+    <p>Onglet <span class="ui">Projet › Origines de travail › Ajouter une origine</span> : O2, O3… sont placées par rapport à O1, l’origine du projet (décalage X et Y). Chaque origine a un code <code>G54</code> à <code>G59</code>, ou <em>Pause</em> : le programme s’arrête (<code>M0</code>) pour que vous refassiez l’origine à la main à cet endroit. Dans la fenêtre d’un parcours, la liste <span class="ui">Origine</span> choisit la sienne (le parcours n’est pas recalculé) ; ses coordonnées sont alors écrites par rapport à elle. O1 prend le code <code>G54</code> dès qu’une autre origine a un code. Exemple : deux bruts d’essences différentes pour une incrustation, la femelle en G54 et le mâle en G55. Réglez d’abord les origines sur la machine (onglet <span class="ui">Usiner</span> ou commande de la machine).</p>
+    <h3>Pièce plus grande que la machine</h3>
+    <p>Onglet <span class="ui">G-code › Pièce plus grande que la machine</span>. Les parcours sont calculés sur la pièce entière, puis coupés à la limite de chaque zone : la fraise remonte à la limite et replonge au même endroit dans la zone suivante. Chaque zone a son G-code, écrit par rapport à son propre départ ; la simulation montre toujours la pièce entière.</p>
+    <ul>
+      <li><strong>Défilement en Y</strong> (ou en X) : une seule pièce qu’on fait glisser vers l’avant (ou vers la gauche) entre deux zones, sans refaire l’origine XY. La liste des zones donne de combien la faire glisser ; l’en-tête du G-code de chaque zone le rappelle.</li>
+      <li><strong>Tuiles séparées</strong> : des morceaux de matière indépendants en X et en Y, chacun avec son origine.</li>
+      <li><strong>Longueur de zone</strong> : <span class="ui">Longueur selon la course de la machine</span> la calcule d’après la course de la machine choisie, moins le recouvrement et une marge pour la fraise. COPO prévient si une zone demande plus que la course.</li>
+      <li><strong>Recouvrement</strong> : bande usinée par les deux zones de part et d’autre d’une limite, pour rattraper un brut replacé un peu de travers.</li>
+      <li><strong>Goupilles de recalage</strong> (défilement) : pendant chaque zone, la fraise perce à travers le brut jusque dans le martyr les trous qui serviront à replacer le brut pour la zone suivante. Avant chaque zone suivante, glissez des goupilles (tourillons, tiges) dans les trous du martyr à travers ceux du brut, puis serrez. Les positions sont à placer dans les chutes, hors du dessin (cercles sur le dessin).</li>
+      <li>La liste <span class="ui">Zone</span> de la section <span class="ui">Sortie</span> choisit le G-code affiché, enregistré et envoyé à la machine (onglet <span class="ui">Usiner</span>). <span class="ui">Un fichier par parcours…</span> écrit chaque fichier pour chaque zone (préfixe <code>Z1_</code>, <code>Z2_</code>…).</li>
+    </ul>
+
     <h2 id="fr-double">Usinage double face</h2>
     <ol>
       <li>Mettez les vecteurs de la face du dessous sur un calque réglé sur <strong>F2</strong> (bouton F1/F2 dans la liste des calques). Dessinez-les vus du dessus, par transparence.</li>
@@ -793,6 +809,7 @@ M30</pre>
       <li><a href="#en-circuit">Circuit board (Gerber)</a></li>
       <li><a href="#en-nesting">Nesting</a></li>
       <li><a href="#en-double">Double-sided</a></li>
+      <li><a href="#en-zones">Origins, large parts</a></li>
       <li><a href="#en-views">2D and 3D views</a></li>
       <li><a href="#en-3d">3D preview</a></li>
       <li><a href="#en-gcode">G-code</a></li>
@@ -808,7 +825,7 @@ M30</pre>
       <span class="eyebrow">2D CAM for CNC · in the browser</span>
       <h1>COPO</h1>
       <p class="lede">COPO draws your parts as vectors, calculates toolpaths (profile, pocket, V-carving, drilling) and writes the G-code for your machine. Everything runs in the browser, with no installation and no account.</p>
-      <ul class="meta"><li>Version 1.673</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
+      <ul class="meta"><li>Version 1.674</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
       <div class="links">
         <a href="https://gbulleryahen-hash.github.io/copo/"><b>Open the app</b><span>https://gbulleryahen-hash.github.io/copo/</span></a>
         <a href="https://github.com/gbulleryahen-hash/copo"><b>GitHub repository (code, download)</b><span>https://github.com/gbulleryahen-hash/copo</span></a>
@@ -1199,6 +1216,21 @@ X74.36 A14.181</pre>
     <figure><img src="img/en-07-imbrication.webp" alt="Twelve parts nested on a 1000 × 600 mm sheet, with their cut-out toolpaths." width="1800" height="1125" loading="lazy"><figcaption>Four parts in three copies on a 1000 × 600 mm sheet. The L shapes interlock and the copies join the toolpaths of the original parts.</figcaption></figure>
     <p><span class="ui">Drawing › Nesting…</span> opens the block in the Drawing tab. Select the parts (with no selection, the whole drawing is used) and set the number of copies, the spacing, the sheet margin, the allowed rotations and the precision. COPO places the parts following their true shape, largest first, as far down and left as possible. A group or a text stays in one block. Parts that do not fit stay selected, and the sheet usage is shown.</p>
     <div class="note"><p>For cut-outs, use a spacing at least equal to the tool diameter. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the nesting if you don't like the result.</p></div>
+
+    <h2 id="en-zones">Several origins and parts larger than the machine</h2>
+    <p>These settings are hidden until <span class="ui">Settings › General › Advanced features</span> is ticked (they come back if the project uses them).</p>
+    <h3>Work origins (G54 to G59)</h3>
+    <p><span class="ui">Project › Work origins › Add an origin</span>: O2, O3… are placed relative to O1, the project origin (X and Y offset). Each origin has a <code>G54</code> to <code>G59</code> code, or <em>Pause</em>: the program stops (<code>M0</code>) so you set the origin by hand at that spot. In a toolpath window, the <span class="ui">Origin</span> list picks its own (the toolpath is not recalculated); its coordinates are then written relative to it. O1 gets <code>G54</code> as soon as another origin has a code. Example: two blanks of different woods for an inlay, the female in G54 and the male in G55. Set the origins on the machine first (<span class="ui">Machine</span> tab or the machine controller).</p>
+    <h3>Part larger than the machine</h3>
+    <p><span class="ui">G-code › Part larger than the machine</span>. Toolpaths are calculated on the whole part, then cut at the limit of each zone: the cutter lifts at the limit and plunges again at the same spot in the next zone. Each zone has its own G-code, written relative to its own start; the simulation always shows the whole part.</p>
+    <ul>
+      <li><strong>Feed-through in Y</strong> (or X): a single part slid forward (or to the left) between two zones, without setting the XY origin again. The zone list gives how far to slide it; the header of each zone’s G-code repeats it.</li>
+      <li><strong>Separate tiles</strong>: independent pieces of material in X and Y, each with its own origin.</li>
+      <li><strong>Zone length</strong>: <span class="ui">Length from the machine travel</span> works it out from the travel of the chosen machine, minus the overlap and a margin for the cutter. COPO warns if a zone needs more than the travel.</li>
+      <li><strong>Overlap</strong>: band machined by both zones on each side of a limit, to make up for stock placed slightly off.</li>
+      <li><strong>Registration pins</strong> (feed-through): during each zone, the cutter drills through the stock into the spoilboard the holes used to place the stock for the next zone. Before each next zone, slide pins (dowels, rods) into the spoilboard holes through those of the stock, then clamp. Put the positions in the waste, away from the design (circles on the drawing).</li>
+      <li>The <span class="ui">Zone</span> list in the <span class="ui">Output</span> section picks the G-code shown, saved and sent to the machine (<span class="ui">Machine</span> tab). <span class="ui">One file per toolpath…</span> writes each file for each zone (prefix <code>Z1_</code>, <code>Z2_</code>…).</li>
+    </ul>
 
     <h2 id="en-double">Double-sided machining</h2>
     <ol>

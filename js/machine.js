@@ -402,7 +402,8 @@ function jogStop() { if (!jogging) return; jogging = null; rt('\x85'); }
 function progGcode() {
   const tps = S.tps.filter(t => t.visible && !t.err && t.moves && t.moves.length), f1 = tps.filter(t => t.face !== 2 && U.face !== 2), f2 = tps.filter(t => t.face === 2 && U.face === 2);
   const M0 = machineEff(); const Mg = { ...M0, post: M0.post === 'grblhal' ? 'grblhal' : 'grbl', tcMode: 'cmd', tcA: 'T', tcN: true, tcB: ' M6', comments: true, cycles: false };
-  return { g: makeGcode(f1.concat(f2), S.tools, S.stock, Mg), tps: f1.concat(f2) };
+  const P = typeof gcPrepUI === 'function' ? gcPrep(f1.concat(f2), S.stock, S.tools, Mg, S.ui.gcZone) : f1.concat(f2); /* origines et zone choisie dans l'onglet G-code (issue 58) */
+  return { g: makeGcode(P, S.tools, S.stock, Mg), tps: f1.concat(f2) };
 }
 /* ---------------- G-code d'un autre logiciel (.nc, .gcode, .ngc, .tap) ---------------- */
 let EXT = null, extInp = null, XD = null; // EXT : { name, text, id } ; XD : trajet projeté en cache pour la vue 3D

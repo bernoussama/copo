@@ -57,10 +57,14 @@ function makeGcodeVP(tps, tools, stock, M, d) {
   const list = tps.map(tp => ({ tp, tool: tools.find(t => t.id === tp.toolId) })).filter(o => o.tool && o.tp.moves && o.tp.moves.length); if (!list.length) return '';
   ctx = { tool: list[0].tool, tp: list[0].tp, tpName: list[0].tp.name, f: +list[0].tool.feed || 0, x: 0, y: 0, z: M.safeZ + oz };
   emit('HEADER'); reset();
-  let lastTool = null, lastFace = null, prev = null, pos = null, first = true;
+  let vOrg = null; let lastTool = null, lastFace = null, prev = null, pos = null, first = true;
   const pick = (k, b) => B[k] ? k : b;
+  if (tps._zone && vpGcodeLike(B) && M.comments !== false) for (const t of zoneNote(stock, tps._zone)) L.push('(' + String(typeof tr === 'function' ? tr(t) : t).replace(/[()]/g, '') + ')'); /* zones (issue 58) */
   for (const { tp, tool } of list) {
     ctx.tool = tool; ctx.tpName = tp.name; ctx.tp = tp; const fc = tp.face === 2 ? 2 : 1;
+    if (tp._org !== undefined && tp._org !== vOrg && vpGcodeLike(B)) { const code = orgCode(stock, tp._org), nm = orgName(stock, tp._org), cmt = t => { if (M.comments !== false) L.push('(' + String(typeof tr === 'function' ? tr(t) : t).replace(/[()]/g, '') + ')'); }; /* origines de travail (issue 58) */
+      if (code) { cmt(gcF('Origine {o} : {c}', { o: nm, c: code })); L.push(code); } else if (vOrg !== null || tp._org !== '') { if (lastTool !== null) L.push('M5'); cmt(gcF('ORIGINE {o} : placer la fraise sur cette origine, refaire X0 Y0 (et Z0 si besoin) puis reprendre', { o: nm })); L.push('M0'); if (lastTool !== null && spin) L.push('S' + Math.round(+tool.rpm || 0) + ' M3'); }
+      vOrg = tp._org; pos = null; prev = null; lastCore = null; }
     if (lastTool !== null) { if (tool.id !== lastTool || fc !== lastFace) { const pt = tools.find(t => t.id === lastTool); ctx.prevT = pt ? pt.num || 1 : ''; if (B.TOOLCHANGE) emit('TOOLCHANGE'); else if (vpGcodeLike(B)) { /* .pp sans changement d'outil (Vectric ferait un fichier par outil) : arrêt broche et pause */
         L.push('M5'); if (M.comments !== false) L.push('(' + String(typeof tr === 'function' ? tr('Changer l’outil') : 'Changer l’outil').replace(/[()]/g, '') + ' : T' + (tool.num || 1) + ' ' + String(tool.name || '').replace(/[()]/g, '') + ')'); L.push('M0'); lastCore = null;
         if (spin && !(B.NEW_SEGMENT || []).some(t => /\[S\]|\bM0?3\b/i.test(t))) L.push('S' + Math.round(+tool.rpm || 0) + ' M3'); emit('NEW_SEGMENT'); } else emit('NEW_SEGMENT'); reset(); } else emit('NEW_SEGMENT'); prev = null; }
@@ -168,6 +172,7 @@ function makeGcode(tps, tools, stock, M, faceMode) {
   const L = [], cm = t => { if (!M.comments) return; let c = String(typeof tr === 'function' ? tr(t) : t).replace(/[()]/g, ''); if (ISO) { c = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, ' '); if (IS.up) c = c.toUpperCase(); } L.push('(' + c + ')'); };
   cm('COPO FAO 2D'); if (ROT) cm('Cylindre L ' + nx(RT.axis === 'y' ? stock.h : stock.w) + ' x D ' + nx(Dw) + UL + ' (feuille deroulee ' + nx(stock.w) + ' x ' + nx(stock.h) + ')'); else cm('Brut ' + nx(stock.w) + ' x ' + nx(stock.h) + ' x ' + nx(stock.t) + UL);
   cm('Origine XY : ' + originLabel(stock) + ' - Z0 : ' + (ROT ? (RT.z0 === 'axis' ? 'axe du cylindre' : 'surface du cylindre') : stock.originZ === 'bottom' ? 'table' : 'dessus du brut'));
+  if (tps._zone) for (const t of zoneNote(stock, tps._zone)) cm(t); /* zones (issue 58) */
   const FL = stock.flip === 'y' ? "l'axe Y (gauche - droite)" : "l'axe X (haut - bas)", has2 = tps.some(t => t.face === 2), has1 = tps.some(t => t.face !== 2);
   if (has2 && !has1) cm('FACE 2 (dessous) - piece retournee autour de ' + FL + ', origine refaite au meme point');
   else if (has1 && has2) cm('Double face : face 1 puis pause M0 pour retourner la piece autour de ' + FL);
@@ -187,11 +192,15 @@ function makeGcode(tps, tools, stock, M, faceMode) {
   if (M.arcs !== false && !ROT && (CUS ? CP.g911 : PP.g911)) L.push('G91.1');
   if (ROT) cm('Axe rotatif : ' + (RT.axis === 'y' ? 'X' : 'Y') + ' enroule en ' + RL + ' - diametre ' + nx(Dw) + UL + ' - Z0 ' + (RT.z0 === 'axis' ? 'sur l axe' : 'a la surface'));
   if (!MAN && !CUS && !ISO) L.push('G0 Z' + nx(M.safeZ + oz));
-  let lastTool = null, curFace = null, flipTool = null, st = { g: null, x: null, y: null, z: null, f: null }, pendH = null, pendS = 0; // ISO : approche G54 + G43 H au premier mouvement après T… M6
+  let curOrg = null, curCode = null; let lastTool = null, curFace = null, flipTool = null, st = { g: null, x: null, y: null, z: null, f: null }, pendH = null, pendS = 0; // ISO : approche G54 + G43 H au premier mouvement après T… M6
   const CYC = M.cycles === undefined ? !!PP.cyc : !!M.cycles; let inCyc = false, lastCy = null; const endCyc = () => { if (inCyc) { L.push('G80'); inCyc = false; lastCy = null; st.g = null; } };
   for (const tp of tps) {
     const tool = tools.find(t => t.id === tp.toolId); if (!tool || !tp.moves || !tp.moves.length) continue;
     const fc = tp.face === 2 ? 2 : 1;
+    if (tp._org !== undefined && tp._org !== curOrg) { const code = orgCode(stock, tp._org), nm = orgName(stock, tp._org); /* origines de travail (issue 58) */
+      if (code) { if (curOrg !== null && (st.z === null || nx(st.z) !== nx(M.safeZ + oz))) L.push('G0 Z' + nx(M.safeZ + oz)); cm(gcF('Origine {o} : {c}', { o: nm, c: code })); L.push(code); curCode = code; }
+      else if (curOrg !== null || tp._org !== '') { L.push(MAN ? G53 : 'G0 Z' + nx(M.safeZ + oz)); if (lastTool !== null) { L.push('M5'); flipTool = lastTool; lastTool = null; } cm(gcF('ORIGINE {o} : placer la fraise sur cette origine, refaire X0 Y0 (et Z0 si besoin) puis reprendre', { o: nm })); L.push('M0'); curCode = null; }
+      curOrg = tp._org; st = { g: null, x: null, y: null, z: null, f: null }; }
     if (curFace !== null && fc !== curFace) { L.push(MAN ? G53 : 'G0 Z' + nx(M.safeZ + oz)); L.push('M5'); flipTool = lastTool; L.push('G0 X0 Y0'); cm('RETOURNER LA PIECE autour de ' + FL + ', refaire X0 Y0 Z0 puis reprendre'); L.push('M0'); lastTool = null; st = { g: null, x: null, y: null, z: null, f: null }; }
     if (curFace !== fc) { if (!ROT) cm(fc === 2 ? '=== FACE 2 (dessous) ===' : '=== FACE 1 (dessus) ==='); curFace = fc; }
     if (lastTool !== tool.id) {
@@ -216,7 +225,7 @@ function makeGcode(tps, tools, stock, M, faceMode) {
     cm('Parcours : ' + tp.name);
     const PG = tp.p && tp.p.follow && !ROT && tp.face !== 2 ? probeGrid() : null, FM = PG ? followMoves(tp.moves, PG, ox, oy) : null; if (PG) { cm('Suit la surface palpée « ' + PG.name + ' » (zéro Z à faire sur la pièce en X0 Y0)'); if (FM.outN) cm('ATTENTION : ' + FM.outN + ' point(s) hors de la zone palpée (surface prolongée à plat)'); }
     for (const m of mergeLines(FM || (M.arcs === false || ROT ? tp.moves : fitArcs(tp.moves, 0.015)), gcTolTp(M, tp))) {
-      if (pendH !== null && m.g !== 4) { const X = (m.cy ? m.cy.x : m.x) - ox, Y = (m.cy ? m.cy.y : m.y) - oy, Zs = M.safeZ + oz; L.push('G0 G90 G54 ' + cX(X) + ' ' + cY(Y)); L.push('S' + pendS + ' M3'); L.push('G43 H' + String(pendH).padStart(2, '0') + ' Z' + nx(Zs)); if (ISOP.cool) L.push(ISOP.cool); st = { g: 0, x: X, y: Y, z: Zs, f: null }; pendH = null; }
+      if (pendH !== null && m.g !== 4) { const X = (m.cy ? m.cy.x : m.x) - ox, Y = (m.cy ? m.cy.y : m.y) - oy, Zs = M.safeZ + oz; L.push('G0 G90 ' + (curCode || 'G54') + ' ' + cX(X) + ' ' + cY(Y)); L.push('S' + pendS + ' M3'); L.push('G43 H' + String(pendH).padStart(2, '0') + ' Z' + nx(Zs)); if (ISOP.cool) L.push(ISOP.cool); st = { g: 0, x: X, y: Y, z: Zs, f: null }; pendH = null; }
       if (CYC && m.cy) {
         if (m.cy === lastCy) continue;
         const c = m.cy, zc = M.clearZ + oz;
@@ -317,3 +326,88 @@ function moveStats(moves, rapid, acc) { if (!(acc > 0)) return moveStatsFlat(mov
 function moveStatsFlat(moves, rapid) { let t = 0, cut = 0, px = null, py, pz; for (const m of moves) { if (m.g === 4) { t += (m.p || 0) / 60; continue; } if (px !== null) { const d = Math.hypot(m.x - px, m.y - py, m.z - pz); if (m.g === 0) t += d / rapid; else { t += d / m.f; cut += d; } } px = m.x; py = m.y; pz = m.z; } return { min: t, cut }; }
 /*CORE-END*/
 /*NODES-START*/
+
+/* ---------- origines de travail et zones (issue 58, 1.674) ----------
+   Origines : O1 = l'origine du projet ; O2, O3… décalées de dx, dy (mm) par rapport à O1, chacune avec un code G54 à G59, ou une pause pour la refaire à la main.
+   Chaque parcours choisit son origine (tp.org) : ses coordonnées sont écrites par rapport à elle.
+   Zones : pièce plus grande que la machine, usinée en plusieurs fois en faisant glisser le brut (défilement en X ou en Y) ou en tuiles séparées (X et Y).
+   Les parcours sont calculés sur la pièce entière, puis coupés à la limite de chaque zone (remontée, puis replongée au même endroit dans la zone suivante),
+   avec un recouvrement ; chaque zone est écrite par rapport à son propre départ. En option, des trous de goupilles percés à travers le brut jusque dans le martyr
+   pendant une zone servent à replacer le brut exactement pour la suivante. Rien ne change sans origine ajoutée ni zones. */
+function orgList(st) { return st && Array.isArray(st.orgs) ? st.orgs : []; }
+function orgOf(st, id) { return id ? orgList(st).find(o => o.id === id) || null : null; }
+function orgName(st, id) { const o = orgOf(st, id); return o ? (o.name || 'O' + (orgList(st).indexOf(o) + 2)) : 'O1'; }
+function tileOn(st) { const T = st && st.tile; return !!(T && T.on && ['x', 'y', 'xy'].includes(T.mode) && +T.len > 0); }
+/* découpe d'un axe de longueur Lt en zones de longueur len (la plus petite en premier si demandé) */
+function tileAxis(Lt, len, ov, small1st) { len = Math.max(1, +len || 0); ov = Math.max(0, +ov || 0); const n = Math.max(1, Math.ceil(Lt / len - 1e-9)), rest = Lt - (n - 1) * len, sz = [];
+  for (let k = 0; k < n; k++) sz.push(n === 1 ? Lt : small1st ? (k === 0 ? rest : len) : (k === n - 1 ? rest : len));
+  const Z = []; let a = 0; sz.forEach((s, k) => { const lo = k ? a - ov : -Infinity, hi = k === n - 1 ? Infinity : a + s; Z.push({ k, a, b: a + s, lo, hi, s: k ? a - ov : 0 }); a += s; }); return Z; }
+function tileZones(st) {
+  if (!tileOn(st)) return null; const T = st.tile, ov = Math.max(0, +T.ov || 0), m = T.mode, sm = !!T.small1st;
+  const AX = m === 'y' ? [{ k: 0, a: 0, b: st.w, lo: -Infinity, hi: Infinity, s: 0 }] : tileAxis(st.w, T.len, ov, sm),
+    AY = m === 'x' ? [{ k: 0, a: 0, b: st.h, lo: -Infinity, hi: Infinity, s: 0 }] : tileAxis(st.h, m === 'xy' ? (+T.len2 > 0 ? T.len2 : T.len) : T.len, ov, sm), Z = [];
+  for (const y of AY) for (const x of AX) Z.push({ i: Z.length, ix: x.k, iy: y.k, R: { x0: x.lo, x1: x.hi, y0: y.lo, y1: y.hi }, A: { x0: x.a, x1: x.b, y0: y.a, y1: y.b }, sx: x.s, sy: y.s });
+  const n = Z.length; Z.forEach((z, i) => { z.n = n; const p = Z[i - 1]; z.dx = p ? z.sx - p.sx : 0; z.dy = p ? z.sy - p.sy : 0; z.pins = []; });
+  /* goupilles (défilement seulement) : trous en position locale fixe yp ; la zone k perce aussi ceux de la zone k+1 */
+  const P = T.pins || {}; if (P.on && m !== 'xy' && n > 1) { const pos = (Array.isArray(P.pos) ? P.pos : []).map(Number).filter(v => isFinite(v)), yp = +P.at > 0 ? +P.at : Math.max(ov / 2, (+P.d || 6) / 2 + 1);
+    Z.forEach((z, i) => { const at = []; if (i === 0) at.push(yp); if (i < n - 1) at.push(Z[i + 1][m === 'y' ? 'sy' : 'sx'] + yp); for (const u of at) for (const v of pos) z.pins.push(m === 'y' ? { x: v, y: u } : { x: u, y: v }); }); }
+  return Z;
+}
+/* arcs G2/G3 d'un parcours en segments (avant la découpe) */
+function tileLin(moves) { const out = []; let P = null;
+  for (const m of moves) { if (m.g === 4 || m.x === undefined) { out.push(m); continue; }
+    if ((m.g === 2 || m.g === 3) && P) { const cx = P[0] + m.i, cy = P[1] + m.j, r = Math.hypot(m.i, m.j), a0 = Math.atan2(P[1] - cy, P[0] - cx); let sw = Math.atan2(m.y - cy, m.x - cx) - a0; if (m.g === 2) { if (sw >= -1e-9) sw -= 2 * Math.PI; } else if (sw <= 1e-9) sw += 2 * Math.PI;
+      const n = Math.max(2, Math.ceil(Math.abs(sw) * r / 0.3), Math.ceil(Math.abs(sw) / 0.09)); for (let k = 1; k <= n; k++) { const a = a0 + sw * k / n; out.push({ g: 1, f: m.f, x: k === n ? m.x : cx + r * Math.cos(a), y: k === n ? m.y : cy + r * Math.sin(a), z: P[2] + (m.z - P[2]) * k / n }); } }
+    else out.push(m); P = [m.x, m.y, m.z]; }
+  return out; }
+/* découpe des mouvements à la zone R : la fraise remonte en zr à la limite et redescend (en avance de plongée) à l'entrée suivante */
+function tileClip(moves, R, zr, pf) {
+  const out = [], e = 1e-7, inPt = (x, y) => x >= R.x0 - e && x <= R.x1 + e && y >= R.y0 - e && y <= R.y1 + e;
+  const clip = (a, b) => { let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1]; for (const [p, q] of [[-dx, a[0] - R.x0], [dx, R.x1 - a[0]], [-dy, a[1] - R.y0], [dy, R.y1 - a[1]]]) { if (!isFinite(q)) continue; if (Math.abs(p) < 1e-12) { if (q < -e) return null; continue; } const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } } return t1 - t0 < -1e-12 ? null : [t0, t1]; };
+  const at = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  let P = null, inside = false;
+  const up = Q => { if (Q[2] < zr - 1e-9) out.push({ g: 0, x: Q[0], y: Q[1], z: zr }); inside = false; };
+  const enter = (E, g) => { out.push({ g: 0, x: E[0], y: E[1], z: Math.max(zr, E[2]) }); if (E[2] < zr - 1e-9) out.push(g === 0 ? { g: 0, x: E[0], y: E[1], z: E[2] } : { g: 1, x: E[0], y: E[1], z: E[2], f: pf }); inside = true; };
+  for (const m of tileLin(moves)) {
+    if (m.g === 4 || m.x === undefined) { if (inside) out.push(m); continue; }
+    const Q = [m.x, m.y, m.z], cyOk = !m.cy || inPt(m.cy.x, m.cy.y);
+    if (!P) { if (inPt(Q[0], Q[1])) { const mm = { ...m }; if (!cyOk) delete mm.cy; if (Q[2] < zr - 1e-9) enter(Q, m.g); else { out.push(mm); inside = true; } } P = Q; continue; }
+    const c = clip(P, Q); if (!c) { if (inside) up(P); P = Q; continue; }
+    const A = at(P, Q, c[0]), B = at(P, Q, c[1]);
+    if (!inside || c[0] > 1e-9) { if (inside) up(P); enter(A, m.g); }
+    const mm = { ...m, x: B[0], y: B[1], z: B[2] }; if (!cyOk || c[0] > 1e-9 || c[1] < 1 - 1e-9) delete mm.cy; if (Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) > 1e-9 || !(c[0] > 1e-9)) out.push(mm);
+    if (c[1] < 1 - 1e-9) up(B); P = Q;
+  }
+  if (inside && P && P[2] < zr - 1e-9) out.push({ g: 0, x: P[0], y: P[1], z: zr });
+  return out.some(m => m.g === 1 || m.g === 2 || m.g === 3) ? out : [];
+}
+function tileShift(moves, dx, dy) { if (!dx && !dy) return moves; return moves.map(m => { if (m.x === undefined) return m; const r = { ...m, x: m.x - dx, y: m.y - dy }; if (m.cy) r.cy = { ...m.cy, x: m.cy.x - dx, y: m.cy.y - dy }; return r; }); }
+/* trous de goupilles : perçage débourré si le trou fait le diamètre de la fraise, sinon hélice */
+function tilePinMoves(holes, tool, st, P, zr) {
+  const D = +tool.dia || 6, d = Math.max(D, +P.d || D), zb = -((+st.t || 0) + Math.max(0, +P.spoil || 0)), fz = +tool.plunge || (+tool.feed || 600) / 3, f = +tool.feed || 600, q = Math.max(0.5, Math.min(D, 3)), out = [];
+  for (const h of holes) {
+    if (d <= D + 0.05) { out.push({ g: 0, x: h.x, y: h.y, z: zr }); let z = 0; while (z > zb + 1e-9) { const z2 = Math.max(zb, z - q); if (z < 0) out.push({ g: 0, x: h.x, y: h.y, z: z + 0.5 }); out.push({ g: 1, x: h.x, y: h.y, z: z2, f: fz }); out.push({ g: 0, x: h.x, y: h.y, z: zr }); z = z2; } }
+    else { const r = (d - D) / 2, pitch = Math.max(0.3, Math.min(D / 2, 1.5)), stp = Math.PI / 18; out.push({ g: 0, x: h.x + r, y: h.y, z: zr }); out.push({ g: 0, x: h.x + r, y: h.y, z: 0.5 });
+      let a = 0, z = 0.5; while (z > zb + 1e-9) { a += stp; z = Math.max(zb, z - pitch * stp / (2 * Math.PI)); out.push({ g: 1, x: h.x + r * Math.cos(a), y: h.y + r * Math.sin(a), z, f: a < stp * 1.5 ? fz : f }); }
+      for (let k = 1; k <= 36; k++) { a += stp; out.push({ g: 1, x: h.x + r * Math.cos(a), y: h.y + r * Math.sin(a), z: zb, f }); }
+      out.push({ g: 1, x: h.x, y: h.y, z: zb, f }); out.push({ g: 0, x: h.x, y: h.y, z: zr }); } }
+  return out; }
+/* parcours prêts pour le G-code : origine de chaque parcours, zone choisie (i), goupilles en tête ; sans origine ajoutée ni zones, les parcours tels quels */
+function gcPrep(tps, st, tools, M, zi, noPins) {
+  const Z = tileZones(st), orgs = orgList(st); if (!Z && !orgs.length) return tps;
+  const z = Z ? Z[Math.max(0, Math.min(Z.length - 1, +zi || 0))] : null, zr = Math.max(2, +(M && M.clearZ) || 0, ...tps.flatMap(t => (t.moves || []).filter(m => m.g === 0 && m.z !== undefined).map(m => m.z))), out = [];
+  if (z && z.pins.length && !noPins) { const P = st.tile.pins, tool = tools.find(t => t.id === P.toolId) || (tps[0] && tools.find(t => t.id === tps[0].toolId)); if (tool) out.push({ id: '_pins', name: 'Goupilles de recalage', type: 'drill', toolId: tool.id, face: 1, p: {}, visible: true, _org: orgs.length ? '' : undefined, moves: tileShift(tilePinMoves(z.pins, tool, st, P, zr), z.sx, z.sy) }); }
+  for (const tp of tps) { const o = orgOf(st, tp.org); let mv = tp.moves || [];
+    if (z) { const tool = tools.find(t => t.id === tp.toolId), pf = tool ? +tool.plunge || (+tool.feed || 600) / 3 : 200; mv = tileClip(mv, z.R, zr, pf); if (!mv.length) continue; }
+    const dx = (z ? z.sx : 0) + (o ? +o.dx || 0 : 0), dy = (z ? z.sy : 0) + (o ? +o.dy || 0 : 0);
+    out.push({ ...tp, moves: tileShift(mv, dx, dy), _org: orgs.length ? (o ? o.id : '') : undefined }); }
+  if (z) out._zone = z; return out; }
+/* code G54…G59 (ou pause) d'une origine ; O1 = G54 dès qu'une autre origine a un code */
+const gcF = (t, o) => typeof trf === 'function' ? trf(t, o) : t.replace(/\{(\w+)\}/g, (m, k) => o[k]);
+function orgCode(st, id) { const o = orgOf(st, id); if (o) return /^G5[4-9]$/.test(o.wcs) ? o.wcs : ''; return orgList(st).some(x => /^G5[4-9]$/.test(x.wcs)) ? (/^G5[4-9]$/.test(st.wcs) ? st.wcs : 'G54') : ''; }
+function zoneNote(st, z) { if (!z) return []; const T = st.tile, F = (t, o) => typeof trf === 'function' ? trf(t, o) : t.replace(/\{(\w+)\}/g, (m, k) => o[k]), Y = T.mode === 'y', L = [F('ZONE {i} / {n}', { i: z.i + 1, n: z.n }) + ' - ' + (T.mode === 'xy' ? F('tuile colonne {c} rangee {r}', { c: z.ix + 1, r: z.iy + 1 }) : F(Y ? 'defilement en Y' : 'defilement en X', {}))];
+  if (T.mode === 'xy') L.push(F('Tuile separee : placer son brut, origine X0 Y0 comme pour la premiere', {}));
+  else if (z.i === 0) L.push(F('Brut a sa place de depart, origine X0 Y0 Z0 comme d habitude', {}));
+  else L.push(F(Y ? 'Faire glisser le brut de {d} mm vers -Y (avant) depuis la zone {p} (total {t} mm), sans refaire l origine XY' : 'Faire glisser le brut de {d} mm vers -X (gauche) depuis la zone {p} (total {t} mm), sans refaire l origine XY', { d: nf(Y ? z.dy : z.dx), p: z.i, t: nf(Y ? z.sy : z.sx) }));
+  if (z.pins.length) L.push(F(z.i === 0 ? 'Goupilles : trous perces a travers le brut jusque dans le martyr (garder ceux du martyr)' : 'Goupilles : remettre les goupilles dans les trous du martyr a travers ceux du brut avant de serrer', {}));
+  return L; }

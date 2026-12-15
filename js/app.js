@@ -19,7 +19,7 @@ function tpDuplicate(tp) {
   const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
   const c = cp(src), cs = kids.map(k => { const q = cp(k); q.vclrOf = c.id; return q; }), last = Math.max(...[src, ...kids].map(x => S.tps.indexOf(x)));
   S.tps.splice(last + 1, 0, c, ...cs); S.activeTp = c.id; commit(false); gcDirty = true; renderTpList();
-  S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1) }); ilFormIn(c, S.form); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
+  S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1), org: c.org || '' }); ilFormIn(c, S.form); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
   renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin'); toast(trf('Parcours dupliqué : « {n} ». Changez l’outil ou les réglages, puis appliquez.', { n: c.name }));
 }
 function tpAutoName(fn, layer, tool, face, except) { const F = TPN_FN[LANG === 'fr' ? 'fr' : 'en']; let b = (face === 2 ? 'F2_' : '') + layer + '_' + (F[fn] || fn) + '_' + tpnTool(tool), nm = b, k = 2; while (S.tps.some(x => x !== except && x.name === nm)) nm = b + '_' + k++; return nm; }
@@ -172,6 +172,7 @@ function render() {
   drawRelief(C);
   drawImages(C);
   drawRotGuides(C);
+  if (typeof drawZonesOrgs === 'function') drawZonesOrgs(C); /* origines O2… et zones (issue 58) */
   // repères
   ctx.strokeStyle = C.guide; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); ctx.beginPath();
   for (const gx of S.guides.x) { const X = Math.round(sx(gx)) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, H); } /* bloqués : voir drawGuideLocks */
@@ -853,7 +854,7 @@ function histEntry(prev) {
 }
 const histText = e => e.p.length === 1 ? e.p[0] : e.p.join('');
 function histSame(a, b) { if (!a || !b) return false; if (a.p.length === b.p.length && a.p.every((x, i) => x === b.p[i])) return true; if (a.p.length > 1 && b.p.length > 1) return false; /* deux états découpés de la même façon : morceaux différents = états différents */ return (b.full || histText(b)) === (a.full || histText(a)); }
-function tpDef(t) { return { id: t.id, name: t.name, type: t.type, toolId: t.toolId, shapeIds: t.shapeIds, ...(t.relIds && t.relIds.length ? { relIds: t.relIds } : {}), p: t.p, visible: t.visible, face: t.face === 2 ? 2 : 1,
+function tpDef(t) { return { id: t.id, name: t.name, type: t.type, toolId: t.toolId, shapeIds: t.shapeIds, ...(t.org ? { org: t.org } : {}), ...(t.relIds && t.relIds.length ? { relIds: t.relIds } : {}), p: t.p, visible: t.visible, face: t.face === 2 ? 2 : 1,
   /* liens à garder (avant 1.467 ils étaient perdus à l'enregistrement et à l'annulation) : dégagement rattaché à sa gravure ou à sa poche, vecteurs créés par le parcours, nom figé */
   ...(t.vclrOf ? { vclrOf: t.vclrOf, clrIdx: t.clrIdx || 0 } : {}), ...(t.ownShapes ? { ownShapes: true } : {}), ...(t.nameAuto === false ? { nameAuto: false } : {}) }; }
 /* fichiers enregistrés avant 1.467 : les dégagements avaient perdu leur lien ; on les rattache au parcours qui les suit (même ordre que vclrSync) */

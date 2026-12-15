@@ -58,6 +58,7 @@ L'heure est figée pendant la production du G-code (certains post-processeurs Ve
 | `boite-filetee`, `filetage` | filetage intérieur, boîte filetée (issue 32) | GRBL |
 | `dome-vcarve-projete` | relief (dôme) et V-carving projeté en plusieurs passes | GRBL |
 | `plateau3-femelle` | plateau d'un utilisateur (avec son accord) : poches, profils, V-carving, rectangle arrondi en G2 | — (parcours et simulation) |
+| `zones-origines` | l'exemple avec deux origines (O2 en G55, O3 avec pause) et un défilement en Y en 3 zones avec goupilles : G-code de la zone 2 (1.674) | GRBL, LinuxCNC |
 | `oeuf-ebauche` | œuf d'un utilisateur (avec son accord) : ébauche de relief zone par zone, en niveaux Z et en balayage 3D (1.673) | GRBL |
 | `inlay-e`, `inlay-javelot-10deg`, `inlay-javelot-bezier`, `soleil2-inlay` | incrustations en V : fraise en V, javelot 10°, javelot 30° sur courbes de Bézier, soleil (virgules) avec dégagement | GRBL |
 

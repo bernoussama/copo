@@ -33,7 +33,7 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
         if (a.dataset.a === 'down' && idx < S.tps.length - 1) { S.tps.splice(idx + 1, 0, S.tps.splice(idx, 1)[0]); commit(false); gcDirty = true; renderTpList(); }
         return; }
       let t = tp; if (t.vclrOf) { const par = S.tps.find(x => x.id === t.vclrOf); if (par) { toast(trf('Parcours lié : réglez-le dans « {n} ».', { n: par.name })); t = par; } }
-      S.editTp = t.id; S.activeTp = t.id; S.form = allowNorm({ ...newForm(), ...clone(t.p), surc: t.p.surc, type: t.type, toolId: t.toolId, name: t.name, face: String(t.face === 2 ? 2 : 1) }); ilFormIn(t, S.form);
+      S.editTp = t.id; S.activeTp = t.id; S.form = allowNorm({ ...newForm(), ...clone(t.p), surc: t.p.surc, type: t.type, toolId: t.toolId, name: t.name, face: String(t.face === 2 ? 2 : 1), org: t.org || '' }); ilFormIn(t, S.form);
       S.sel = new Set(t.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(t.relIds || []); renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin');
     };
     li.draggable = true; // glisser-déposer pour changer l'ordre (les flèches ˄ ˅ font la même chose)
@@ -272,6 +272,7 @@ function applyForm() {
     for (const k of ['ilId', 'ilRole', 'ilRel', 'ilD', 'ilE', 'ilJ', 'ilMx', 'ilFrames', 'ilStep', 'ilAllow', 'vChamfer', 'vOff']) if (tp.p && tp.p[k] !== undefined && tp.type === F.type) p[k] = tp.p[k]; // réglages posés par l'extension Incrustation : gardés quand on modifie le parcours (1.570 : aussi ceux de l'incrustation sur relief, sinon le mâle perdait le lien avec la femelle)
     const ilR = ilRoughPlan(tp, p);
     const typed = (F.name || '').trim(); if (typed && typed !== tp.name) tp.nameAuto = false;
+    { const no = F.org && orgOf(S.stock, F.org) ? F.org : ''; if ((tp.org || '') !== no) { if (no) tp.org = no; else delete tp.org; gcDirty = true; if (same && !tp.stale) { if (typed && typed !== tp.name) tp.name = typed; commit(false); renderTpList(); toast(trf('Origine du parcours : {o} (rien n’est recalculé).', { o: orgName(S.stock, no) })); return; } } } /* origine de travail (issue 58) : pas de recalcul */
     if (same && !tp.stale) { if (typed && typed !== tp.name) { tp.name = typed; commit(false); gcDirty = true; renderTpList(); toast(tr('Parcours renommé (rien n’est recalculé).')); } else toast(tr('Rien n’a changé.')); return; }
     if (ilR) ilRoughApply(tp, ilR);
     tp.face = nf; tp.type = F.type; tp.toolId = F.toolId; tp.p = p; if (ids.length || rids.length) { tp.shapeIds = ids; tp.relIds = rids; }
@@ -281,7 +282,7 @@ function applyForm() {
     computeTP(tp); fin(); return; }
   if (!ids.length && !rids.length && (F.type !== 'relief' || F.rlBound === 'sel')) { toast(F.type === 'relief' ? tr('Limite « Vecteurs sélectionnés » : sélectionnez d’abord les formes fermées dans la vue 2D.') : 'Sélectionnez d’abord les vecteurs à usiner dans la vue 2D.'); return; }
   const n = S.tps.filter(t => t.type === F.type).length + 1;
-  const fc = faceFor(F.type === 'relief' ? [] : ids), tp = { id: uid(), name: F.name || tpAutoName(tpFn(F.type, p), tpnLayer(ids, rids), S.tools.find(t => t.id === F.toolId), fc), nameAuto: !F.name, type: F.type, toolId: F.toolId, shapeIds: ids, relIds: rids, p, visible: true, face: fc };
+  const fc = faceFor(F.type === 'relief' ? [] : ids), tp = { id: uid(), name: F.name || tpAutoName(tpFn(F.type, p), tpnLayer(ids, rids), S.tools.find(t => t.id === F.toolId), fc), nameAuto: !F.name, type: F.type, toolId: F.toolId, shapeIds: ids, relIds: rids, p, visible: true, face: fc, ...(F.org && orgOf(S.stock, F.org) ? { org: F.org } : {}) };
   const fin = () => { if (!S.tps.includes(tp)) return; vclrSync(tp); restLink(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); draw(); toast(tp.stale ? tr('Calcul abandonné : les parcours concernés restent à mettre à jour.') : tp.err ? tp.err : 'Parcours calculé' + (tp.stats && tp.stats.min ? ' · ' + fmtTime(tp.stats.min) : '') + '.'); };
   S.tps.push(tp); S.activeTp = tp.id; S.editTp = tp.id; S.form.name = tp.name;
   if (!WK.off) { tp.stale = true; renderTpList(); tpRunWorker(tp).then(fin); return; }
@@ -803,7 +804,7 @@ function gcSplitOpen() {
     document.body.appendChild(w);
     w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-x]')) w.hidden = true; });
     w.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); w.hidden = true; } });
-    const upd = () => { const G = gcSplitGroups(w.querySelector('#gcsHid').value === 'all', w.querySelector('#gcsBy').value === 'tool'); w.querySelector('#gcsInfo').textContent = G.length ? trf('{n} fichier(s), par exemple « {f} ». {w}', { n: G.length, f: G[0].name, w: window.showDirectoryPicker && !window.claude ? tr('Vous choisirez le dossier où les écrire.') : tr('Ils seront réunis dans un fichier ZIP.') }) : tr('Aucun parcours calculé à enregistrer.'); };
+    const upd = () => { const G = gcSplitGroups(w.querySelector('#gcsHid').value === 'all', w.querySelector('#gcsBy').value === 'tool'); w.querySelector('#gcsInfo').textContent = G.length ? trf('{n} fichier(s), par exemple « {f} ». {w}', { n: G.length * ((tileZones(S.stock) || [0]).length), f: (tileZones(S.stock) ? 'Z1_' : '') + G[0].name, w: window.showDirectoryPicker && !window.claude ? tr('Vous choisirez le dossier où les écrire.') : tr('Ils seront réunis dans un fichier ZIP.') }) : tr('Aucun parcours calculé à enregistrer.'); };
     w.querySelector('#gcsHid').onchange = e => { LS.set('copo.gcsHid', e.target.value); upd(); }; w.querySelector('#gcsBy').onchange = e => { LS.set('copo.gcsBy', e.target.value); upd(); }; w._upd = upd;
     w.querySelector('#gcsGo').onclick = () => { w.hidden = true; const inc = w.querySelector('#gcsHid').value === 'all', by = w.querySelector('#gcsBy').value === 'tool'; tpEnsure(() => gcSplitSave(inc, by), tr('les fichiers G-code')); }; }
   w.querySelector('#gcsHid').value = LS.get('copo.gcsHid') === 'vis' ? 'vis' : 'all'; w.querySelector('#gcsBy').value = LS.get('copo.gcsBy') === 'tool' ? 'tool' : 'tp'; w._upd(); w.hidden = false; setTimeout(() => w.querySelector('#gcsGo').focus(), 30);
@@ -828,7 +829,10 @@ function zipStore(files) { // ZIP sans compression (lisible partout)
 }
 async function gcSplitSave(inc, byTool) {
   const G = gcSplitGroups(inc, byTool); if (!G.length) return toast(tr('Aucun parcours calculé à enregistrer.'));
-  const files = G.map(g => ({ name: g.name, text: makeGcode(g.tps, S.tools, S.stock, machineEff()) }));
+  const Z = tileZones(S.stock), files = []; /* zones (issue 58) : chaque fichier pour chaque zone, suffixe _Z1, _Z2… ; pas de fichier vide */
+  const pinsDone = new Set(); /* goupilles : percées dans le premier fichier de chaque zone seulement */
+  for (const z of (Z || [null])) for (const g of G) { const P = z ? gcPrep(g.tps, S.stock, S.tools, machineEff(), z.i, pinsDone.has(z.i)) : gcPrepUI(g.tps); if (z && P.some(t => t.id === '_pins')) pinsDone.add(z.i); if (!P.some(t => t.moves && t.moves.length)) continue; files.push({ name: z ? 'Z' + String(z.i + 1).padStart(String(Z.length).length, '0') + '_' + g.name : g.name, text: makeGcode(P, S.tools, S.stock, machineEff()) }); }
+  if (!files.length) return toast(tr('Aucun parcours calculé à enregistrer.'));
   if (window.showDirectoryPicker && !window.claude) {
     let dir; try { dir = await window.showDirectoryPicker({ id: 'copo-gcode', mode: 'readwrite' }); } catch (e) { return; }
     try { for (const f of files) { const h = await dir.getFileHandle(f.name, { create: true }), wr = await h.createWritable(); await wr.write(f.text); await wr.close(); } toast(trf('{n} fichier(s) G-code enregistré(s) dans « {d} ».', { n: files.length, d: dir.name })); }
@@ -849,6 +853,79 @@ $('#gcTools').addEventListener('change', e => { const i = e.target.closest('inpu
 function gcNumAuto() { let ch = false; gcUsedTools(gcTps()).forEach((t, k) => { if (gcNumSet(t, k + 1)) ch = true; }); if (ch) { gcNumApply(); toast(tr('Outils numérotés dans l’ordre d’usinage.')); } }
 function gcExtRender() { const d = $('#gcExtDef'), s = $('#gcExtSel'); if (!d || !s) return; const pe = gcPostExt(); d.textContent = trf('Celle du post-processeur ({e})', { e: pe ? '.' + pe : tr('aucune') }); if (document.activeElement !== s) s.value = S.machine.extOv || ''; }
 $('#gcExtSel').addEventListener('change', e => { S.machine.extOv = e.target.value; commit(false); gcExtRender(); });
-function renderGcode() { if (!gcDirty) return; const tps = gcTps(); gcToolsRender(tps); gcExtRender(); const g = makeGcode(tps, S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
+function renderGcode() { if (!gcDirty) return; const tps = gcTps(); gcToolsRender(tps); gcExtRender(); tlRender(); const g = makeGcode(gcPrepUI(tps), S.tools, S.stock, machineEff()); $('#gcOut').value = g; const lines = g.split('\n').length - 1, tot = tps.reduce((a, t) => a + ((t.stats && t.stats.min) || 0), 0); $('#gcStats').textContent = lines + ' lignes · ' + fmtTime(tot) + gcNumWarn(tps) + gcTcWarn(tps) + (vpJetWarn() && S.tps.some(t => t.visible && (t.type === 'profile' || t.type === 'pocket') && (t.p.entry || 'plunge') !== 'plunge') ? ' · ⚠ ' + vpJetWarn() : ''); gcDirty = false; }
 
 
+
+/* ---------- origines de travail et pièce plus grande que la machine (issue 58, 1.674) : interface ---------- */
+const advOn = () => LS.get('copo.adv') === '1';
+function advSync() { const used = orgList(S.stock).length > 0 || tileOn(S.stock), show = advOn() || used;
+  for (const id of ['#orgSec', '#tileSec']) { const e = $(id); if (e) e.hidden = !show; } const r = $('#fOrgRow'); if (r) r.hidden = !(advOn() || orgList(S.stock).length); }
+const WCS = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
+function orgRender() { const box = $('#orgList'); if (!box) return; advSync(); const st = S.stock, L = orgList(st), c1 = orgCode(st, '');
+  const dup = c => c && (L.filter(o => o.wcs === c).length + (c1 === c ? 1 : 0)) > 1;
+  box.innerHTML = '<div class="orgrow o1"><b>O1</b><span>' + escHtml(tr('Origine du projet')) + '</span><span class="oc">' + (c1 || escHtml(tr('sans code'))) + '</span></div>'
+    + L.map(o => '<div class="orgrow" data-id="' + o.id + '"><input class="onm" type="text" maxlength="12" aria-label="' + escHtml(tr('Nom de l’origine')) + '"><label>X<input type="number" data-u="len" step="0.1" data-k="dx" aria-label="' + escHtml(tr('Décalage X depuis O1')) + '"></label><label>Y<input type="number" data-u="len" step="0.1" data-k="dy" aria-label="' + escHtml(tr('Décalage Y depuis O1')) + '"></label>'
+      + '<select data-k="wcs" aria-label="' + escHtml(tr('Code de l’origine')) + '"><option value="">' + escHtml(tr('Pause (à refaire à la main)')) + '</option>' + WCS.map(c => '<option' + (c === 'G54' ? ' disabled' : '') + '>' + c + '</option>').join('') + '</select><button type="button" class="iconbtn odel" aria-label="' + escHtml(tr('Supprimer cette origine')) + '" title="' + escHtml(tr('Supprimer cette origine')) + '">×</button>'
+      + (dup(o.wcs) ? '<span class="ow">⚠ ' + escHtml(tr('code déjà utilisé')) + '</span>' : '') + '</div>').join('');
+  for (const o of L) { const row = box.querySelector('[data-id="' + o.id + '"]'); row.querySelector('.onm').value = o.name || ''; row.querySelector('[data-k="dx"]').value = +o.dx || 0; row.querySelector('[data-k="dy"]').value = +o.dy || 0; row.querySelector('[data-k="wcs"]').value = o.wcs || ''; }
+  if (typeof uAttrs === 'function') uAttrs(box); }
+function orgChanged() { commit(); gcDirty = true; orgRender(); renderForm(); draw(); if (curTab === 'gcode') renderGcode(); }
+$('#orgList').addEventListener('change', e => { const row = e.target.closest('.orgrow[data-id]'); if (!row) return; const o = orgOf(S.stock, row.dataset.id); if (!o) return;
+  if (e.target.classList.contains('onm')) o.name = e.target.value.trim().slice(0, 12) || o.name; else { const k = e.target.dataset.k; if (k === 'wcs') o.wcs = e.target.value; else if (k) o[k] = +e.target.value || 0; } orgChanged(); });
+$('#orgList').addEventListener('click', e => { const b = e.target.closest('.odel'); if (!b) return; const id = b.closest('.orgrow').dataset.id; S.stock.orgs = orgList(S.stock).filter(o => o.id !== id); for (const t of S.tps) if (t.org === id) delete t.org; if (S.form && S.form.org === id) S.form.org = ''; orgChanged(); });
+function orgAdd() { const L = S.stock.orgs = orgList(S.stock).slice(); let k = L.length + 2; while (L.some(o => o.name === 'O' + k)) k++; const used = new Set(L.map(o => o.wcs)); L.push({ id: uid(), name: 'O' + k, dx: 0, dy: 0, wcs: WCS.slice(1).find(c => !used.has(c)) || '' }); orgChanged(); toast(tr('Origine ajoutée : placez-la (décalage depuis O1) puis choisissez-la dans les parcours concernés.')); }
+function orgFormOpts() { const s = $('#fOrg'); if (!s) return; const L = orgList(S.stock), want = 'O1|' + L.map(o => o.id + ':' + o.name + ':' + o.wcs).join('|'); if (s.dataset.k === want) return; s.dataset.k = want;
+  s.innerHTML = '<option value="">O1 · ' + escHtml(tr('origine du projet')) + '</option>' + L.map(o => '<option value="' + o.id + '">' + escHtml(o.name) + ' · ' + escHtml(o.wcs || tr('pause')) + '</option>').join(''); }
+{ const rf0 = renderForm; renderForm = function () { orgFormOpts(); advSync(); if (S.form && S.form.org && !orgOf(S.stock, S.form.org)) S.form.org = ''; return rf0.apply(this, arguments); }; }
+
+/* zones */
+function tlGet() { return S.stock.tile || {}; }
+function tlSet(p) { S.stock.tile = { ...tlGet(), ...p }; commit(); gcDirty = true; tlRender(); draw(); if (curTab === 'gcode') renderGcode(); }
+function tlToolMax() { let d = 0; for (const t of S.tps) if (t.visible && !t.err) { const tl = S.tools.find(x => x.id === t.toolId); if (tl) d = Math.max(d, +tl.dia || 0); } return d || 6; }
+function tlAutoLen(mode) { const M = S.machine, T = tlGet(), ov = +T.ov >= 0 && T.ov !== '' && T.ov != null ? +T.ov : 10, ax = mode === 'x' ? +M.areaX : +M.areaY, ax2 = +M.areaY; if (!(ax > 0)) return null; const m = tlToolMax() + 10; return { len: Math.max(10, Math.floor(ax - ov - m)), len2: mode === 'xy' && ax2 > 0 ? Math.max(10, Math.floor(ax2 - ov - m)) : undefined }; }
+function tlPinDefaults(T) { const st = S.stock, d = +T.pins && +T.pins.d || 8; let lo = Infinity, hi = -Infinity; const ax = T.mode === 'x' ? 1 : 0, Lt = ax ? st.h : st.w;
+  for (const t of S.tps) if (t.visible && !t.err && t.moves) for (const m of t.moves) if (m.g === 1 && m.x !== undefined) { const v = ax ? m.y : m.x; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const a = isFinite(lo) ? lo : Lt / 2, b = isFinite(hi) ? hi : Lt / 2, ok = a >= d + 4 && Lt - b >= d + 4; return { pos: ok ? [a / 2, (Lt + b) / 2].map(v => Math.round(v)) : [Math.round(d), Math.round(Lt - d)], ok }; }
+function tlRender() { const sec = $('#tileSec'); if (!sec) return; advSync(); const T = tlGet(), on = tileOn(S.stock), mode = T.on ? T.mode : '';
+  $('#tlMode').value = mode || ''; $('#tlBody').hidden = !T.on; $('#tlLen2Row').hidden = mode !== 'xy'; $('#tlLenL').firstChild.textContent = tr(mode === 'xy' ? 'Largeur de tuile (mm)' : 'Longueur de zone (mm)');
+  for (const [id, v] of [['#tlLen', T.len], ['#tlLen2', T.len2], ['#tlOv', T.ov]]) { const e = $(id); if (document.activeElement !== e) e.value = v ?? ''; }
+  $('#tlSmall').checked = !!T.small1st; $('#tlPinsBox').hidden = mode === 'xy'; const P = T.pins || {}; $('#tlPins').checked = !!P.on; $('#tlPinsF').hidden = !P.on;
+  $('#tlPinPosL').firstChild.textContent = tr(mode === 'x' ? 'Positions Y (mm)' : 'Positions X (mm)');
+  for (const [id, v] of [['#tlPinD', P.d], ['#tlPinSp', P.spoil], ['#tlPinAt', P.at || '']]) { const e = $(id); if (document.activeElement !== e) e.value = v ?? ''; }
+  { const e = $('#tlPinPos'); if (document.activeElement !== e) e.value = (P.pos || []).map(v => fr(+v / uK('len'), 2)).join(' ; '); }
+  { const s = $('#tlPinTool'), mills = S.tools.filter(t => t.type === 'flat' || t.type === 'drill'); s.innerHTML = mills.map(t => '<option value="' + t.id + '">' + escHtml(t.name) + '</option>').join(''); s.value = mills.some(t => t.id === P.toolId) ? P.toolId : (mills[0] ? mills[0].id : ''); }
+  const Z = on ? tileZones(S.stock) : null, info = $('#tlInfo'), list = $('#tlList'), zs = $('#gcZone'), zr = $('#gcZoneRow');
+  zr.hidden = !Z; if (Z) { const cur = Math.min(+S.ui.gcZone || 0, Z.length - 1); S.ui.gcZone = cur; const want = Z.map(z => z.i).join(','); if (zs.dataset.k !== want) { zs.dataset.k = want; zs.innerHTML = Z.map(z => '<option value="' + z.i + '">' + escHtml(trf('Zone {i} sur {n}', { i: z.i + 1, n: z.n })) + '</option>').join(''); } zs.value = String(cur); }
+  if (!Z) { info.textContent = T.on ? tr('Indiquez la longueur de zone.') : ''; list.innerHTML = ''; return; }
+  const M = S.machine, ov = Math.max(0, +T.ov || 0), D = tlToolMax(), need = (mode === 'xy' ? Math.max(...Z.map(z => (Math.min(z.A.x1, S.stock.w) - z.sx))) : Math.max(...Z.map(z => mode === 'y' ? Math.min(z.A.y1, S.stock.h) - z.sy : Math.min(z.A.x1, S.stock.w) - z.sx))) + D,
+    pinNeed = Math.max(0, ...Z.flatMap(z => z.pins.map(p => (mode === 'y' ? p.y - z.sy : p.x - z.sx) + (+(T.pins || {}).d || 8) / 2))), axL = mode === 'x' || mode === 'xy' ? +M.areaX : +M.areaY, tot = Math.max(need, pinNeed);
+  info.innerHTML = escHtml(trf('{n} zones. Course nécessaire dans le sens du défilement : {c} mm (zone, recouvrement et fraise de {d} mm).', { n: Z.length, c: fr(tot, 0), d: fr(D, 1) }))
+    + (axL > 0 && tot > axL + 1e-6 ? ' <b class="warn">⚠ ' + escHtml(trf('Plus que la course de la machine ({a} mm) : réduisez la longueur de zone.', { a: fr(axL, 0) })) + '</b>' : '')
+    + (T.pins && T.pins.on && mode !== 'xy' && !(T.pins.pos || []).length ? ' <b class="warn">⚠ ' + escHtml(tr('Indiquez les positions des goupilles.')) + '</b>' : '');
+  list.innerHTML = Z.map(z => '<li>' + escHtml(mode === 'xy' ? trf('Tuile colonne {c}, rangée {r} : X {x0} à {x1}, Y {y0} à {y1} mm', { c: z.ix + 1, r: z.iy + 1, x0: fr(Math.max(0, z.A.x0 - (z.ix ? ov : 0)), 0), x1: fr(z.A.x1, 0), y0: fr(Math.max(0, z.A.y0 - (z.iy ? ov : 0)), 0), y1: fr(z.A.y1, 0) })
+    : z.i === 0 ? tr('Zone 1 : brut à sa place de départ') : trf('Zone {i} : faire glisser le brut de {d} mm vers {s} (total {t} mm), sans refaire l’origine XY', { i: z.i + 1, d: fr(mode === 'y' ? z.dy : z.dx, 1), s: mode === 'y' ? tr('l’avant (−Y)') : tr('la gauche (−X)'), t: fr(mode === 'y' ? z.sy : z.sx, 1) })) + (z.pins.length ? ' · ' + escHtml(trf('{n} trou(s) de goupille', { n: z.pins.length })) : '') + '</li>').join(''); }
+$('#tlMode').addEventListener('change', e => { const m = e.target.value, T = tlGet(); if (!m) return tlSet({ on: false });
+  const p = { on: true, mode: m, ov: T.ov ?? 10 }; if (!(+T.len > 0) || T.mode !== m) { const a = tlAutoLen(m); if (a) { p.len = a.len; if (a.len2) p.len2 = a.len2; } else { p.len = Math.round((m === 'x' ? S.stock.w : S.stock.h) / 2); if (m === 'xy') p.len2 = Math.round(S.stock.h / 2); toast(tr('Course de la machine inconnue : indiquez la longueur de zone (ou la course dans Projet › Machine).')); } }
+  tlSet(p); });
+for (const [id, k] of [['#tlLen', 'len'], ['#tlLen2', 'len2'], ['#tlOv', 'ov']]) $(id).addEventListener('change', e => tlSet({ [k]: e.target.value === '' ? '' : Math.max(0, +e.target.value) }));
+$('#tlSmall').addEventListener('change', e => tlSet({ small1st: e.target.checked }));
+$('#tlPins').addEventListener('change', e => { const T = tlGet(), P = { d: 8, spoil: 6, ...(T.pins || {}), on: e.target.checked }; if (P.on && !(P.pos || []).length) { const dft = tlPinDefaults({ ...T, pins: P }); P.pos = dft.pos; if (!dft.ok) toast(tr('Pas assez de chute autour du dessin pour les goupilles : vérifiez leurs positions (ou agrandissez le brut).')); } tlSet({ pins: P }); });
+for (const [id, k] of [['#tlPinD', 'd'], ['#tlPinSp', 'spoil'], ['#tlPinAt', 'at']]) $(id).addEventListener('change', e => tlSet({ pins: { ...(tlGet().pins || {}), [k]: e.target.value === '' ? '' : Math.max(0, +e.target.value) } }));
+$('#tlPinPos').addEventListener('change', e => tlSet({ pins: { ...(tlGet().pins || {}), pos: e.target.value.split(/[;\s]+/).filter(v => v !== '').map(v => +String(v).replace(',', '.')).filter(v => isFinite(v)).map(v => v * uK('len')) } }));
+$('#tlPinTool').addEventListener('change', e => tlSet({ pins: { ...(tlGet().pins || {}), toolId: e.target.value } }));
+$('#gcZone').addEventListener('change', e => { S.ui.gcZone = +e.target.value || 0; gcDirty = true; renderGcode(); draw(); });
+{ const c = $('#cfgAdv'); if (c) { c.checked = advOn(); c.addEventListener('change', () => { LS.set('copo.adv', c.checked ? '1' : '0'); advSync(); orgRender(); tlRender(); renderForm(); }); } }
+function gcPrepUI(tps) { return gcPrep(tps, S.stock, S.tools, machineEff(), S.ui.gcZone); }
+/* 2D : origines O2… et zones (limites, recouvrement, goupilles) */
+function drawZonesOrgs(C) { const st = S.stock, L = orgList(st), [Ox, Oy] = originOf(st);
+  if (L.length) { ctx.save(); ctx.lineWidth = 1.5; ctx.font = '600 11px ' + C.mono; for (const o of L) { const X = sx(Ox + (+o.dx || 0)), Y = sy(Oy + (+o.dy || 0)); ctx.strokeStyle = C.pk; ctx.beginPath(); ctx.moveTo(X - 7, Y); ctx.lineTo(X + 7, Y); ctx.moveTo(X, Y - 7); ctx.lineTo(X, Y + 7); ctx.stroke(); ctx.beginPath(); ctx.arc(X, Y, 3, 0, 7); ctx.fillStyle = C.pk; ctx.fill(); ctx.fillStyle = C.draw; ctx.fillText(o.name + (o.wcs ? ' ' + o.wcs : ''), X + 6, Y - 6); } ctx.restore(); }
+  const Z = tileZones(st); if (!Z) return; const T = st.tile, ov = Math.max(0, +T.ov || 0), cur = Math.min(+S.ui.gcZone || 0, Z.length - 1); ctx.save();
+  const X0 = sx(0), X1 = sx(st.w), Y0 = sy(0), Y1 = sy(st.h);
+  ctx.fillStyle = 'rgba(255,90,90,.16)'; const xs = [...new Set(Z.map(z => z.A.x0))].filter(v => v > 0), ys = [...new Set(Z.map(z => z.A.y0))].filter(v => v > 0);
+  for (const a of xs) ctx.fillRect(sx(a - ov), Y1, ov * S.view.s, Y0 - Y1); for (const a of ys) ctx.fillRect(X0, sy(a), X1 - X0, ov * S.view.s);
+  ctx.strokeStyle = '#e8b800'; ctx.lineWidth = 1.5; ctx.setLineDash([8, 5]); ctx.beginPath(); for (const a of xs) { ctx.moveTo(sx(a), Y1); ctx.lineTo(sx(a), Y0); } for (const a of ys) { ctx.moveTo(X0, sy(a)); ctx.lineTo(X1, sy(a)); } ctx.stroke(); ctx.setLineDash([]);
+  const z = Z[cur]; if (curTab === 'gcode' && z) { ctx.strokeStyle = C.acc; ctx.lineWidth = 2; const a = z.R; ctx.strokeRect(sx(Math.max(0, a.x0)), sy(Math.min(st.h, a.y1)), (Math.min(st.w, a.x1) - Math.max(0, a.x0)) * S.view.s, (Math.min(st.h, a.y1) - Math.max(0, a.y0)) * S.view.s); }
+  ctx.font = '600 12px ' + C.mono; ctx.fillStyle = '#c89a00'; for (const z of Z) ctx.fillText('Z' + (z.i + 1), sx(z.A.x0) + 6, sy(z.A.y0) - 6);
+  ctx.strokeStyle = C.draw; ctx.lineWidth = 1.2; const d = +(T.pins || {}).d || 8; for (const z of Z) for (const p of z.pins) { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), Math.max(3, d / 2 * S.view.s), 0, 7); ctx.stroke(); }
+  ctx.restore(); }

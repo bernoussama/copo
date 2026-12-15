@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.673', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.674', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -512,7 +512,7 @@ async function saveFile(name, data, title) {
 // extension des fichiers G-code : celle du post-processeur, sauf si l'onglet G-code en impose une (issue 49)
 const gcPostExt = () => S.machine.post === 'custom' ? ((S.machine.custom && S.machine.custom.ext) || 'nc') : postOf(S.machine).ext;
 const gcExt = () => { const o = String(S.machine.extOv || '').replace(/[^\w]/g, ''); return o || gcPostExt(); };
-const gcName = () => { const m = $('#gcFace') ? $('#gcFace').value : 'all', sfx = m === '1' ? '-face1' : m === '2' ? '-face2' : ''; const ex = gcExt(); return (projBase() || 'programme-copo') + sfx + (window.claude ? '.txt' : ex ? '.' + ex : ''); };
+const gcName = () => { const m = $('#gcFace') ? $('#gcFace').value : 'all', sfx = (m === '1' ? '-face1' : m === '2' ? '-face2' : '') + (typeof tileZones === 'function' && tileZones(S.stock) ? '_Z' + ((+S.ui.gcZone || 0) + 1) : ''); const ex = gcExt(); return (projBase() || 'programme-copo') + sfx + (window.claude ? '.txt' : ex ? '.' + ex : ''); };
 function showText(title, text, hint) { $('#dlgTitle').textContent = title; $('#dlgHint').textContent = hint || ''; $('#dlgText').value = text; $('#dlg').hidden = false; }
 $('#dlgClose').onclick = () => { $('#dlg').hidden = true; };
 $('#dlgCopy').onclick = () => copyText($('#dlgText'));

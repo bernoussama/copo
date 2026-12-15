@@ -707,6 +707,7 @@ function syncStock() {
   if (!st.flip) st.flip = 'x'; $('#stFlip').value = st.flip; rotAxSync();
   $('#stW').value = st.w; $('#stH').value = st.h; $('#stT').value = st.t; $('#stOZ').value = st.originZ; $('#stOX').value = st.offX; $('#stOY').value = st.offY;
   $$('#stOrigin button').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === st.originXY));
+  if (typeof orgRender === 'function') { orgRender(); tlRender(); } /* origines de travail et zones (issue 58) */
   const o = originOf(st); $('#originHint').textContent = 'X0 Y0 du G-code : ' + originLabel(st) + ', soit à ' + fr(o[0]) + ' / ' + fr(o[1]) + ' mm du coin bas gauche du brut.';
 }
 function rotAxSync() { if (typeof pjModeSync === 'function') pjModeSync(); }
@@ -1478,6 +1479,8 @@ function act(a, btn) {
     case 'toolsImport': $('#fTools').click(); return;
     case 'mcReset': S.machine.custom = CUSTOM_POST(); syncMachine(); autosave(); gcDirty = true; renderGcode(); return;
     case 'gcSplit': gcSplitOpen(); return;
+    case 'orgAdd': orgAdd(); return;
+    case 'tlAuto': { const a = tlAutoLen(tlGet().mode); if (!a) return toast(tr('Course de la machine inconnue : indiquez-la dans Projet › Machine.')); tlSet(a.len2 ? { len: a.len, len2: a.len2 } : { len: a.len }); return; }
     case 'gcSave': { renderGcode(); saveFile(gcName(), $('#gcOut').value, 'G-code'); return; }
     case 'gcCopy': { renderGcode(); copyText($('#gcOut')); return; }
   }
