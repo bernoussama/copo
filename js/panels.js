@@ -834,7 +834,7 @@ async function gcSplitSave(inc, byTool) {
   for (const z of (Z || [null])) for (const g of G) { const P = z ? gcPrep(g.tps, S.stock, S.tools, machineEff(), z.i, pinsDone.has(z.i)) : gcPrepUI(g.tps); if (z && P.some(t => t.id === '_pins')) pinsDone.add(z.i); if (!P.some(t => t.moves && t.moves.length)) continue; files.push({ name: z ? 'Z' + String(z.i + 1).padStart(String(Z.length).length, '0') + '_' + g.name : g.name, text: makeGcode(P, S.tools, S.stock, machineEff()) }); }
   if (!files.length) return toast(tr('Aucun parcours calculé à enregistrer.'));
   if (window.showDirectoryPicker && !window.claude) {
-    let dir; try { dir = await window.showDirectoryPicker({ id: 'copo-gcode', mode: 'readwrite' }); } catch (e) { return; }
+    let dir; try { dir = await window.showDirectoryPicker({ id: 'copo-gcode', mode: 'readwrite', startIn: 'documents' }); } catch (e) { return; }
     try { for (const f of files) { const h = await dir.getFileHandle(f.name, { create: true }), wr = await h.createWritable(); await wr.write(f.text); await wr.close(); } toast(trf('{n} fichier(s) G-code enregistré(s) dans « {d} ».', { n: files.length, d: dir.name })); }
     catch (e) { toast(tr('Enregistrement impossible dans ce dossier.') + ' ' + (e && e.message || '')); }
     return; }

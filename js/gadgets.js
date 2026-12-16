@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.679', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.680', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -472,7 +472,7 @@ function projRenameAs(newFile) { const b = n => String(n || '').replace(/^.*[\\/
 async function projSave(as) {
   let txt = projJSON();
   if (window.showSaveFilePicker && !window.claude) {
-    try { if (!projHandle || as) { const h = await window.showSaveFilePicker({ suggestedName: projHandle ? projHandle.name : projFileName(), types: COPO_TYPES });
+    try { if (!projHandle || as) { const h = await window.showSaveFilePicker({ suggestedName: projHandle ? projHandle.name : projFileName(), types: COPO_TYPES, id: 'copo-projet', ...(projHandle ? { startIn: projHandle } : { startIn: 'documents' }) });
         /* fichier existant qui n'est pas le projet ouvert : on demande avant de l'écraser (tous les systèmes ne le font pas) */ let same = false; try { same = !!(projHandle && await h.isSameEntry(projHandle)); } catch { } if (!same) { let sz = 0; try { sz = (await h.getFile()).size; } catch { } if (sz > 0 && !confirm(trf('« {f} » existe déjà. Le remplacer par le projet en cours ?', { f: h.name }))) return; }
         if (projRenameAs(h.name)) txt = projJSON(); projKeep(h); }
       else if (projHandle.queryPermission && (await projHandle.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await projHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') { toast(tr('Autorisation refusée : choisissez où enregistrer.')); projKeep(await window.showSaveFilePicker({ suggestedName: projHandle.name, types: COPO_TYPES })); }
@@ -489,7 +489,7 @@ async function projSave(as) {
 }
 async function projOpen() {
   if (typeof projGuard === 'function' && !(await projGuard())) return; // projet en cours non enregistré : l'enregistrer d'abord ?
-  if (window.showOpenFilePicker && !window.claude) { try { const [h] = await window.showOpenFilePicker({ types: [{ description: 'Projet ou modèle COPO', accept: { 'application/x-copo': ['.copo', '.copotpl'] } }, TPL_TYPE, { description: 'JSON', accept: { 'application/json': ['.json'] } }], multiple: false }); if (/\.copo-?tpl$/i.test(h.name)) { tplFromFile(await (await h.getFile()).text(), h.name); return; } openProjectText(await (await h.getFile()).text()); projKeep(/\.copo$/i.test(h.name) ? h : null); setCurFile(h.name); recentAdd(h.name, h); } catch (e) { if (!(e && e.name === 'AbortError')) toast(e.message || tr('Fichier illisible.')); } return; }
+  if (window.showOpenFilePicker && !window.claude) { try { const [h] = await window.showOpenFilePicker({ id: 'copo-projet', startIn: 'documents', types: [{ description: 'Projet ou modèle COPO', accept: { 'application/x-copo': ['.copo', '.copotpl'] } }, TPL_TYPE, { description: 'JSON', accept: { 'application/json': ['.json'] } }], multiple: false }); if (/\.copo-?tpl$/i.test(h.name)) { tplFromFile(await (await h.getFile()).text(), h.name); return; } openProjectText(await (await h.getFile()).text()); projKeep(/\.copo$/i.test(h.name) ? h : null); setCurFile(h.name); recentAdd(h.name, h); } catch (e) { if (!(e && e.name === 'AbortError')) toast(e.message || tr('Fichier illisible.')); } return; }
   projKeep(null); $('#fOpen').click();
 }
 // nom de base des fichiers exportés : nom du fichier projet ouvert ou enregistré, sinon nom du projet ; '' s'il n'y en a pas
@@ -501,7 +501,7 @@ async function saveFile(name, data, title) {
   if (window.showSaveFilePicker && !window.claude) {
     const ext = (/\.([\w]+)$/.exec(name) || [])[1];
     try {
-      const h = await window.showSaveFilePicker({ suggestedName: name, id: 'copo-' + (ext || 'fichier').toLowerCase().slice(0, 20), types: ext ? [{ description: title || ext.toUpperCase(), accept: { 'application/octet-stream': ['.' + ext] } }] : undefined });
+      const h = await window.showSaveFilePicker({ suggestedName: name, startIn: 'documents', id: 'copo-' + (ext || 'fichier').toLowerCase().slice(0, 20), types: ext ? [{ description: title || ext.toUpperCase(), accept: { 'application/octet-stream': ['.' + ext] } }] : undefined });
       const w = await h.createWritable(); await w.write(data); await w.close();
       toast('Fichier « ' + h.name + ' » enregistré.'); return;
     } catch (e) { if (e && e.name === 'AbortError') return; } // annulé : rien ; autre refus (geste perdu…) : téléchargement
