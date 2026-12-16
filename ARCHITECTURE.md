@@ -30,6 +30,7 @@ rien à construire.
 | `js/machine.js` | onglet Usiner (pilotage GRBL / grblHAL / FluidNC par USB) et positions de départ / de fin |
 | `test.html` | version test (badge TEST, réglages à part) : fabriquée par `tools/make-test.js` |
 | `guide.html` | mode d'emploi |
+| `historique.js` | historique des versions (Aide › Historique des versions), chargé seulement à l'ouverture de la fenêtre : écrit par `tools/historique.js` à partir de git |
 | `sw.js` | mode hors ligne (application installée) : liste des fichiers gardés en cache |
 
 ## Règles
@@ -44,6 +45,8 @@ rien à construire.
   fonction de calcul.
 - **Version.** `node tools/version.js 1.xxx` change le numéro partout : `COPO_VERSION`, fenêtre À propos, mode
   d'emploi, et le `?v=` des fichiers appelés par `index.html` (le navigateur recharge alors les fichiers modifiés).
+- **Historique.** Après le commit d'une version : `node tools/historique.js && git add historique.js && git commit --amend --no-edit`
+  (le message du commit devient la ligne de l'historique ; le lien de la dernière version pointe vers sa release).
 - **Nouveau fichier.** L'ajouter dans `index.html` (à sa place dans l'ordre, avec `?v=`) et dans la liste de `sw.js`.
 - **Tailles des champs et des boutons.** Variables de `css/copo.css` : `--h-ctl` (28 px : champs, menus, boutons
   texte), `--h-pri` (32 px : boutons principaux), `--h-sm` (24 px : petits boutons des listes) ; sur écran tactile

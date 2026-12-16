@@ -1343,6 +1343,8 @@ function act(a, btn) {
     case 'bugClose': $('#bug').hidden = true; return;
     case 'bugSend': bugSend(); return;
     case 'aboutClose': $('#about').hidden = true; return;
+    case 'histOpen': histOpen(); return;
+    case 'histClose': $('#histDlg').hidden = true; return;
     case 'tourStart': cfgClose(); coWelClose(); coTour(); return;
     case 'kbResetAll': case 'kbExport': case 'kbImport': kbAct(a); return;
     case 'welcome': closeMenus(); coWelcome(); return;

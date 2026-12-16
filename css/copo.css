@@ -241,6 +241,17 @@ textarea#gcOut{height:260px;font:var(--fs-12)/var(--lh-1-5) var(--f-mono);resize
 .about-head{display:flex;align-items:center;gap:var(--sp-12);margin-bottom:var(--sp-4)}
 .about-head svg{width:40px;height:40px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .about-head b{display:block;font-size:var(--fs-17)}.about-head span{color:var(--muted);font-size:var(--fs-12)}
+.hist-card{max-width:760px;max-height:min(86vh,900px);grid-template-rows:auto auto minmax(0,1fr) auto}
+.hist-list{overflow:auto;border:1px solid var(--line);border-radius:var(--r-6);font-size:var(--fs-13);line-height:1.45;min-height:200px}
+.hist-day{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:var(--sp-4) var(--sp-10);font-weight:600;color:var(--muted);font-size:var(--fs-12)}
+.hist-it{display:grid;grid-template-columns:3.2em 4.2em 1fr auto;gap:var(--sp-8);padding:var(--sp-5) var(--sp-10);border-bottom:1px solid var(--line);align-items:baseline}
+.hist-it:last-child{border-bottom:0}
+.hist-it .t{color:var(--muted);font-variant-numeric:tabular-nums}
+.hist-it .v{font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.hist-it .a{color:var(--muted);font-style:italic}
+.hist-it a{color:var(--muted);text-decoration:none;white-space:nowrap}.hist-it a:hover{color:var(--accent)}
+.hist-it mark{background:var(--accent);color:var(--bg,#000);border-radius:var(--r-2)}
+.hist-none{padding:var(--sp-16);color:var(--muted)}
 .about-libs{color:var(--muted);font-size:var(--fs-13)}
 .about-card .row{justify-content:flex-end;margin-top:var(--sp-6)}
 .machpick>span:first-child{display:grid;gap:var(--sp-1);min-width:0}.machpick b{font-weight:var(--fw-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.machpick small#pjMachPost{color:var(--muted);font-size:var(--fs-12);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

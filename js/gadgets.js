@@ -387,7 +387,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.684', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.685', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -546,3 +546,45 @@ readFile($('#fTools'), function (txt) { return; /* remplacé par la bibliothèqu
 $('#fFont').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFontFiles(f); };
 $('#fFontDir').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFontFiles(f); };
 
+
+// ---------- Aide › Historique des versions (historique.js, écrit par tools/historique.js à partir de git) ----------
+const HIST = { q: '' };
+function histOpen() {
+  $('#histDlg').hidden = false; $('#histQ').value = HIST.q;
+  if (window.COPO_HIST) { histRender(); setTimeout(() => $('#histQ').focus(), 0); return; }
+  $('#histSub').textContent = ''; $('#histList').innerHTML = '<div class="hist-none">' + escHtml(tr('Chargement…')) + '</div>';
+  const sc = document.createElement('script'); sc.src = 'historique.js?v=' + COPO_VERSION;
+  sc.onload = () => { histRender(); $('#histQ').focus(); };
+  sc.onerror = () => { $('#histList').innerHTML = '<div class="hist-none">' + escHtml(tr('Historique introuvable : vérifiez la connexion, ou consultez-le sur GitHub.')) + '</div>'; };
+  document.head.appendChild(sc);
+}
+function histRender() {
+  const H = window.COPO_HIST || [], loc = LANG === 'fr' ? 'fr-FR' : LANG === 'zh' ? 'zh-CN' : LANG === 'en' ? 'en-GB' : LANG;
+  const nv = H.filter(e => e.v).length, first = H.length ? new Date(H[H.length - 1].d) : null, wk = Date.now() - 7 * 864e5;
+  const n7 = H.filter(e => e.v && new Date(e.d) >= wk).length;
+  $('#histSub').textContent = first ? trf('{n} versions depuis le {d} · {k} ces 7 derniers jours', { n: nv, d: first.toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }), k: n7 }) : '';
+  const q = HIST.q.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  const hit = e => words.every(w => (e.m + ' ' + (e.v || '') + ' ' + (e.a || '')).toLowerCase().includes(w));
+  const mark = t => { let h = escHtml(t); for (const w of words) { const ew = escHtml(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + ew + ')(?![^<]*>)', 'gi'), '<mark>$1</mark>'); } return h; };
+  let out = '', day = '', shown = 0;
+  const groups = [];
+  for (const e of H) {
+    if (words.length && !hit(e)) continue;
+    const dt = new Date(e.d), dk = dt.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (dk !== day) { day = dk; groups.push({ dk, items: [] }); }
+    groups[groups.length - 1].items.push(e); shown++;
+  }
+  for (const g of groups) {
+    const k = g.items.filter(e => e.v).length;
+    out += '<div class="hist-day">' + escHtml(g.dk) + (k ? ' · ' + escHtml(k > 1 ? trf('{n} versions', { n: k }) : tr('1 version')) : '') + '</div>';
+    for (const e of g.items) {
+      const dt = new Date(e.d);
+      out += '<div class="hist-it"><span class="t">' + dt.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) + '</span><span class="v">' + (e.v ? mark(e.v) : '') + '</span><span>' + mark(e.m) + (e.a ? ' <span class="a">— ' + mark(e.a) + '</span>' : '') + '</span>'
+        + '<a href="' + escHtml(e.u) + '" target="_blank" rel="noopener" title="' + escHtml(tr('Voir les changements du code sur GitHub')) + '">' + escHtml(tr('code')) + ' ↗</a></div>';
+    }
+  }
+  $('#histList').innerHTML = out || '<div class="hist-none">' + escHtml(tr('Aucun résultat.')) + '</div>';
+}
+$('#histQ').addEventListener('input', () => { HIST.q = $('#histQ').value; histRender(); $('#histList').scrollTop = 0; });
+$('#histQ').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); if ($('#histQ').value) { $('#histQ').value = HIST.q = ''; histRender(); } else $('#histDlg').hidden = true; } });
+$('#histDlg').addEventListener('click', e => { if (e.target.id === 'histDlg') e.target.hidden = true; });
