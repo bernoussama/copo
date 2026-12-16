@@ -902,7 +902,7 @@ function buildRelief(p, tool, shapes, M) {
           else if (!ok(nz)) { let a = z - dz / 32, b = nz; for (let it = 0; it < 6; it++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } nz = a; } }
         if (nz >= z - 1e-6) break; if (z <= zEnd + 1e-9) break; z = nz; } if (levs[levs.length - 1] > zEnd + 1e-6) levs.push(zEnd); }
     if (zConst) { warns.push(trf('Niveaux Z à pas constant ({d} mm).', { d: fr(dz, 2) })); if (zcGap > step * 1.15) warns.push(trf('Pas constant : sur les zones plates, deux tours voisins sont jusqu’à {g} mm l’un de l’autre (pas latéral {s} mm) : finition moins bonne à plat.', { g: fr(zcGap, 2), s: fr(step, 2) })); }
-    const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, Math.min(0, zc(x, y))); } return m; };
+    const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, inB(x, y) ? Math.min(0, zc(x, y)) : 0); } return m; }; /* 1.682 : hors de la limite, brut entier (0) */
     let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
     const inBt = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); // dans la limite (à une maille près)
     for (const lev of levs) {
@@ -1018,7 +1018,7 @@ function buildRelief(p, tool, shapes, M) {
       }
       // niveaux Z : la fraise reste à plat au niveau ; là où le relief (plus surépaisseur) dépasse, elle s'arrête, remonte juste au-dessus de la matière et redescend plus loin
       const zrz = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let lastR = null;
-      const topAt = (x, y) => { const s2 = Math.min(0, zAt(x, y) + allow); if (s2 < zk - 1e-6) return zPrev; return Math.min(0, Math.max(zPrev, -pass * Math.floor(-s2 / pass + 1e-9))); }; // haut de la matière restante (déjà vidé jusqu'au niveau précédent)
+      const topAt = (x, y) => { if (!inB(x, y)) return 0; /* 1.682 : hors de la limite, le brut n'est pas entamé (avant : passage au-dessus du niveau précédent seulement, en plein brut) */ const s2 = Math.min(0, zAt(x, y) + allow); if (s2 < zk - 1e-6) return zPrev; return Math.min(0, Math.max(zPrev, -pass * Math.floor(-s2 / pass + 1e-9))); }; // haut de la matière restante (déjà vidé jusqu'au niveau précédent)
       const zlink = (from, to, run) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(1, Math.ceil(L / c)); let ok = L <= Lmax, hm = Math.max(zPrev, from[2]);
         for (let i = 1; i < n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; if (ok && (!inB(x, y) || zAt(x, y) + allow > zk + Math.max(0.02, allow * 0.5))) ok = false; hm = Math.max(hm, topAt(x, y)); }
         if (ok) { mb.g1(to[0], to[1], to[2], feed); return; } const h = Math.min(M.clearZ, hm + 1); mb.up(h); mb.lift = () => h; link(null, to, zrz, Math.min(0, zPrev), run); mb.lift = null; nlift++; };
@@ -1028,7 +1028,7 @@ function buildRelief(p, tool, shapes, M) {
       /* passage à la ligne voisine sans remonter : en biais si possible, sinon en escalier (le long d'une des deux lignes puis à travers), qui reste dans la limite au bord */
       const uu = L.length ? L[0].u : [1, 0], step2 = (E, S) => { if (direct(E, S)) return [S]; const dt = (S[0] - E[0]) * uu[0] + (S[1] - E[1]) * uu[1];
         const V1 = [S[0] - uu[0] * dt, S[1] - uu[1] * dt, zk], V2 = [E[0] + uu[0] * dt, E[1] + uu[1] * dt, zk];
-        for (const V of [V1, V2]) if (direct(E, V) && direct(V, S)) return [V, S]; return null; };
+        for (const V of [V1, V2]) if (inB(V[0], V[1]) && zAt(V[0], V[1]) + allow <= zk + tolZ && direct(E, V) && direct(V, S)) return [V, S]; return null; }; /* 1.682 : le coin de l'escalier est vérifié lui aussi */
       for (const run of zoneOrder(perK, lastR)) { nl++; const st = lastR && step2(lastR, run[0]);
         if (st) for (const q of st) mb.g1(q[0], q[1], q[2], feed); else if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
         for (let i = 1; i < run.length; i++) mb.g1(run[i][0], run[i][1], run[i][2], feed); lastR = run[run.length - 1];
