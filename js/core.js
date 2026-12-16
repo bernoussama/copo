@@ -2,6 +2,8 @@
 // Partie de l'application, chargée dans l'ordre par index.html (voir ARCHITECTURE.md).
 // prêt : tout le code de l'application est chargé (les suites asynchrones qui appellent l'interface l'attendent)
 let copoReadyGo; const COPO_READY = new Promise(r => { copoReadyGo = r; });
+/* 1.681 : fenêtres classiques du navigateur (Paramètres › Général) : sans l'accès direct aux fichiers, que certains Linux refusent (« contient des fichiers système ») */
+try { if (localStorage.getItem((window.COPO_TEST ? 'copotest:' : '') + 'copo.noFsa') === '1') for (const k of ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) window[k] = undefined; } catch { }
 // champs numériques : on accepte la virgule comme le point (les champs « number » refusent l’un ou l’autre selon le navigateur et la langue)
 (() => {
   const D = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'), ok = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;

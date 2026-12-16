@@ -1003,3 +1003,5 @@ if (/firefox/i.test(navigator.userAgent)) document.documentElement.classList.add
   if (typeof setLang === 'function') { const sl = setLang; setLang = async l => { await sl(l); qbRender(); }; }
   setTimeout(qbRender, 0);
 })();
+
+{ const c = document.getElementById('cfgNoFsa'); if (c) { c.checked = LS.get('copo.noFsa') === '1'; c.addEventListener('change', () => { LS.set('copo.noFsa', c.checked ? '1' : '0'); toast(tr('Rechargez la page pour appliquer ce changement.')); }); } }
