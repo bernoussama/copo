@@ -4,118 +4,118 @@
   "type": "pocket",
   "erreur": "",
   "resume": "6 passes · spirale int. → ext. · pas latéral 2,40 mm",
-  "mouvements": 822,
-  "longueur": 56184,
+  "mouvements": 823,
+  "longueur": 56223,
   "encombrement": [
    38,
    28,
    -12,
    212,
    152,
-   0
+   0.5
   ],
-  "empreinte": "abb8fe59"
+  "empreinte": "d715e15b"
  },
  {
   "nom": "Calque-1_profil-int_6mm",
   "type": "profile",
   "erreur": "",
   "resume": "6 passes",
-  "mouvements": 1150,
-  "longueur": 3837,
+  "mouvements": 1151,
+  "longueur": 3838,
   "encombrement": [
    35,
    25,
    -12,
    215,
    155,
-   0
+   0.5
   ],
-  "empreinte": "2a5d4184"
+  "empreinte": "3e940a14"
  },
  {
   "nom": "Calque-1_degagement_3,175mm",
   "type": "pocket",
   "erreur": "",
   "resume": "6 passes · spirale int. → ext. · pas latéral 1,27 mm · départ à 12,00 mm",
-  "mouvements": 20595,
-  "longueur": 7686,
+  "mouvements": 20596,
+  "longueur": 7875,
   "encombrement": [
    74.13,
    38.39,
    -16,
    173.69,
    139.7,
-   -12
+   -11.5
   ],
-  "empreinte": "f366a922"
+  "empreinte": "03505075"
  },
  {
   "nom": "Calque-1_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 3 paliers · prof. max 16,00 mm · départ à 12,00 mm",
-  "mouvements": 25312,
-  "longueur": 13306,
+  "mouvements": 25157,
+  "longueur": 15946,
   "encombrement": [
    65,
    29.21,
    -16,
    184.99,
    150.83,
-   -12
+   -11.5
   ],
-  "empreinte": "14be36da"
+  "empreinte": "8753c436"
  },
  {
   "nom": "Calque-1_profil-ext_6mm",
   "type": "profile",
   "erreur": "",
   "resume": "9 passes · 4 ponts",
-  "mouvements": 5006,
-  "longueur": 6506,
+  "mouvements": 5007,
+  "longueur": 6507,
   "encombrement": [
    22,
    12,
    -18,
    228,
    168,
-   0
+   0.5
   ],
-  "empreinte": "46a959cc"
+  "empreinte": "6835d6ed"
  },
  {
   "nom": "mâle_degagement_3,175mm",
   "type": "pocket",
   "erreur": "",
   "resume": "7 passes · spirale int. → ext. · pas latéral 1,27 mm",
-  "mouvements": 115532,
-  "longueur": 58927,
+  "mouvements": 115533,
+  "longueur": 62083,
   "encombrement": [
    199.83,
    27.52,
    -5,
    323.14,
    152.48,
-   0
+   1
   ],
-  "empreinte": "2257e105"
+  "empreinte": "3be33d8c"
  },
  {
   "nom": "mâle_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 4 paliers · mâle : paroi calée pour s’enfoncer de 3,50 mm",
-  "mouvements": 12917,
-  "longueur": 7501,
+  "mouvements": 12744,
+  "longueur": 7762,
   "encombrement": [
    201.08,
    28.77,
    -5,
    321.88,
    151.22,
-   0
+   0.5
   ],
-  "empreinte": "c1d0ab4b"
+  "empreinte": "d35e6a83"
  }
 ]

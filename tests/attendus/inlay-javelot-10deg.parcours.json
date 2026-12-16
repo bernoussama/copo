@@ -4,118 +4,118 @@
   "type": "profile",
   "erreur": "",
   "resume": "1 passe",
-  "mouvements": 864,
-  "longueur": 793,
+  "mouvements": 865,
+  "longueur": 829,
   "encombrement": [
    5.36,
    9.7,
    -1,
    77.5,
    102.57,
-   0
+   0.5
   ],
-  "empreinte": "7886770f"
+  "empreinte": "e27e4983"
  },
  {
   "nom": "Calque-1_degagement_3mm",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
-  "mouvements": 4231,
-  "longueur": 2292,
+  "mouvements": 4232,
+  "longueur": 2452,
   "encombrement": [
    17,
    22.99,
    -3,
    73.01,
    88.56,
-   0
+   1
   ],
-  "empreinte": "52a09b84"
+  "empreinte": "b6448870"
  },
  {
   "nom": "Calque-1_vcarve_9,991deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · prof. max 3,00 mm",
-  "mouvements": 4883,
-  "longueur": 2360,
+  "mouvements": 4814,
+  "longueur": 2557,
   "encombrement": [
    15.5,
    21.28,
    -3,
    74.51,
    90.51,
-   0
+   0.5
   ],
-  "empreinte": "223cb5d8"
+  "empreinte": "acb564b2"
  },
  {
   "nom": "mâle_degagement_3mm",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
-  "mouvements": 11132,
-  "longueur": 7126,
+  "mouvements": 11133,
+  "longueur": 7678,
   "encombrement": [
    8.5,
    14.5,
    -4.6,
    81.5,
    97.5,
-   0
+   1
   ],
-  "empreinte": "991f5b50"
+  "empreinte": "e4231dd4"
  },
  {
   "nom": "mâle_vcarve_9,991deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 2 paliers · mâle : paroi calée pour s’enfoncer de 2,80 mm",
-  "mouvements": 7173,
-  "longueur": 3751,
+  "mouvements": 6962,
+  "longueur": 4069,
   "encombrement": [
    14.61,
    20.61,
    -4.6,
    75.38,
    91.39,
-   0
+   0.5
   ],
-  "empreinte": "a7776e40"
+  "empreinte": "b970b29a"
  },
  {
   "nom": "Surfacage_poche1_19mm",
   "type": "pocket",
   "erreur": "",
   "resume": "1 passe · aller-retour 0° · pas latéral 7,60 mm · départ à -0,20 mm",
-  "mouvements": 23,
-  "longueur": 630,
+  "mouvements": 24,
+  "longueur": 631,
   "encombrement": [
    16.5,
    26.22,
    0.2,
    73.5,
    85.78,
-   0.2
+   0.7
   ],
-  "empreinte": "1e27decb"
+  "empreinte": "e17df358"
  },
  {
   "nom": "Surfacage_poche 2_19mm (2)",
   "type": "pocket",
   "erreur": "",
   "resume": "1 passe · aller-retour 0° · pas latéral 7,60 mm",
-  "mouvements": 23,
-  "longueur": 630,
+  "mouvements": 24,
+  "longueur": 632,
   "encombrement": [
    16.5,
    26.22,
    -0.1,
    73.5,
    85.78,
-   0
+   0.5
   ],
-  "empreinte": "d3ea4fb9"
+  "empreinte": "f30bac7e"
  }
 ]

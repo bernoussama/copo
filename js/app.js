@@ -907,7 +907,7 @@ function computeTP(tp) {
     if (!window.ClipperLib) throw new Error('Bibliothèque de calcul absente.');
     if (!tool) throw new Error("L'outil de ce parcours n'existe plus.");
     if (tp.p.ilRel && (tp.p.ilRole === 'male' || tp.p.ilRole === 'maleRough')) { // incrustation sur relief : mâle d'après la cavité de la femelle (balayage 3D)
-      const r = ilRelMale(tp, tool, S.machine); tp.moves = mvSimplify(r.moves, 0.01); /* 1.602 : grille de 0,1 mm : un point seulement là où la forme s'écarte de plus de 0,01 mm */ tp.warns = r.warns; tp.info = r.info; tp.dmoves = null; tp.loops = null; tp.holes = null; tp.narrow = null; tp.threads = null; tp.tabs = null; tp.relVer = S.relief.ver || 0; tp.stats = tpStatsOf(tp); return; }
+      const r = ilRelMale(tp, tool, S.machine); tp.moves = rapSafe(mvSimplify(r.moves, 0.01), S.machine, tool); /* 1.602 : grille de 0,1 mm : un point seulement là où la forme s'écarte de plus de 0,01 mm */ tp.warns = r.warns; tp.info = r.info; tp.dmoves = null; tp.loops = null; tp.holes = null; tp.narrow = null; tp.threads = null; tp.tabs = null; tp.relVer = S.relief.ver || 0; tp.stats = tpStatsOf(tp); return; }
     if (!shapes.length && shp0.length) throw new Error(tr('Ces vecteurs sont sur un calque de bridage : ils ne s’usinent pas (ils marquent les brides à éviter).'));
     if (!shapes.length && (tp.type !== 'relief' || tp.shapeIds.length)) throw new Error(tp.relIds && tp.relIds.length ? tr('Le relief de ce parcours a été supprimé ou n’a pas d’emprise sur le brut.') : 'Les vecteurs de ce parcours ont été supprimés.');
     const fn = { profile: buildProfile, pocket: buildPocket, vcarve: buildVcarve, drill: buildDrill, thread: buildThread, chamfer: buildChamfer, relief: buildRelief }[tp.type];
@@ -938,6 +938,7 @@ function computeTP(tp) {
     if (z0 > 0 && !r.noShift && r.info) { let mz = 0; for (const m of r.moves) if (typeof m.z === 'number' && m.z < mz) mz = m.z; r.info = r.info.replace(/prof\. max [\d,.]+ mm/, 'prof. max ' + (LANG === 'fr' ? fr(-mz, 2) : (-mz).toFixed(2)) + ' mm'); } // profondeur réelle, après le départ
     if (vOff) r.info = (r.info ? r.info + ' · ' : '') + trf('mâle : paroi calée pour s’enfoncer de {d} mm', { d: LANG === 'fr' ? fr(vOff, 2) : vOff.toFixed(2) });
     if (!tp.p.noClamp) { const k = clampApply(r.moves, f2 ? 2 : 1, tool, S.machine); if (k) { r.moves = k.moves; r.warns = (r.warns || []).concat([k.n ? trf('Brides : la fraise passe {n} fois au-dessus d’une bride (à {h} mm au-dessus du brut).', { n: k.n, h: fr(k.h, 1) }) : tr('Brides : aucune n’est sur le chemin de ce parcours.')]); } }
+    r.moves = rapSafe(r.moves, S.machine, tool); /* 1.684 */
     tp.moves = tp.type === 'vcarve' || tp.type === 'pocket' ? mvSimplify(r.moves) : r.moves; tp.warns = r.warns; tp.info = r.info; if (tp.type === 'relief' || (tp.relIds && tp.relIds.length)) tp.relVer = S.relief.ver || 0;
     tp.dmoves = f2 ? r.moves.map(m => { const q = flipPt([m.x, m.y]); return { ...m, x: q[0], y: q[1] }; }) : null;
     tp.loops = r.loops ? (f2 ? r.loops.map(l => l.map(q => flipPt(q))) : r.loops) : null;

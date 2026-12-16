@@ -4,8 +4,8 @@
   "type": "relief",
   "erreur": "",
   "resume": "finition · 144 lignes · pas latéral 0,60 mm",
-  "mouvements": 16518,
-  "longueur": 14464,
+  "mouvements": 16519,
+  "longueur": 14671,
   "encombrement": [
    32.03,
    32.1,
@@ -14,23 +14,23 @@
    117.9,
    0
   ],
-  "empreinte": "42c60bf6"
+  "empreinte": "b65c6264"
  },
  {
   "nom": "Calque-1_vcarve_90deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 4,00 mm · projeté sur le relief",
-  "mouvements": 10848,
-  "longueur": 4379,
+  "mouvements": 10847,
+  "longueur": 4382,
   "encombrement": [
    59,
    59,
    -7.32,
    91,
    91,
-   0
+   0.5
   ],
-  "empreinte": "97cc3817"
+  "empreinte": "289677cd"
  }
 ]

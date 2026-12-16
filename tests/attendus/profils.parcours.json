@@ -4,135 +4,135 @@
   "type": "profile",
   "erreur": "",
   "resume": "4 passes · 4 ponts",
-  "mouvements": 200,
-  "longueur": 1464,
+  "mouvements": 201,
+  "longueur": 1465,
   "encombrement": [
    17,
    17,
    -12,
    123,
    93,
-   0
+   0.5
   ],
-  "empreinte": "812018d0"
+  "empreinte": "c02d6d92"
  },
  {
   "nom": "Intérieur, entrée en arc",
   "type": "profile",
   "erreur": "",
   "resume": "2 passes",
-  "mouvements": 1947,
-  "longueur": 450,
+  "mouvements": 1948,
+  "longueur": 452,
   "encombrement": [
    168,
    23,
    -6,
    235.62,
    87,
-   0
+   0.5
   ],
-  "empreinte": "4e8599c7"
+  "empreinte": "7e4c03e9"
  },
  {
   "nom": "Sur la ligne, rampe continue",
   "type": "profile",
   "erreur": "",
   "resume": "2 passes",
-  "mouvements": 17,
-  "longueur": 701,
+  "mouvements": 18,
+  "longueur": 702,
   "encombrement": [
    20,
    120,
    -3,
    120,
    180,
-   0
+   0.5
   ],
-  "empreinte": "e317881f"
+  "empreinte": "8f668cd5"
  },
  {
   "nom": "Extérieur, surépaisseur et finition",
   "type": "profile",
   "erreur": "",
   "resume": "3 passes",
-  "mouvements": 4152,
-  "longueur": 637,
+  "mouvements": 4153,
+  "longueur": 639,
   "encombrement": [
    166.5,
    116.5,
    -8,
    233.5,
    183.5,
-   0
+   0.5
   ],
-  "empreinte": "754fb61b"
+  "empreinte": "e30ad849"
  },
  {
   "nom": "Ligne ouverte, à gauche",
   "type": "profile",
   "erreur": "",
   "resume": "2 passes",
-  "mouvements": 46,
-  "longueur": 302,
+  "mouvements": 47,
+  "longueur": 306,
   "encombrement": [
    248.41,
    20.95,
    -2,
    278.73,
    140.95,
-   0
+   0.5
   ],
-  "empreinte": "8b2133a9"
+  "empreinte": "a9bcdf2f"
  },
  {
   "nom": "Extérieur, dernière passe en profondeur séparée",
   "type": "profile",
   "erreur": "",
   "resume": "4 passes",
-  "mouvements": 1512,
-  "longueur": 246,
+  "mouvements": 1513,
+  "longueur": 248,
   "encombrement": [
    135.41,
    165.41,
    -5,
    154.59,
    184.59,
-   0
+   0.5
   ],
-  "empreinte": "ce60af66"
+  "empreinte": "1eb019c6"
  },
  {
   "nom": "Chanfrein du bord de la pièce",
   "type": "chamfer",
   "erreur": "",
   "resume": "chanfrein 2,00 mm · pointe à 2,50 mm",
-  "mouvements": 25,
-  "longueur": 346,
+  "mouvements": 26,
+  "longueur": 348,
   "encombrement": [
    19.5,
    19.5,
    -2.5,
    120.5,
    90.5,
-   0
+   0.5
   ],
-  "empreinte": "5c120d13"
+  "empreinte": "edc403a5"
  },
  {
   "nom": "Chanfrein d’un trou",
   "type": "chamfer",
   "erreur": "",
   "resume": "chanfrein 1,50 mm · pointe à 1,80 mm",
-  "mouvements": 953,
-  "longueur": 220,
+  "mouvements": 954,
+  "longueur": 222,
   "encombrement": [
    165.3,
    20.3,
    -1.8,
    234.7,
    89.7,
-   0
+   0.5
   ],
-  "empreinte": "dc91b4b4"
+  "empreinte": "cde2887a"
  }
 ]

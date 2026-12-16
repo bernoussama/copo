@@ -21,33 +21,33 @@
   "type": "drill",
   "erreur": "",
   "resume": "2 trous · débourrage 4 mm",
-  "mouvements": 37,
-  "longueur": 41,
+  "mouvements": 38,
+  "longueur": 136,
   "encombrement": [
    30,
    70,
    -18,
    60,
    70,
-   0
+   0.5
   ],
-  "empreinte": "5f15e7f2"
+  "empreinte": "8d970ca5"
  },
  {
   "nom": "Fraise, trous en hélice",
   "type": "drill",
   "erreur": "",
   "resume": "2 trous · 2 en hélice",
-  "mouvements": 1646,
-  "longueur": 938,
+  "mouvements": 1647,
+  "longueur": 953,
   "encombrement": [
    133,
    43,
    -8,
    178,
    57,
-   0
+   1
   ],
-  "empreinte": "e96df8dc"
+  "empreinte": "f79303ce"
  }
 ]

@@ -14,50 +14,50 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 3,00 mm",
-  "mouvements": 321,
-  "longueur": 191,
+  "mouvements": 319,
+  "longueur": 206,
   "encombrement": [
    9.57,
    52.59,
    -3,
    26.64,
    69.77,
-   0
+   0.5
   ],
-  "empreinte": "5041ecd4"
+  "empreinte": "11bc53f4"
  },
  {
   "nom": "mâle_degagement_4mm",
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 1,60 mm",
-  "mouvements": 1109,
-  "longueur": 616,
+  "mouvements": 1110,
+  "longueur": 617,
   "encombrement": [
    44.65,
    48.59,
    -4,
    69.71,
    73.76,
-   0
+   0.5
   ],
-  "empreinte": "bdc8deae"
+  "empreinte": "7b857820"
  },
  {
   "nom": "mâle_vcarve_90deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 3 paliers · mâle : paroi calée pour s’enfoncer de 2,80 mm",
-  "mouvements": 432,
-  "longueur": 354,
+  "mouvements": 406,
+  "longueur": 395,
   "encombrement": [
    47.45,
    51.4,
    -4,
    66.9,
    70.96,
-   0
+   0.5
   ],
-  "empreinte": "cd770aa9"
+  "empreinte": "e544fb7e"
  }
 ]

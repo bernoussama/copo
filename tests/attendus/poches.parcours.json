@@ -4,34 +4,34 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 90,
-  "longueur": 2624,
+  "mouvements": 91,
+  "longueur": 2630,
   "encombrement": [
    23,
    23,
    -6,
    97,
    77,
-   0
+   0.5
   ],
-  "empreinte": "feeacf35"
+  "empreinte": "1c03fa56"
  },
  {
   "nom": "Balayage 30°",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · aller-retour 30° + contour · pas latéral 3,60 mm",
-  "mouvements": 114,
-  "longueur": 3060,
+  "mouvements": 113,
+  "longueur": 3065,
   "encombrement": [
    123,
    23,
    -4,
    197,
    77,
-   0
+   0.5
   ],
-  "empreinte": "61a6d21c"
+  "empreinte": "05753c50"
  },
  {
   "nom": "Zigzag",
@@ -39,49 +39,49 @@
   "erreur": "",
   "resume": "1 passe · aller-retour 0° · pas latéral 3,60 mm",
   "mouvements": 34,
-  "longueur": 864,
+  "longueur": 865,
   "encombrement": [
    223,
    24.8,
    -3,
    277,
    75.2,
-   0
+   0.5
   ],
-  "empreinte": "4f561fef"
+  "empreinte": "c18f5c9f"
  },
  {
   "nom": "Anneaux vers l’intérieur, îlot, hélice",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale ext. → int. · pas latéral 3,60 mm",
-  "mouvements": 4371,
-  "longueur": 4641,
+  "mouvements": 4372,
+  "longueur": 5007,
   "encombrement": [
    23,
    113,
    -5,
    137,
    177,
-   0
+   1
   ],
-  "empreinte": "b8d47730"
+  "empreinte": "e0391795"
  },
  {
   "nom": "Surépaisseur et finition, opposition",
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 1,90 mm",
-  "mouvements": 287,
-  "longueur": 12120,
+  "mouvements": 285,
+  "longueur": 12129,
   "encombrement": [
    171.59,
    111.59,
    -4,
    278.41,
    178.41,
-   0
+   0.5
   ],
-  "empreinte": "4fd2569a"
+  "empreinte": "e42a9568"
  }
 ]

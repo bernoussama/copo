@@ -9,7 +9,7 @@ S8000 M3
 G4 P3
 (Parcours : Degagement-brut_poche_D20mm)
 X41.96 Y16.261
-Z0.5
+Z2
 G1 Z0 F530
 G3 X33.106 Y30.479 Z-1.685 I-41.982 J-16.278 F960
 G1 X33.107

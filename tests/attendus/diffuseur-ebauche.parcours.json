@@ -4,67 +4,67 @@
   "type": "relief",
   "erreur": "",
   "resume": "ébauche · 14 niveaux · pas latéral 2,40 mm",
-  "mouvements": 85998,
-  "longueur": 33845,
+  "mouvements": 85999,
+  "longueur": 36033,
   "encombrement": [
    36.05,
    6.95,
    -39.5,
    163.99,
    123.65,
-   0
+   1
   ],
-  "empreinte": "0a76e609"
+  "empreinte": "bdf9e705"
  },
  {
   "nom": "calque_finition-relief_6mm",
   "type": "relief",
   "erreur": "",
   "resume": "finition · 106 niveaux Z · 106 contours · pas latéral 0,60 mm",
-  "mouvements": 41836,
-  "longueur": 26137,
+  "mouvements": 41837,
+  "longueur": 26220,
   "encombrement": [
    37.2,
    8.02,
    -41.98,
    162.8,
    122.38,
-   -0.05
+   1
   ],
-  "empreinte": "aef1ba9b"
+  "empreinte": "0ea430ac"
  },
  {
   "nom": "F2_calque_ebauche-relief_6mm",
   "type": "relief",
   "erreur": "",
   "resume": "ébauche · 12 niveaux · pas latéral 2,40 mm",
-  "mouvements": 16870,
-  "longueur": 6177,
+  "mouvements": 16871,
+  "longueur": 6395,
   "encombrement": [
    76.45,
    57.72,
    -34.5,
    128.73,
    109.94,
-   0
+   0.5
   ],
-  "empreinte": "dd192165"
+  "empreinte": "60d77380"
  },
  {
   "nom": "F2_Calque-1_finition-relief_3mm",
   "type": "relief",
   "erreur": "",
   "resume": "finition · 43 contours décalés · pas latéral 0,60 mm",
-  "mouvements": 10093,
-  "longueur": 7712,
+  "mouvements": 10094,
+  "longueur": 7714,
   "encombrement": [
    54.62,
    47.32,
    -35,
    149.36,
    134.6,
-   -0.09
+   0.35
   ],
-  "empreinte": "a47c0bf2"
+  "empreinte": "dae88ee0"
  }
 ]

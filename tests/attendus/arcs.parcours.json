@@ -4,84 +4,84 @@
   "type": "profile",
   "erreur": "",
   "resume": "4 passes · 4 ponts",
-  "mouvements": 2239,
-  "longueur": 1610,
+  "mouvements": 2240,
+  "longueur": 1612,
   "encombrement": [
    17,
    17,
    -12,
    133,
    103,
-   0
+   0.5
   ],
-  "empreinte": "86f9cff6"
+  "empreinte": "b0ca04cd"
  },
  {
   "nom": "Cercle, poche en balayage",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · aller-retour 0° + contour · pas latéral 3,60 mm",
-  "mouvements": 659,
-  "longueur": 1289,
+  "mouvements": 658,
+  "longueur": 1294,
   "encombrement": [
    168,
    38,
    -4,
    212,
    82,
-   0
+   0.5
   ],
-  "empreinte": "5e4953de"
+  "empreinte": "beab71c5"
  },
  {
   "nom": "Arc ouvert, sur la ligne",
   "type": "profile",
   "erreur": "",
   "resume": "1 passe",
-  "mouvements": 285,
-  "longueur": 80,
+  "mouvements": 286,
+  "longueur": 81,
   "encombrement": [
    11.73,
    145.96,
    -1.5,
    69.4,
    170,
-   0
+   0.5
   ],
-  "empreinte": "dc47960e"
+  "empreinte": "4d26d8d0"
  },
  {
   "nom": "Ellipse, intérieur",
   "type": "profile",
   "erreur": "",
   "resume": "2 passes",
-  "mouvements": 1574,
-  "longueur": 371,
+  "mouvements": 1575,
+  "longueur": 373,
   "encombrement": [
    151.59,
    121.59,
    -3,
    228.41,
    158.41,
-   0
+   0.5
   ],
-  "empreinte": "9ca0d8b4"
+  "empreinte": "8004fdd5"
  },
  {
   "nom": "Coins creusés, poche",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,90 mm",
-  "mouvements": 1456,
-  "longueur": 2094,
+  "mouvements": 1455,
+  "longueur": 2099,
   "encombrement": [
    91.59,
    116.59,
    -3,
    138.41,
    158.41,
-   0
+   0.5
   ],
-  "empreinte": "01c66545"
+  "empreinte": "c4f4f788"
  }
 ]

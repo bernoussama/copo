@@ -4,67 +4,67 @@
   "type": "pocket",
   "erreur": "",
   "resume": "1 passe · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 1610,
-  "longueur": 728,
+  "mouvements": 1611,
+  "longueur": 729,
   "encombrement": [
    37.54,
    66.31,
    -2,
    80.83,
    138.92,
-   0
+   0.5
   ],
-  "empreinte": "8832b549"
+  "empreinte": "1f61d8bc"
  },
  {
   "nom": "Calque-1_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 5 paliers · prof. max 2,00 mm",
-  "mouvements": 3056,
-  "longueur": 2639,
+  "mouvements": 3040,
+  "longueur": 2665,
   "encombrement": [
    34.61,
    63.38,
    -2,
    83.75,
    143.66,
-   0
+   0.5
   ],
-  "empreinte": "13fbf8a3"
+  "empreinte": "d8425f3e"
  },
  {
   "nom": "mâle_degagement_5mm",
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 6486,
-  "longueur": 4370,
+  "mouvements": 6487,
+  "longueur": 4480,
   "encombrement": [
    101.24,
    60.89,
    -6.5,
    155.37,
    146.15,
-   0
+   0.5
   ],
-  "empreinte": "8b86a39b"
+  "empreinte": "5dd1ebfc"
  },
  {
   "nom": "mâle_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 17 paliers · mâle : paroi calée pour s’enfoncer de 1,50 mm",
-  "mouvements": 4794,
-  "longueur": 3930,
+  "mouvements": 4761,
+  "longueur": 3981,
   "encombrement": [
    102.09,
    61.74,
    -6.5,
    154.52,
    145.3,
-   0
+   0.5
   ],
-  "empreinte": "73a1a9bb"
+  "empreinte": "b647690a"
  }
 ]

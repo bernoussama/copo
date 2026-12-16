@@ -48,6 +48,23 @@ class MB {
     this.g1(x, y, zTop, plunge);
   }
 }
+/* 1.684 : rapides seulement au-dessus du brut (réglage machine, coché par défaut, comme Fusion, Aspire, ArtCAM) : sous la hauteur d'avance (Z de dégagement au-dessus du
+   dessus du brut), tout déplacement se fait en G1 : descentes à la vitesse de plongée, déplacements à la vitesse d'avance. Les montées droites restent rapides.
+   Avant, COPO allait en rapide juste au-dessus de ce qu'il croyait déjà vidé (1 mm au-dessus du fond d'une poche, 0,5 mm au-dessus de l'attaque) : une erreur sur la matière restante
+   faisait passer un rapide dans le bois. Les cycles de perçage (débourrage) ne changent pas. */
+function rapZ(M) { return Math.max(0.5, Math.min(+M.clearZ || 2, +M.safeZ || 5)); }
+function rapSafe(mv, M, tool) { if (!M || M.rapAbove === false || !mv || !mv.length) return mv;
+  const zF = rapZ(M), fF = +(tool && tool.feed) || 600, fP = +(tool && tool.plunge) || fF / 3, out = []; let p = null;
+  for (const m of mv) { if (m.x === undefined || m.g !== 0 || m.cy || !p) { out.push(m); if (m.x !== undefined) p = m; continue; }
+    const flat = Math.hypot(m.x - p.x, m.y - p.y) < 1e-6;
+    if ((flat && m.z >= p.z - 1e-9) || Math.min(p.z, m.z) >= zF - 1e-9) { out.push(m); p = m; continue; }
+    if (flat) { if (p.z > zF) out.push({ g: 0, x: m.x, y: m.y, z: zF }); out.push({ g: 1, x: m.x, y: m.y, z: m.z, f: fP }); p = m; continue; }
+    const at = t => ({ x: p.x + (m.x - p.x) * t, y: p.y + (m.y - p.y) * t, z: p.z + (m.z - p.z) * t });
+    if (p.z > zF) { const t = (p.z - zF) / (p.z - m.z), q = at(t); out.push({ g: 0, ...q }); out.push({ g: 1, x: m.x, y: m.y, z: m.z, f: fF }); }
+    else if (m.z > zF) { const t = (zF - p.z) / (m.z - p.z), q = at(t); out.push({ g: 1, ...q, f: fF }); out.push(m); }
+    else out.push({ g: 1, x: m.x, y: m.y, z: m.z, f: fF });
+    p = m; }
+  return out; }
 function depthLevels(depth, pass) { const n = Math.max(1, Math.ceil(depth / pass - 1e-9)); return Array.from({ length: n }, (_, i) => -depth * (i + 1) / n); }
 /* 1.612 (issue 26) : dernière passe en profondeur séparée : les passes d'ébauche s'arrêtent à (profondeur − épaisseur), puis une passe fine finit le fond */
 function zFinOf(p) { const t = +(p && p.zFinT) || 0; return p && p.zFin && t > 0 ? { t, pct: Math.max(5, Math.min(100, +p.zFinF > 0 ? +p.zFinF : 100)) } : null; }
