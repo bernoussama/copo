@@ -36,6 +36,7 @@ const CAS = {
   'vrais-arcs': ['grbl'], // arcs du dessin (bombé), 1.485
   'boite-filetee': ['grbl'], filetage: ['grbl'], 'dome-vcarve-projete': ['grbl'],
   'inlay-e': ['grbl'], 'inlay-javelot-10deg': ['grbl'], 'inlay-javelot-bezier': ['grbl'], 'soleil2-inlay': ['grbl'],
+  'diffuseur-ebauche': ['grbl'], // ébauche de relief : liaisons au-dessus du brut hors de la limite, contour extérieur à chaque niveau ; double face (1.682, 1.683)
   'oeuf-ebauche': ['grbl'], 'zones-origines': ['grbl', 'linuxcnc'], // origines G55 et pause, défilement en Y en 3 zones, zone 2 avec goupilles (1.674) // ébauche de relief zone par zone, niveaux Z et balayage 3D (1.673)
 };
 // heure figée pendant la production du G-code (certains post-processeurs Vectric écrivent la date)

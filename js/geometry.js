@@ -187,11 +187,11 @@ function orderNN(items, ptOf, start) { const rem = items.slice(), out = []; let 
 const nearestPt = (loop, cur) => loop[nearestIdx(loop, cur[0], cur[1])];
 // retrait entre passes (réglage machine, 1 mm par défaut ; 0 : toujours au Z de dégagement) : au-dessus du fond déjà vidé, si tout le trajet reste dans la zone des centres d'outil
 const retrOf = M => { const r = M.retr; return r === undefined || r === null || r === '' ? 1 : Math.max(0, +r || 0); };
-function segIn(x0, y0, x1, y1, region) { for (let i = 0; i <= 16; i++) { const t = i / 16; if (!pipSet([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t], region)) return false; } return true; }
+function segIn(x0, y0, x1, y1, region) { const n = Math.max(16, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.5)); /* 1.683 : un point tous les 0,5 mm (avant 17 points : un mur étroit entre deux zones pouvait passer entre deux points) */ for (let i = 0; i <= n; i++) { const t = i / n; if (!pipSet([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t], region)) return false; } return true; }
 function liftIn(M, region, zc) { const rt = retrOf(M); if (!(rt > 0)) return null; const h = Math.min(M.clearZ, zc + rt); return (x0, y0, x1, y1) => segIn(x0, y0, x1, y1, region) ? h : M.clearZ; }
 // liaison sans remonter : les points sur le bord même de la zone permise (à 0,01 mm près) comptent comme dedans ; sinon, en aller-retour, la liaison qui longe la paroi entre deux passes était refusée un coup sur deux (arrondis du décalage) et la fraise remontait
 function onEdge(p, region, tol) { for (const l of region) for (let k = 0, n = l.length; k < n; k++) { const A = l[k], B = l[(k + 1) % n], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy; let t = L2 ? ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(A[0] + dx * t - p[0], A[1] + dy * t - p[1]) <= tol) return true; } return false; }
-function linkOK(a, b, region, maxLen) { if (hyp(a, b) > maxLen) return false; for (let i = 1; i < 16; i++) { const t = i / 16, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!pipSet(q, region) && !onEdge(q, region, 0.01)) return false; } return true; }
+function linkOK(a, b, region, maxLen) { if (hyp(a, b) > maxLen) return false; const n = Math.max(16, Math.ceil(hyp(a, b) / 0.5)); for (let i = 1; i < n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!pipSet(q, region) && !onEdge(q, region, 0.01)) return false; } return true; }
 
 // longueur de rampe : celle saisie, sinon (champ vide) calculée pour descendre la passe sous l'angle conseillé pour le matériau des outils :
 // 10° bois tendre, MDF et plastiques ; 5° bois dur ; 4° aluminium et laiton ; jamais moins de 1,5 × Ø
