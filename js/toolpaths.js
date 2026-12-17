@@ -1272,6 +1272,21 @@ function mergeLines(mv, tol) {
   }
   return out;
 }
+/* 1.688 : déplacements de moins de 0,01 mm entre deux mouvements à la même profondeur supprimés à l'écriture du G-code (souvent un pas d'un micron entre deux arcs).
+   Un pas aussi court part dans n'importe quelle direction : le contrôleur y voit un virage brusque, ralentit presque à l'arrêt puis réaccélère (saccades, brûlures).
+   L'arc suivant garde son centre (I J recalculés depuis le point précédent) : la trajectoire bouge de moins de 0,01 mm. */
+function dropTiny(mv, tol = 0.01) {
+  if (!mv || mv.length < 3) return mv; const out = []; let nx = null;
+  for (let k = 0; k < mv.length; k++) {
+    const m = nx || mv[k], p = out[out.length - 1], n = mv[k + 1]; nx = null;
+    if (p && n && m.g === 1 && !m.cy && m.x != null && p.x != null && n.x != null && m.z === p.z && n.z === m.z && (n.g === 1 || n.g === 2 || n.g === 3) && !n.cy && Math.hypot(m.x - p.x, m.y - p.y) < tol) {
+      if (n.g === 2 || n.g === 3) nx = { ...n, i: m.x + n.i - p.x, j: m.y + n.j - p.y }; // copie : les mouvements du parcours restent intacts
+      continue;
+    }
+    out.push(m);
+  }
+  return out;
+}
 const gcTol = M => +M.smooth > 0 ? Math.min(0.5, +M.smooth) : 0.002;
 /* 1.602 : parcours 3D (relief, mâle d'incrustation sur relief, projection sur relief) : points regroupés à 0,02 mm par défaut, comme Aspire et FreeCAD (1 point / 1 à 1,6 mm en finition) ;
    une ligne de G-code tous les 0,1 à 0,9 mm saturait la mémoire d'anticipation des contrôleurs (GRBL : 16 blocs) et la machine saccadait. Un réglage « Lissage du G-code » choisi garde la main. */
