@@ -1248,7 +1248,7 @@ function arcFit(pts, tol) {
   for (let i = 0; i <= k; i++) {
     if (Math.abs(Math.hypot(pts[i][0] - c.x, pts[i][1] - c.y) - c.r) > tol) return null;
     if (i) { let d = Math.atan2(pts[i][1] - c.y, pts[i][0] - c.x) - Math.atan2(pts[i - 1][1] - c.y, pts[i - 1][0] - c.x); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) > 0.45 || Math.abs(d) < 1e-9) return null; const s = Math.sign(d); if (sg && s !== sg) return null; sg = s; sweep += d; }
-    if (i > 0 && i < k) { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; if (Math.abs(Math.hypot(mx - c.x, my - c.y) - c.r) > tol * 3) return null; }
+    if (i > 0) { /* 1.687 : flèche de chaque corde, la dernière comprise (avant : non vérifiée ; un petit groupe de points suivi d'une longue droite donnait un arc de rayon 1 m, 4 mm à côté de la droite) */ const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; if (Math.abs(Math.hypot(mx - c.x, my - c.y) - c.r) > tol * 3) return null; }
   }
   if (Math.abs(sweep) > 5.9) return null;
   if (pts[0].length > 2 && Math.abs(pts[k][2] - pts[0][2]) > 1e-9) { let cum = 0; for (let i = 1; i <= k; i++) { let d = Math.atan2(pts[i][1] - c.y, pts[i][0] - c.x) - Math.atan2(pts[i - 1][1] - c.y, pts[i - 1][0] - c.x); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; cum += d; if (Math.abs(pts[i][2] - (pts[0][2] + (pts[k][2] - pts[0][2]) * cum / sweep)) > 0.005) return null; } }
