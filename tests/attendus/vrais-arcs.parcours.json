@@ -55,8 +55,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 2663,
-  "longueur": 1040,
+  "mouvements": 2875,
+  "longueur": 1077,
   "encombrement": [
    38,
    118,
@@ -65,7 +65,7 @@
    162,
    0.5
   ],
-  "empreinte": "3f4d4a4b"
+  "empreinte": "6a25e74c"
  },
  {
   "nom": "Oblong (2 demi-cercles), intérieur",

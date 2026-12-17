@@ -4,8 +4,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 91,
-  "longueur": 2630,
+  "mouvements": 922,
+  "longueur": 2728,
   "encombrement": [
    23,
    23,
@@ -14,7 +14,7 @@
    77,
    0.5
   ],
-  "empreinte": "1c03fa56"
+  "empreinte": "5d439061"
  },
  {
   "nom": "Balayage 30°",
@@ -55,8 +55,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale ext. → int. · pas latéral 3,60 mm",
-  "mouvements": 4372,
-  "longueur": 5007,
+  "mouvements": 4932,
+  "longueur": 4996,
   "encombrement": [
    23,
    113,
@@ -65,15 +65,15 @@
    177,
    1
   ],
-  "empreinte": "e0391795"
+  "empreinte": "179f5275"
  },
  {
   "nom": "Surépaisseur et finition, opposition",
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 1,90 mm",
-  "mouvements": 285,
-  "longueur": 12129,
+  "mouvements": 3089,
+  "longueur": 12268,
   "encombrement": [
    171.59,
    111.59,
@@ -82,6 +82,6 @@
    178.41,
    0.5
   ],
-  "empreinte": "e42a9568"
+  "empreinte": "36af80e9"
  }
 ]

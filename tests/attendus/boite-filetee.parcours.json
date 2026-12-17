@@ -38,8 +38,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "7 passes · spirale int. → ext. · pas latéral 8,00 mm",
-  "mouvements": 4128,
-  "longueur": 1054,
+  "mouvements": 4339,
+  "longueur": 1085,
   "encombrement": [
    47.5,
    47.5,
@@ -48,7 +48,7 @@
    72.5,
    0.5
   ],
-  "empreinte": "bee63f0c"
+  "empreinte": "1045e7f2"
  },
  {
   "nom": "Chanfrein_profil-ext_90deg",

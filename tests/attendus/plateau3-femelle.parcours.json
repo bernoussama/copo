@@ -4,17 +4,17 @@
   "type": "pocket",
   "erreur": "",
   "resume": "6 passes · spirale int. → ext. · pas latéral 2,40 mm",
-  "mouvements": 823,
-  "longueur": 56223,
+  "mouvements": 10066,
+  "longueur": 57512,
   "encombrement": [
    38,
    28,
    -12,
    212,
    152,
-   0.5
+   1
   ],
-  "empreinte": "d715e15b"
+  "empreinte": "7d768292"
  },
  {
   "nom": "Calque-1_profil-int_6mm",
@@ -38,8 +38,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "6 passes · spirale int. → ext. · pas latéral 1,27 mm · départ à 12,00 mm",
-  "mouvements": 20596,
-  "longueur": 7875,
+  "mouvements": 21359,
+  "longueur": 8058,
   "encombrement": [
    74.13,
    38.39,
@@ -48,15 +48,15 @@
    139.7,
    -11.5
   ],
-  "empreinte": "03505075"
+  "empreinte": "2f3223e0"
  },
  {
   "nom": "Calque-1_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 3 paliers · prof. max 16,00 mm · départ à 12,00 mm",
-  "mouvements": 25157,
-  "longueur": 15946,
+  "mouvements": 25318,
+  "longueur": 15994,
   "encombrement": [
    65,
    29.21,
@@ -65,7 +65,7 @@
    150.83,
    -11.5
   ],
-  "empreinte": "8753c436"
+  "empreinte": "58b9110e"
  },
  {
   "nom": "Calque-1_profil-ext_6mm",
@@ -89,8 +89,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "7 passes · spirale int. → ext. · pas latéral 1,27 mm",
-  "mouvements": 115533,
-  "longueur": 62083,
+  "mouvements": 119495,
+  "longueur": 61964,
   "encombrement": [
    199.83,
    27.52,
@@ -99,7 +99,7 @@
    152.48,
    1
   ],
-  "empreinte": "3be33d8c"
+  "empreinte": "d0f2fc2f"
  },
  {
   "nom": "mâle_vcarve_30deg",

@@ -176,12 +176,58 @@ function ringResidual(work, raw, R) { // zones que les anneaux ne balaient pas (
   let res = cBool2(CT.ctDifference, offLoops(work, R * 0.99), cov); res = offLoops(offLoops(res, -0.02), 0.02);
   return res.filter(l => Math.abs(area(l)) > 0.02);
 }
+/* 1.689 : anneaux plus fluides (poches et dégagements en anneaux).
+   1) Liaison d'un anneau au suivant : courbe tangente aux deux anneaux au lieu de deux virages à 90° (le contrôleur ne ralentit plus à chaque anneau).
+   2) Coins saillants des anneaux intérieurs arrondis (la paroi, anneau extérieur, garde ses coins vifs) : rayon au plus le pas latéral, et assez petit pour que
+      l'anneau voisin enlève toute la matière du coin (écart entre deux anneaux dans la diagonale du coin ≤ 0,9 × Ø). */
+function ringFillet(l, rMax, st, R, inSet) {
+  const n = l.length; if (n < 3 || !(rMax > 0.2)) return l;
+  // côté de la matière à vider : à gauche ou à droite du sens de parcours (sondé au milieu du plus long segment)
+  let bi = 0, bl = 0; for (let i = 0; i < n; i++) { const d = hyp(l[i], l[(i + 1) % n]); if (d > bl) { bl = d; bi = i; } }
+  const A0 = l[bi], B0 = l[(bi + 1) % n], u0 = [(B0[0] - A0[0]) / bl, (B0[1] - A0[1]) / bl], mid = [(A0[0] + B0[0]) / 2, (A0[1] + B0[1]) / 2], e = Math.min(0.05, bl / 4);
+  const left = inSet([mid[0] - u0[1] * e, mid[1] + u0[0] * e]), sg = left ? 1 : -1;
+  const out = []; let changed = false;
+  for (let i = 0; i < n; i++) {
+    const a = l[(i - 1 + n) % n], v = l[i], b = l[(i + 1) % n], la = hyp(a, v), lb = hyp(v, b);
+    if (la < 1e-6 || lb < 1e-6) { out.push(v); continue; }
+    const u1 = [(v[0] - a[0]) / la, (v[1] - a[1]) / la], u2 = [(b[0] - v[0]) / lb, (b[1] - v[1]) / lb], cr = u1[0] * u2[1] - u1[1] * u2[0], dt = u1[0] * u2[0] + u1[1] * u2[1];
+    const turn = Math.atan2(Math.abs(cr), dt); // angle du virage
+    if (turn < 30 * Math.PI / 180 || turn > 170 * Math.PI / 180 || cr * sg <= 0) { out.push(v); continue; } // virage doux, demi-tour, ou coin rentrant : inchangé
+    const sh = Math.cos(turn / 2), tg = Math.tan(turn / 2), rOK = sh < 1 - 1e-9 ? (1.8 * R - st / sh) / (1 / sh - 1) : rMax;
+    const r = Math.min(rMax, rOK, 0.45 * la / tg, 0.45 * lb / tg); if (!(r > 0.2)) { out.push(v); continue; }
+    const t = r * tg, T1 = [v[0] - u1[0] * t, v[1] - u1[1] * t], nv = [-u1[1] * sg, u1[0] * sg], C = [T1[0] + nv[0] * r, T1[1] + nv[1] * r];
+    const a0 = Math.atan2(T1[1] - C[1], T1[0] - C[0]), k = Math.max(2, Math.ceil(turn / (8 * Math.PI / 180)));
+    for (let j = 0; j <= k; j++) { const an = a0 + sg * turn * j / k; out.push([C[0] + r * Math.cos(an), C[1] + r * Math.sin(an)]); }
+    changed = true;
+  }
+  return changed ? out : l;
+}
+function nearOnLoop(l, p) { let best = null; for (let i = 0, n = l.length; i < n; i++) { const A = l[i], B = l[(i + 1) % n], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy; let t = L2 ? ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const q = [A[0] + dx * t, A[1] + dy * t], d = hyp(q, p); if (!best || d < best.d) best = { i, t, q, d }; } return best; }
+// liaison douce vers l'anneau l : renvoie l'anneau qui commence au point d'arrivée (null : liaison droite habituelle)
+function smoothLink(mb, l, region, dia) {
+  const n = l.length; if (n < 3 || mb.x === null) return null; const E = [mb.x, mb.y];
+  let pv = null; for (let k = mb.m.length - 2; k >= 0 && k >= mb.m.length - 6; k--) { const m = mb.m[k]; if (m.x === undefined || Math.abs(m.z - mb.z) > 1e-9) break; if (hyp([m.x, m.y], E) > 1e-4) { pv = [m.x, m.y]; break; } }
+  if (!pv) return null; const tA = nrm(sub(E, pv)), near = nearOnLoop(l, E); if (!near || near.d < 1e-3) return null;
+  // point d'arrivée : un peu plus loin sur l'anneau, dans son sens de parcours (le bout sauté est usiné en fin de tour)
+  const d = Math.max(2 * near.d, 0.5 * dia); let i = near.i, P = near.q, left = d, S = null, tB = null;
+  for (let c = 0; c < n + 1 && !S; c++) { const B = l[(i + 1) % n], sl = hyp(P, B); if (sl >= left && sl > 1e-9) { const u = nrm(sub(B, P)); S = [P[0] + u[0] * left, P[1] + u[1] * left]; tB = u; } else { left -= sl; P = B; i = (i + 1) % n; } }
+  if (!S || tA[0] * tB[0] + tA[1] * tB[1] < 0.2) return null; // sens opposés : la courbe ferait une boucle
+  const h = hyp(E, S) * 0.4, P1 = [E[0] + tA[0] * h, E[1] + tA[1] * h], P2 = [S[0] - tB[0] * h, S[1] - tB[1] * h], m = Math.max(4, Math.ceil(hyp(E, S) / 0.3)), pts = [];
+  for (let k = 1; k <= m; k++) { const t = k / m, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, e3 = t ** 3; pts.push([a * E[0] + b * P1[0] + c * P2[0] + e3 * S[0], a * E[1] + b * P1[1] + c * P2[1] + e3 * S[1]]); }
+  let q0 = E; for (const q of pts) { if (!linkOK(q0, q, region, 1e9)) return null; q0 = q; }
+  for (const q of pts.slice(0, -1)) mb.g1(q[0], q[1], mb.z, mb._f);
+  const rot = [S]; for (let c = 1; c <= n; c++) { const v = l[(i + c) % n]; if (hyp(v, S) > 1e-6) rot.push(v); } // l'anneau, à partir du point d'arrivée
+  return rot;
+}
 function emitRings(mb, rings, zTop, z, o, region, dia, inward) {
+  const st = +o.ringSt || 0, R = +o.ringR || 0, smooth = o.ringSmooth !== false;
   for (let n = 0; n < rings.length; n++) { const k = inward ? n : rings.length - 1 - n; // par défaut du milieu vers le bord ; « inward » : du bord vers le milieu
-    const ord = orderNN(rings[k], nearestPt, mb.x === null ? [0, 0] : [mb.x, mb.y]);
+    let ring = rings[k]; if (smooth && k > 0 && st > 0 && R > 0) { const set = rings[k]; ring = ring.map(l => ringFillet(l, st, st, R, q => pipSet(q, set))); }
+    const ord = orderNN(ring, nearestPt, mb.x === null ? [0, 0] : [mb.x, mb.y]);
     for (const l of ord) {
       let cont = false;
       if (mb.x !== null && mb.z <= zTop + 1e-9) { const q = nearestPt(l, [mb.x, mb.y]); cont = linkOK([mb.x, mb.y], q, region, dia * 2.5); }
+      if (cont && smooth && Math.abs(mb.z - z) < 1e-9) { mb._f = o.feed; const L2 = smoothLink(mb, l, o.region || region, dia); if (L2) { emitLoop(mb, L2, zTop, z, { ...o, region: o.region || region, fixStart: true }, true); continue; } }
       emitLoop(mb, l, zTop, z, { ...o, region: o.region || region }, cont);
     }
   }
@@ -307,7 +353,7 @@ function buildPocket(p, tool, shapes, M) {
       if (raster) {
         emitRaster(mb, work, step, +p.rasterAng || 0, zTop, z, oR, region, tool.dia);
         if (contour) for (const l of workF) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); }
-      } else emitRings(mb, rings, zTop, z, oR, region, tool.dia, inward);
+      } else emitRings(mb, rings, zTop, z, { ...oR, ringSt: step, ringR: R, ringSmooth: !p.ringSharp }, region, tool.dia, inward);
       if (allow > 0 && p.finish === 'last' && i === last) for (const l of regionF) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); }
     });
     mb.lift = null;

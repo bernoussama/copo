@@ -72,8 +72,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 71,
-  "longueur": 577,
+  "mouvements": 483,
+  "longueur": 580,
   "encombrement": [
    56.54,
    85.46,
@@ -82,7 +82,7 @@
    116.51,
    0.5
   ],
-  "empreinte": "742e5f2d"
+  "empreinte": "b19a726d"
  },
  {
   "nom": "F2 · Poche 2",

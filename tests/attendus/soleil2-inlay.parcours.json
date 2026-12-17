@@ -21,8 +21,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 2 paliers · prof. max 4,00 mm",
-  "mouvements": 8171,
-  "longueur": 5472,
+  "mouvements": 8513,
+  "longueur": 5604,
   "encombrement": [
    58.2,
    22.32,
@@ -31,15 +31,15 @@
    157.72,
    0.5
   ],
-  "empreinte": "0518e26a"
+  "empreinte": "dcf58b3c"
  },
  {
   "nom": "mâle_degagement_5mm",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 23532,
-  "longueur": 14869,
+  "mouvements": 24519,
+  "longueur": 14834,
   "encombrement": [
    212.3,
    16.78,
@@ -48,7 +48,7 @@
    163.22,
    1
   ],
-  "empreinte": "33827f7f"
+  "empreinte": "a99c8733"
  },
  {
   "nom": "mâle_vcarve_90deg",

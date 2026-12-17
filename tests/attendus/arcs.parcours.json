@@ -72,16 +72,16 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,90 mm",
-  "mouvements": 1455,
-  "longueur": 2099,
+  "mouvements": 1876,
+  "longueur": 2154,
   "encombrement": [
    91.59,
    116.59,
    -3,
    138.41,
    158.41,
-   0.5
+   1
   ],
-  "empreinte": "c4f4f788"
+  "empreinte": "4797da19"
  }
 ]

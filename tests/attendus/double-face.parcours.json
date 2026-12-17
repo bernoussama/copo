@@ -4,8 +4,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 57,
-  "longueur": 1236,
+  "mouvements": 497,
+  "longueur": 1253,
   "encombrement": [
    23,
    23,
@@ -14,15 +14,15 @@
    57,
    0.5
   ],
-  "empreinte": "c389de18"
+  "empreinte": "8db6fb8c"
  },
  {
   "nom": "Face 2, poche",
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 3,60 mm",
-  "mouvements": 1876,
-  "longueur": 665,
+  "mouvements": 2030,
+  "longueur": 693,
   "encombrement": [
    123,
    43,
@@ -31,14 +31,14 @@
    77,
    0.5
   ],
-  "empreinte": "4a4aefb8"
+  "empreinte": "1ef6b43a"
  },
  {
   "nom": "Face 1, V-carving",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · prof. max 3,00 mm",
-  "mouvements": 946,
+  "mouvements": 949,
   "longueur": 27940,
   "encombrement": [
    100,
@@ -48,6 +48,6 @@
    100,
    0.5
   ],
-  "empreinte": "4cbe5d1e"
+  "empreinte": "16c19398"
  }
 ]

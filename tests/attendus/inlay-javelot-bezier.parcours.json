@@ -4,8 +4,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "1 passe · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 1611,
-  "longueur": 729,
+  "mouvements": 1675,
+  "longueur": 742,
   "encombrement": [
    37.54,
    66.31,
@@ -14,15 +14,15 @@
    138.92,
    0.5
   ],
-  "empreinte": "1f61d8bc"
+  "empreinte": "07cdd393"
  },
  {
   "nom": "Calque-1_vcarve_30deg",
   "type": "vcarve",
   "erreur": "",
   "resume": "axe médian · 5 paliers · prof. max 2,00 mm",
-  "mouvements": 3040,
-  "longueur": 2665,
+  "mouvements": 3070,
+  "longueur": 2673,
   "encombrement": [
    34.61,
    63.38,
@@ -31,15 +31,15 @@
    143.66,
    0.5
   ],
-  "empreinte": "d8425f3e"
+  "empreinte": "5e5adcf1"
  },
  {
   "nom": "mâle_degagement_5mm",
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 6487,
-  "longueur": 4480,
+  "mouvements": 7132,
+  "longueur": 4499,
   "encombrement": [
    101.24,
    60.89,
@@ -48,7 +48,7 @@
    146.15,
    0.5
   ],
-  "empreinte": "5dd1ebfc"
+  "empreinte": "538feaa0"
  },
  {
   "nom": "mâle_vcarve_30deg",

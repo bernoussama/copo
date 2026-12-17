@@ -4,8 +4,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "8 passes · spirale int. → ext. · pas latéral 7,60 mm",
-  "mouvements": 8036,
-  "longueur": 2444,
+  "mouvements": 8623,
+  "longueur": 2545,
   "encombrement": [
    14.5,
    14.5,
@@ -14,7 +14,7 @@
    55.5,
    0.5
   ],
-  "empreinte": "7db1d24e"
+  "empreinte": "e5c75e8e"
  },
  {
   "nom": "D-nominal_filetage_20mm",
