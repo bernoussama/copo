@@ -1326,7 +1326,11 @@ function dropTiny(mv, tol = 0.01) {
   for (let k = 0; k < mv.length; k++) {
     const m = nx || mv[k], p = out[out.length - 1], n = mv[k + 1]; nx = null;
     if (p && n && m.g === 1 && !m.cy && m.x != null && p.x != null && n.x != null && m.z === p.z && n.z === m.z && (n.g === 1 || n.g === 2 || n.g === 3) && !n.cy && Math.hypot(m.x - p.x, m.y - p.y) < tol) {
-      if (n.g === 2 || n.g === 3) nx = { ...n, i: m.x + n.i - p.x, j: m.y + n.j - p.y }; // copie : les mouvements du parcours restent intacts
+      if (n.g === 2 || n.g === 3) { /* 1.690 : centre recalculé pour que le nouveau départ et l'arrivée soient à la même distance du centre (GRBL refuse un arc dont les deux rayons diffèrent de plus de 0,005 mm et 0,1 % : error:33) ; même rayon, centre du même côté qu'avant */
+        const ox = m.x + n.i, oy = m.y + n.j, r = Math.hypot(n.i, n.j), dx = n.x - p.x, dy = n.y - p.y, c = Math.hypot(dx, dy);
+        if (!(c > 1e-6) || c / 2 > r) { out.push(m); continue; } // arc impossible avec ce départ : on garde le petit déplacement
+        const mx = (p.x + n.x) / 2, my = (p.y + n.y) / 2, h = Math.sqrt(r * r - c * c / 4), ux = -dy / c, uy = dx / c, s = (ox - mx) * ux + (oy - my) * uy >= 0 ? 1 : -1;
+        nx = { ...n, i: mx + s * h * ux - p.x, j: my + s * h * uy - p.y }; } // copie : les mouvements du parcours restent intacts
       continue;
     }
     out.push(m);

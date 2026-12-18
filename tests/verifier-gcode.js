@@ -21,6 +21,15 @@ const { serveur: serveurDe } = require('./serveur.js');
 const RACINE = path.resolve(__dirname, '..');
 const PROJETS = path.join(__dirname, 'projets');
 const ATTENDUS = path.join(__dirname, 'attendus');
+// 1.690 : arcs qu'un contrôleur GRBL refuse (error:33) : écart entre le rayon au départ et à l'arrivée de plus de 0,005 mm et de plus de 0,5 mm ou 0,1 % du rayon.
+// Seulement pour les arcs en I J dans le plan XY (G17), coordonnées absolues (G90), en mm : c'est ce que COPO écrit.
+function arcsRefuses(g) { let x = 0, y = 0, mode = 0, inc = false; const bad = [];
+  g.split('\n').forEach((l, n) => { const t = l.replace(/\(.*?\)|;.*/g, '').toUpperCase(); if (/G91(?!\.)/.test(t)) inc = true; if (/G90(?!\.)/.test(t)) inc = false; const w = {};
+    t.replace(/([GXYIJ])\s*(-?[\d.]+)/g, (_, k, v) => { if (k === 'G') { if (+v <= 3 && !/\./.test(v)) mode = +v; } else w[k] = +v; });
+    if (inc || (w.X == null && w.Y == null)) return; const nx = w.X ?? x, ny = w.Y ?? y;
+    if ((mode === 2 || mode === 3) && (w.I != null || w.J != null)) { const r0 = Math.hypot(w.I || 0, w.J || 0), r1 = Math.hypot(nx - x - (w.I || 0), ny - y - (w.J || 0)), d = Math.abs(r1 - r0); if (d > 0.005 && (d > 0.5 || d > 0.001 * r0)) bad.push([n + 1, l.trim()]); }
+    x = nx; y = ny; });
+  return bad; }
 
 const INTEGRES = ['grbl', 'grblhal', 'grblm', 'carbide', 'onefinity', 'linuxcnc', 'mach3', 'uccnc', 'masso'];
 const VECTRIC = ['vpu:mach_atc_mm', 'vpu:sb_mm', 'vpu:haas_mm']; // post-processeurs Vectric de formats très différents
@@ -155,6 +164,7 @@ async function main() {
           const d = differences(g, r.travailleur[i]);
           msgs.push(`le calcul en tâche de fond donne un G-code différent (${d.n} ligne(s)) :\n${d.texte}`);
         }
+        { const a = arcsRefuses(g); if (a.length) msgs.push(`${a.length} arc(s) G2/G3 que GRBL refuserait (error:33 : rayons de départ et d’arrivée différents), par exemple ligne ${a[0][0]} : ${a[0][1]}`); }
         if (maj) {
           fs.writeFileSync(fichier, g);
         } else if (!fs.existsSync(fichier)) {
