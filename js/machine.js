@@ -103,8 +103,9 @@ class SimGrbl {
       const c = ch.charCodeAt(0);
       if (ch === '?') this.report();
       else if (ch === '!') { if (['Run', 'Jog', 'Home'].includes(this.state) || this.q.length) { this.hold = true; this.state = 'Hold'; } }
-      else if (ch === '~') { if (this.hold) { this.hold = false; this.state = this.q.length ? 'Run' : 'Idle'; } }
+      else if (ch === '~') { if (this.hold) { this.hold = false; this.spinOff = false; this.state = this.q.length ? 'Run' : 'Idle'; } }
       else if (c === 0x18) this.reset();
+      else if (c === 0x9E) { if (this.state === 'Hold') this.spinOff = !this.spinOff; }
       else if (c === 0x85) { if (this.q.length && this.q[0].jog) { this.q = this.q.filter(m => !m.jog); this.pe = this.mpos.slice(); } if (this.state === 'Jog') this.state = 'Idle'; }
       else if (c >= 0x90 && c <= 0x9d) this.ovr(c);
       else if (ch === '\n') { const l = this.lb; this.lb = ''; this.line(l); }
@@ -113,7 +114,7 @@ class SimGrbl {
   }
   ovr(c) { const o = this.ov, cl = (v, a, b) => Math.max(a, Math.min(b, v)); if (c === 0x90) o[0] = 100; if (c === 0x91) o[0] = cl(o[0] + 10, 10, 200); if (c === 0x92) o[0] = cl(o[0] - 10, 10, 200); if (c === 0x93) o[0] = cl(o[0] + 1, 10, 200); if (c === 0x94) o[0] = cl(o[0] - 1, 10, 200); if (c === 0x95) o[1] = 100; if (c === 0x96) o[1] = 50; if (c === 0x97) o[1] = 25; if (c === 0x99) o[2] = 100; if (c === 0x9a) o[2] = cl(o[2] + 10, 10, 200); if (c === 0x9b) o[2] = cl(o[2] - 10, 10, 200); }
   report() { const p = this.mpos, w = [0, 1, 2].map(i => this.wco[i] + this.g92[i]); const pn = (this.touch > performance.now() || this.inContact()) ? '|Pn:P' : '';
-    const fd = this.cur ? Math.round(this.cur) : 0, acc = (this.spin ? 'S' : '') + this.cool; this.emit('<' + (this.state === 'Hold' ? 'Hold:0' : this.state) + '|MPos:' + p.map(v => v.toFixed(3)).join(',') + '|FS:' + fd + ',' + (this.spin ? Math.round(this.S * this.ov[2] / 100) : 0) + '|WCO:' + w.map(v => v.toFixed(3)).join(',') + '|Ov:' + this.ov.join(',') + (acc ? '|A:' + acc : '') + pn + '>'); }
+    const fd = this.cur ? Math.round(this.cur) : 0, acc = (this.spin && !this.spinOff ? 'S' : '') + this.cool; this.emit('<' + (this.state === 'Hold' ? 'Hold:0' : this.state) + '|MPos:' + p.map(v => v.toFixed(3)).join(',') + '|FS:' + fd + ',' + (this.spin ? Math.round(this.S * this.ov[2] / 100) : 0) + '|WCO:' + w.map(v => v.toFixed(3)).join(',') + '|Ov:' + this.ov.join(',') + (acc ? '|A:' + acc : '') + pn + '>'); }
   inContact() { return false; }
   reset() { const moving = this.q.length > 0 && !this.hold || ['Run', 'Jog', 'Home'].includes(this.state) && this.q.length; this.q = []; this.pend = 0; this.hold = false; this.spin = 0; this.g92 = [0, 0, 0]; this.abs = true; this.pe = this.mpos.slice(); this.homeOk = 0;
     if (moving) { this.state = 'Alarm'; this.emit('ALARM:3'); } else if (this.state !== 'Alarm') this.state = 'Idle';
@@ -242,6 +243,7 @@ function status(l) {
   const prev = K.st; K.st = st; K.lastSt = performance.now(); K.qT0 = 0; if (K.mute) muteCheck();
   if (K.wcsFix && st === 'Idle' && !K.busy && !K.prog && !K.fly.length && !K.out.length) { K.wcsFix = false; wcsCheck(); } /* 1.676 : après une remise à zéro (arrêt, reconnexion), origine active renvoyée, comme gSender */
   if (st !== 'Alarm' && K.alarm && prev === 'Alarm') K.alarm = null;
+  if (prev === 'Hold' && st !== 'Hold') { K.spOff = false; }
   if (st === 'Door' && prev !== 'Door' && !q('#cncDoor')) doorOpen(''); if (st === 'Run' && prev !== 'Run' && q('#cncDoor') && Date.now() - (K.doorT || 0) > 1500) doorClose(); /* reprise faite sur la machine : la fenêtre se ferme */
   if (K.prog && (st === 'Run' || st === 'Hold' || st === 'Idle')) trackPath();
   if (K.prog && K.prog.all && !K.prog.tc && !K.prog.err && !K.fly.length && !K.out.length && st === 'Idle' && Date.now() - K.prog.t0 > 1500) progDone();
@@ -313,7 +315,7 @@ function muteCheck() { const dt = K.qT0 ? performance.now() - K.qT0 : 0, m = dt 
   if (!!m !== !!K.mute) { K.mute = m; if (m) { log('— La machine ne répond plus' + (K.prog ? ' pendant l’usinage' : '') + ' —', 'e'); say('La machine ne répond plus : arrêtez-la avec son bouton d’arrêt.'); } else log('— La machine répond de nouveau —', 'm'); ovRender(); ui(); }
   else if (m && m !== K.mute) { K.mute = m; const e = q('#cncMuteT'); if (e) e.textContent = m; } }
 async function linkCut() { const T = K.T; log('— Liaison coupée par l’utilisateur (machine muette) —', 'e'); hardOff(); K.mute = 0; try { T && (T.onLine = null, T.onClose = null); await (T && T.close()); } catch { } ovRender(); }
-function hardOff() { clearInterval(pollT); K.mute = 0; doorClose(); flush('off', true); if (K.prog) progAbort('off'); K.T = null; K.sim = null; K.st = 'Off'; K.alarm = null; U.vol = 1; ui(); }
+function hardOff() { clearInterval(pollT); K.mute = 0; K.spOff = false; K.spWait = false; doorClose(); flush('off', true); if (K.prog) progAbort('off'); K.T = null; K.sim = null; K.st = 'Off'; K.alarm = null; U.vol = 1; ui(); }
 async function disconnect() { if (K.prog) { say('Arrêtez l’usinage avant de déconnecter.'); return; } const T = K.T; K.T = null; clearInterval(pollT); try { T && T.onLine && (T.onLine = null); await (T && T.close()); } catch { } log('— Déconnectée —', 'm'); hardOff(); }
 
 /* ---------------- origine machine ---------------- */
@@ -595,7 +597,7 @@ const LAUNCH = [['tool', () => { const P = progInfo(); if (P.ext) return P.tools
 const canStart = () => K.st === 'Idle' && !K.prog && !K.busy && conn() && (EXT ? progInfo().has : progInfo().tps.length > 0 && !stockO().rot && !S.tps.some(t => t.visible && t.stale));
 
 async function progStart() {
-  if (K.prog && K.st === 'Hold') { rt('~'); return; }
+  if (K.prog && K.st === 'Hold') { if (K.spOff) { /* 1.691 : broche arrêtée pendant la pause : rallumée, 3 s pour reprendre sa vitesse, puis reprise */ const P = K.prog; rt('\x9E'); K.spOff = false; K.spWait = true; ui(); log('— Broche rallumée : reprise dans 3 s —', 'm'); setTimeout(() => { K.spWait = false; if (K.prog === P && K.st === 'Hold') rt('~'); ui(); }, 3000); return; } rt('~'); return; }
   if (!canStart()) { say('La machine doit être prête (à l’arrêt) avec des parcours à jour.'); return; }
   if (K.homed && !(K.prog && K.prog.tc)) { const w = K.wco || [0, 0, 0], zH = w[2] > -0.5, xyH = Math.abs(w[0]) < 0.5 && Math.abs(w[1]) < 0.5; /* zéro pièce resté sur la prise d'origine machine : le programme partirait dans le vide */
     if ((zH || xyH) && !confirm(tr(zH ? 'Le zéro Z de la pièce est à la hauteur de la prise d’origine machine : il n’a sans doute pas été fait, l’usinage se ferait dans le vide. Lancer quand même ?' : 'L’origine X Y de la pièce est au point de prise d’origine machine : elle n’a sans doute pas été faite. Lancer quand même ?'))) { U.vol = 3; ui(); return; } }
@@ -684,8 +686,13 @@ async function progFrom(li) {
 function pause() { if (K.st === 'Run' || K.st === 'Jog' || K.st === 'Home') { K.uHold = true; rt('!'); } }
 function stopAll() {
   if (!K.T) return; log('> ! puis remise à zéro (0x18)', 'e'); if (K.mute) say('La machine ne répond pas : arrêtez-la avec son bouton d’arrêt.'); const wasProg = !!K.prog; jogging = null;
-  rt('!'); if (K.prog) progAbort('arrêt'); flush('stop', false); tcClose();
-  setTimeout(() => { rt('\x18'); }, 250);
+  rt('!'); if (K.prog) progAbort('arrêt'); flush('stop', false); tcClose(); K.spOff = false;
+  /* 1.691 : remise à zéro seulement une fois la machine immobile (pause terminée « Hold:0 », ou prête), 2 s au plus.
+     Une remise à zéro pendant le freinage fait perdre la position (alarme 3 : « refaites la prise d'origine »). Prise d'origine en cours : tout de suite. */
+  const t0 = Date.now(), T = K.T; K.qT0 = 0; T.write('?');
+  const go = () => { if (K.T !== T) return; const still = K.sub === 'Hold:0' || K.st === 'Idle' || K.st === 'Alarm' || K.st === 'Check' || K.st === 'Sleep', late = Date.now() - t0 > 2000;
+    if (still || late || K.st === 'Home' || K.mute) { if (late && !still) log('— La machine ne s’est pas immobilisée en 2 s : remise à zéro quand même —', 'e'); rt('\x18'); } else setTimeout(go, 40); };
+  setTimeout(go, 120);
   K.busy = ''; ui();
 }
 
@@ -1056,10 +1063,12 @@ function probeCard() {
 }
 const CI = {"plug": "<path d=\"M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5\"/>", "gear": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/>", "home": "<path d=\"M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10\"/>", "corner": "<path d=\"M5 5v14h14\"/><path d=\"M17 7L8 16M8 10v6h6\"/>", "goto": "<path d=\"M3 11l18-8-8 18-2-8z\"/>", "bookmark": "<path d=\"M6 3h12v18l-6-4-6 4z\"/>", "probe": "<circle cx=\"12\" cy=\"12\" r=\"7\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/>", "origin": "<path d=\"M12 3v18M3 12h18\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/>", "reset": "<path d=\"M4 12a8 8 0 1 0 2.3-5.7\"/><path d=\"M4 4v4h4\"/>", "arrowTo": "<path d=\"M5 12h14M13 6l6 6-6 6\"/>", "spin": "<path d=\"M20 12a8 8 0 1 1-2.3-5.7\"/><path d=\"M20 4v4h-4\"/>", "drop": "<path d=\"M12 3c-4 5-6 8-6 11a6 6 0 0 0 12 0c0-3-2-6-6-11z\"/>", "play": "<path d=\"M7 4l13 8-13 8z\"/>", "pause": "<path d=\"M7 4h3v16H7zM14 4h3v16h-3z\"/>", "stop": "<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"1.5\"/>", "arrow": "<path d=\"M7 17L17 7M9 7h8v8\"/>", "folder": "<path d=\"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "file": "<path d=\"M14 3H6v18h12V7zM14 3v4h4\"/>", "flask": "<path d=\"M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3\"/>", "wifi": "<path d=\"M2 9a14 14 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01\"/>", "info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 8h.01\"/>", "eject": "<path d=\"M12 5l7 9H5zM5 19h14\"/>", "resume": "<path d=\"M4 17V9a4 4 0 0 1 4-4h9\"/><path d=\"M14 2l3 3-3 3\"/>", "plus": "<path d=\"M12 5v14M5 12h14\"/>", "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "refresh": "<path d=\"M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4\"/>", "chev": "<path d=\"M6 9l6 6 6-6\"/>", "panel": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16\"/>"};
 const ci = (n, z, r) => '<svg class="ci" viewBox="0 0 24 24" width="' + (z || 16) + '" height="' + (z || 16) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (r ? ' style="transform:rotate(' + r + 'deg)"' : '') + '>' + CI[n] + '</svg>'; // icônes au trait, comme le reste de COPO
+const spBox = () => K.prog && K.st === 'Hold' && !K.prog.tc && !K.prog.err ? '<div class="cnc-box"><div class="cnc-row" style="gap:6px;align-items:center"><button class="cnc-btn sm" data-c="spPause"' + (K.spWait ? ' disabled' : '') + '>' + (K.spOff ? 'Rallumer la broche' : 'Arrêter la broche') + '</button><span class="cnc-s cnc-m">' + (K.spWait ? 'La broche reprend sa vitesse…' : K.spOff ? 'Broche arrêtée : elle repart seule, 3 s avant la reprise.' : 'Pour souffler ou regarder la pièce. Pour déplacer la fraise : Arrêt, puis « Reprendre là où l’usinage s’est arrêté ».') + '</span></div></div>' : ''; /* 1.691 : arrêt de la broche pendant une pause */
 function liteBody() { // sans étapes guidées : seulement les outils prise d'origine et palpage
   const c = conn(), dis = !c || moving() || !!K.prog; let h = '';
   if (K.prog && K.prog.err) h += '<div class="cnc-box err"><b class="t">Erreur de la machine, ligne ' + K.prog.err.ln + '</b><code>' + esc(K.prog.err.line) + '</code> → ' + esc(K.prog.err.e) + '' + errNote(K.prog.err) + '<div class="cnc-row" style="margin-top:7px"><button class="cnc-btn sm" data-c="errGo">Ignorer et reprendre</button><button class="cnc-btn sm" data-c="stop">Arrêter</button></div></div>';
   if (K.prog && K.st === 'Hold' && !K.prog.tc && !K.prog.err && K.prog.m0) h += '<div class="cnc-box warn"><b class="t">Pause demandée par le programme</b>' + esc(K.prog.m0) + '</div>';
+  h += spBox();
   return h;
 }
 function illu(a) { // dessins du palpage en vue isométrique, d'après les croquis de l'auteur : pièce jaune, bloc gris troué posé au coin avant gauche, fraise, flèche rouge
@@ -1096,6 +1105,7 @@ function launchBody() {
   let h = '';
   if (K.prog && K.prog.err) h += '<div class="cnc-box err"><b class="t">Erreur de la machine, ligne ' + K.prog.err.ln + '</b><code>' + esc(K.prog.err.line) + '</code> → ' + esc(K.prog.err.e) + '' + errNote(K.prog.err) + '<div class="cnc-row" style="margin-top:7px"><button class="cnc-btn sm" data-c="errGo">Ignorer et reprendre</button><button class="cnc-btn sm" data-c="stop">Arrêter</button></div></div>';
   if (K.prog && K.st === 'Hold' && !K.prog.tc && !K.prog.err) h += K.prog.m0 ? '<div class="cnc-box warn"><b class="t">Pause demandée par le programme</b>' + esc(K.prog.m0) + '<br>Une fois prêt : ▶ Reprendre en bas du panneau.</div>' : '<div class="cnc-box warn"><b class="t">En pause</b>▶ Reprendre en bas du panneau.</div>';
+  h += spBox();
   const has2 = S.tps.some(t => t.visible && t.face === 2), has1 = S.tps.some(t => t.visible && t.face !== 2); if (has2 && !has1) U.face = 2; if (has1 && !has2) U.face = 1;
   if (false) h += '<div class="cnc-lbl" style="margin-top:0">Projet double face : une face à la fois</div><div class="cnc-seg"><button class="' + (U.face !== 2 ? 'on' : '') + '" data-c="face" data-v="1" ' + (K.prog ? 'disabled' : '') + '>Face 1 (dessus)</button><button class="' + (U.face === 2 ? 'on' : '') + '" data-c="face" data-v="2" ' + (K.prog ? 'disabled' : '') + '>Face 2 (dessous)</button></div><p class="cnc-s cnc-m" style="margin:5px 0 0">Après la face 1 : retournez la pièce, refaites l’origine pièce (étape 3), puis usinez la face 2.</p>';
   h += '<div class="cnc-lbl"' + (has1 && has2 ? '' : ' style="margin-top:0"') + '>Programme (parcours visibles)</div>' + (P.tps.length ? P.tps.map((t, i) => { const tl = (S.tools || []).find(x => x.id === t.toolId); return '<div class="cnc-op"><span class="cnc-sw" style="background:var(--' + ({ profile: 'pf', pocket: 'pk', vcarve: 'vc', drill: 'dr', thread: 'th', chamfer: 'ch', relief: 'rl' }[t.type] || 'accent') + ')"></span><b>' + (i + 1) + '. ' + esc(t.name) + '</b><span class="cnc-m">' + esc(tl ? tl.name : '') + (t.face === 2 ? ' · face 2' : '') + '</span></div>'; }).join('') : '<p class="cnc-m cnc-s">Aucun parcours visible et calculé.</p>');
@@ -1200,7 +1210,7 @@ function live() {
   const bs = L$('bstart')[0]; if (bs) { const hold = P && K.st === 'Hold' && !P.tc && !P.err; bs.disabled = !(canStart() || hold); { const sp = bs.querySelector('span'), t = hold ? 'Reprendre' : 'Démarrer'; if (sp && sp.textContent !== t) sp.textContent = t; } }
   const bp = L$('bpause')[0]; if (bp) bp.disabled = !(K.st === 'Run' || K.st === 'Jog' || K.st === 'Home');
   const bt = L$('bstop')[0]; if (bt) bt.disabled = !K.T;
-  const jd = !canJog() && !jogging; if (ctl) { qa('.cnc-pb', ctl).forEach(b => b.disabled = jd); qa('[data-c=spin],[data-c=cool]', ctl).forEach(b => b.disabled = !conn() || (!!K.prog && b.dataset.c === 'spin')); const so = spinOn(), co = coolOn(); for (const b of L$('bspin')) { const k = so ? 'stop|Arrêt broche (M5)' : 'spin|Broche (M3)'; if (b.dataset.k !== k) { b.dataset.k = k; b.innerHTML = ci(k.split('|')[0]) + '<span>' + k.split('|')[1] + '</span>'; } b.classList.toggle('pri', so); } for (const b of L$('bcool')) { const k = co ? 'stop|Arrêt arrosage (M9)' : 'drop|Arrosage (M8)'; if (b.dataset.k !== k) { b.dataset.k = k; b.innerHTML = ci(k.split('|')[0]) + '<span>' + k.split('|')[1] + '</span>'; } b.classList.toggle('pri', co); } }
+  const jd = !canJog() && !jogging; if (ctl) { qa('.cnc-pb', ctl).forEach(b => b.disabled = jd); qa('[data-c=spin],[data-c=cool]', ctl).forEach(b => b.disabled = !conn() || (!!K.prog && b.dataset.c === 'spin' && !(K.st === 'Hold' && !K.prog.tc && !K.spWait))); const so = spinOn(), co = coolOn(); for (const b of L$('bspin')) { const k = so ? 'stop|Arrêt broche (M5)' : 'spin|Broche (M3)'; if (b.dataset.k !== k) { b.dataset.k = k; b.innerHTML = ci(k.split('|')[0]) + '<span>' + k.split('|')[1] + '</span>'; } b.classList.toggle('pri', so); } for (const b of L$('bcool')) { const k = co ? 'stop|Arrêt arrosage (M9)' : 'drop|Arrosage (M8)'; if (b.dataset.k !== k) { b.dataset.k = k; b.innerHTML = ci(k.split('|')[0]) + '<span>' + k.split('|')[1] + '</span>'; } b.classList.toggle('pri', co); } }
   setL('jf', String(CF.jogF));
 }
 setInterval(() => { if (curTab === 'usiner') { live(); guideRender(); } }, 250);
@@ -1279,6 +1289,7 @@ async function conSend(id) { const i = document.getElementById(id + 'in'); if (!
 async function runMacro(i) { const m = CF.macros[i]; if (!m || !conn() || K.prog) return; for (const l of m.g.split('\n').map(x => x.trim()).filter(Boolean)) { try { await cmd(l); } catch { break; } } }
 
 /* ---------------- événements ---------------- */
+function spPauseTog() { if (!(K.prog && K.st === 'Hold' && !K.spWait)) return; rt('\x9E'); K.spOff = !K.spOff; log('— Broche ' + (K.spOff ? 'arrêtée' : 'rallumée') + ' pendant la pause —', 'm'); ovRender(); ui(); }
 async function onClick(e) {
   const b = e.target.closest('[data-c]'); if (!b || b.disabled) return; const c = b.dataset.c;
   switch (c) {
@@ -1316,7 +1327,8 @@ async function onClick(e) {
     case 'flipX': { const el = q('#cncFlip'); if (el) el.remove(); break; }
     case 'floatT': U.floatMin = !U.floatMin; q('#rv3').classList.toggle('cnc-fmin', !!U.floatMin); ovRender(); rvReq(); break;
     case 'goAx': { const a = b.dataset.a, z = Math.max(wpos()[2], safeW()); if (!canJog()) break; K.busy = 'goto'; ui(); try { await seq(a === 'z' ? ['G90', 'G0 Z' + n3(stockO().oz + 1)] : ['G90', 'G0 Z' + n3(z), 'G0 ' + a.toUpperCase() + '0']); await waitIdle(); } catch { } K.busy = ''; ui(); break; }
-    case 'spin': if (!conn() || K.prog) break; if (spinOn()) { cmd('M5').catch(() => { }); U.spin = false; } else { const t = toolByNum(K.tool) || toolByNum(progInfo().tools[0]) || (S.tools || [])[0]; cmd('M3 S' + Math.round(+(t && t.rpm) || 12000)).catch(() => { }); U.spin = true; } U.spinT = Date.now(); live(); break;
+    case 'spin': if (K.prog && K.st === 'Hold' && !K.prog.tc) { spPauseTog(); break; } /* 1.691 : en pause, arrêt / remise en route de la broche (commande temps réel de GRBL) */
+      if (!conn() || K.prog) break; if (spinOn()) { cmd('M5').catch(() => { }); U.spin = false; } else { const t = toolByNum(K.tool) || toolByNum(progInfo().tools[0]) || (S.tools || [])[0]; cmd('M3 S' + Math.round(+(t && t.rpm) || 12000)).catch(() => { }); U.spin = true; } U.spinT = Date.now(); live(); break;
     case 'cool': if (!conn()) break; { const on = coolOn(); cmd(on ? 'M9' : 'M8').catch(() => { }); U.cool = !on; U.coolT = Date.now(); live(); } break;
     case 'conPort': connect('serial', (U.ports || [])[+b.dataset.i]); break;
     case 'conSerial': connect('serial'); break;
@@ -1368,6 +1380,7 @@ async function onClick(e) {
     case 'errGo': progResumeErr(); break;
     case 'fromOpen': U.fromOpen = true; U.fromLn = 1; U.fromLi = null; ui(); ovRender(); break;
     case 'linkCut': linkCut(); break;
+    case 'spPause': spPauseTog(); break;
     case 'doorGo': doorClose(); rt('~'); break;
     case 'doorStop': doorClose(); stopAll(); break;
     case 'doorX': doorClose(); break;
