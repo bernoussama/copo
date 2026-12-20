@@ -48,8 +48,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 3 paliers · mâle : paroi calée pour s’enfoncer de 2,80 mm",
-  "mouvements": 400,
-  "longueur": 384,
+  "mouvements": 398,
+  "longueur": 387,
   "encombrement": [
    47.45,
    51.4,
@@ -58,6 +58,6 @@
    70.96,
    0.5
   ],
-  "empreinte": "c9a1e527"
+  "empreinte": "ddc65495"
  }
 ]

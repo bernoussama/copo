@@ -613,12 +613,20 @@ function buildVcarve(p, tool, shapes, M) {
        avec sa remontée et sa plongée (Gecko : jusqu'à trois fois au même point) */
     { const same = (a, b) => a.length === b.length && a.every((q, k) => Math.hypot(q[0] - b[k][0], q[1] - b[k][1]) < 0.005 && Math.abs(q[2] - b[k][2]) < 0.005), keep = [];
       for (const c of gaps) { const r = c.slice().reverse(); if (!keep.some(k => same(k, c) || same(k, r))) keep.push(c); } gaps.length = 0; gaps.push(...keep); }
-    for (const z of zs) { for (const l of orderNN(ring(W), nearestPt, mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) emitLoop(mbc, l, 0, z, oc, false);
-      for (const c of orderNN(gaps, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
-        if (mbc.x !== null && mbc.z < -1e-9 && hyp(P[0], cur) < 0.25) { /* 1.692 : morceau qui commence à moins de 0,25 mm (plusieurs bouts d'axe médian au fond du même coin) : on y passe sans remonter, à la moins profonde des deux hauteurs ; avant : remontée et plongée pour chacun (Gecko : jusqu'à trois fois au même coin) */
+    /* 1.693 : zone par zone. Chaque morceau du motif (anneau de la paroi) est fini, toutes ses passes puis ses passages étroits, avant de passer au plus proche.
+       Avant : la paroi de tous les morceaux à la 1re passe, puis tous les passages étroits, puis tout à la 2e passe… (traversées et remontées en plus) */
+    const emitGaps = (list, z) => { let prevGap = false; // enchaînement sans remonter seulement d'un morceau de passage étroit à un autre (pas depuis la paroi)
+      for (const c of orderNN(list, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
+        const okLat = (A, B, zl) => { for (let k = 0; k <= 6; k++) { const x = A[0] + (B[0] - A[0]) * k / 6, y = A[1] + (B[1] - A[1]) * k / 6; if (zl < -(S1 + g.h(dBb(x, y))) - 1e-3) return false; } return true; }; // le cône reste hors du motif tout le long
+        if (prevGap && mbc.x !== null && mbc.z < -1e-9 && hyp(P[0], cur) < 0.25 && okLat(cur, P[0], Math.max(mbc.z, zz(P[0])))) { /* 1.692 : morceau qui commence à moins de 0,25 mm (plusieurs bouts d'axe médian au fond du même coin) : on y passe sans remonter, à la moins profonde des deux hauteurs ; avant : remontée et plongée pour chacun (Gecko : jusqu'à trois fois au même coin) */
           const zl = Math.max(mbc.z, zz(P[0])); if (zl > mbc.z + 1e-9) mbc.g1(mbc.x, mbc.y, zl, o.feed); mbc.g1(P[0][0], P[0][1], zl, o.feed); if (zz(P[0]) < zl - 1e-9) mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
         else { mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
-        for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); } }
+        for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); prevGap = true; } };
+    const walls = ring(W), G = walls.map(l => ({ l, gaps: [] }));
+    if (!G.length) { for (const z of zs) emitGaps(gaps, z); }
+    else { for (const c of gaps) { const q = c[c.length >> 1]; let bi = 0, bd = Infinity; walls.forEach((l, i) => { const d = hyp(nearestPt(l, q), q); if (d < bd) { bd = d; bi = i; } }); G[bi].gaps.push(c); }
+      const left = G.slice(); while (left.length) { const P0 = mbc.x === null ? [0, 0] : [mbc.x, mbc.y]; let bi = 0, bd = Infinity; left.forEach((g, i) => { const d = Math.min(hyp(nearestPt(g.l, P0), P0), ...g.gaps.map(c => Math.min(hyp(c[0], P0), hyp(c[c.length - 1], P0)))); if (d < bd) { bd = d; bi = i; } });
+        const gz = left.splice(bi, 1)[0]; zs.forEach((z, k) => emitLoop(mbc, gz.l, 0, z, oc, k > 0)); for (const z of zs) emitGaps(gz.gaps, z); } } // passes de la paroi enchaînées sur place (plongée au même point), puis les passages étroits, passe par passe
     if (rc > 0) { const st = g.rho > 0 ? Math.min(fstepG, Math.max(0.2, 0.4 * W)) : Math.max(fstepC(th), 0.4 * W, 0.2), bb = bbox([{ pts: base.flat() }]), m = W + 4 * rc + 2, box = [[bb.x0 - m, bb.y0 - m], [bb.x1 + m, bb.y0 - m], [bb.x1 + m, bb.y1 + m], [bb.x0 - m, bb.y1 + m]], C = cDiffEO([box], offLoops(base, W));
       for (const rr of ringsIn(clrLeft(C, rc, st, offLoops(base, W + 2 * rc)), st, fix)) for (const l of rr) emitLoop(mbc, l, 0, -(S1 + maxD), oc, false); } // coins que la fraise de dégagement n'atteint pas
     mbc.up(M.safeZ); if (!mbc.m.length) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.');
