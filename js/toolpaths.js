@@ -219,7 +219,24 @@ function smoothLink(mb, l, region, dia) {
   const rot = [S]; for (let c = 1; c <= n; c++) { const v = l[(i + c) % n]; if (hyp(v, S) > 1e-6) rot.push(v); } // l'anneau, à partir du point d'arrivée
   return rot;
 }
+/* 1.692 : zone par zone. Quand les anneaux forment plusieurs zones séparées (coins d'une gravure en V repris par la fraise en V, poche en plusieurs morceaux),
+   chaque zone est finie (tous ses anneaux) avant de passer à la plus proche. Avant : un anneau de chaque zone, puis l'anneau suivant de chaque zone…
+   (Gecko : 12 anneaux × une vingtaine de coins, une remontée et une plongée à chaque fois). */
+function ringGroups(rings) {
+  const lv0 = rings[0] || []; if (rings.length < 2 && lv0.length < 2) return [rings];
+  const pin = (q, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const a = l[i], b = l[j]; if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const roots = lv0.filter(l => !lv0.some(m => m !== l && pin(l[0], m))); if (roots.length < 2) return [rings];
+  const G = roots.map(() => rings.map(() => []));
+  rings.forEach((R, k) => R.forEach(l => { let gi = roots.findIndex(r => r === l || pin(l[0], r)); if (gi < 0) { let bd = Infinity; roots.forEach((r, i) => { const d = hyp(nearestPt(r, l[0]), l[0]); if (d < bd) { bd = d; gi = i; } }); } G[gi][k].push(l); }));
+  return G.map(g => g.filter(R => R.length));
+}
 function emitRings(mb, rings, zTop, z, o, region, dia, inward) {
+  const G = ringGroups(rings); if (G.length < 2) return emitRings1(mb, rings, zTop, z, o, region, dia, inward);
+  const left = G.slice(); while (left.length) { const P0 = mb.x === null ? [0, 0] : [mb.x, mb.y]; let bi = 0, bd = Infinity;
+    left.forEach((g, i) => { for (const R of g) for (const l of R) { const d = hyp(nearestPt(l, P0), P0); if (d < bd) { bd = d; bi = i; } } });
+    emitRings1(mb, left.splice(bi, 1)[0], zTop, z, o, region, dia, inward); }
+}
+function emitRings1(mb, rings, zTop, z, o, region, dia, inward) {
   const st = +o.ringSt || 0, R = +o.ringR || 0, smooth = o.ringSmooth !== false;
   for (let n = 0; n < rings.length; n++) { const k = inward ? n : rings.length - 1 - n; // par défaut du milieu vers le bord ; « inward » : du bord vers le milieu
     let ring = rings[k]; if (smooth && k > 0 && st > 0 && R > 0) { const set = rings[k]; ring = ring.map(l => ringFillet(l, st, st, R, q => pipSet(q, set))); }
@@ -228,6 +245,13 @@ function emitRings(mb, rings, zTop, z, o, region, dia, inward) {
       let cont = false;
       if (mb.x !== null && mb.z <= zTop + 1e-9) { const q = nearestPt(l, [mb.x, mb.y]); cont = linkOK([mb.x, mb.y], q, region, dia * 2.5); }
       if (cont && smooth && Math.abs(mb.z - z) < 1e-9) { mb._f = o.feed; const L2 = smoothLink(mb, l, o.region || region, dia); if (L2) { emitLoop(mb, L2, zTop, z, { ...o, region: o.region || region, fixStart: true }, true); continue; } }
+      if (!cont && o.airPick) { /* 1.692 : commencer l'anneau dans la zone déjà vidée par le dégagement : la descente s'y fait dans le vide (voir buildVcarve) */
+        let bk = -1, bd = Infinity; const P0 = mb.x === null ? [0, 0] : [mb.x, mb.y]; for (let k = 0; k < l.length; k++) if (pipSet(l[k], o.airPick)) { const d = hyp(l[k], P0); if (d < bd) { bd = d; bk = k; } }
+        if (bk >= 0) { emitLoop(mb, l.slice(bk).concat(l.slice(0, bk)), zTop, z, { ...o, region: o.region || region, fixStart: true }, false); continue; }
+        // sinon : descente au point le plus proche de la zone vidée (à moins de 3 mm), puis on rejoint l'anneau au fond, en ligne droite dans la zone permise
+        const k0 = nearestIdx(l, P0[0], P0[1]), q = l[k0]; let best = null; for (const A of o.airPick) { const nb = nearOnLoop(A, q); if (nb && (!best || nb.d < best.d)) best = nb; }
+        if (best && best.d < 8) { const u = best.d > 1e-6 ? [(best.q[0] - q[0]) / best.d, (best.q[1] - q[1]) / best.d] : [0, 0], a = [best.q[0] + u[0] * 0.05, best.q[1] + u[1] * 0.05];
+          if (pipSet(a, o.airPick) && linkOK(a, q, region, 1e9)) { mb.approach(a[0], a[1], zTop, o.plunge); mb.g1(a[0], a[1], z, o.plunge); mb.g1(q[0], q[1], z, o.feed); emitLoop(mb, l.slice(k0).concat(l.slice(0, k0)), zTop, z, { ...o, region: o.region || region, fixStart: true }, true); continue; } } }
       emitLoop(mb, l, zTop, z, { ...o, region: o.region || region }, cont);
     }
   }
@@ -601,7 +625,7 @@ function buildVcarve(p, tool, shapes, M) {
     return { noShift: true, moves: mbc.m, warns: ct ? [trf('Fonds plats et cadre vidés à la fraise « {n} » (parcours de dégagement) ; la fraise en V ne fait que la paroi du motif.', { n: ct.name })] : [], info: tr('paroi du motif') + ' · ' + zs.length + ' ' + tr(zs.length > 1 ? 'paliers' : 'palier') };
   }
   const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
-  const mb = new MB(M); let nCh = 0, deepest = 0, flat = false;
+  const mb = new MB(M); let nCh = 0, deepest = 0, flat = false; const airRegs = [];
   const fstep = Math.max(0.1, 0.2 * th);
   for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
     const loops = [cp.outer, ...cp.holes];
@@ -623,7 +647,8 @@ function buildVcarve(p, tool, shapes, M) {
     if (g.rho > 0) { const op = offLoops(offLoops(loops, -g.rho), g.rho); narrow.push(...cDiffEO(loops, op).filter(l => Math.abs(area(l)) > 12 * g.rho * g.rho)); }
     /* rayon du plus grand cercle inscrit (axe médian) : inutile de décaler le contour (calcul lent) si aucune zone n'est assez large pour un fond plat */
     const offC = new Map(), offAt = d => { if (d > maxR + 2 * h + 0.05) return []; const k = d.toFixed(6); if (!offC.has(k)) offC.set(k, offLoops(loops, -d)); return offC.get(k); };
-    const W = g.r(maxD - S0); if (offAt(W).length) { flat = true;
+    const W = g.r(maxD - S0); if (ct && p.airFloor && S0 < 1e-9 && offAt(W).length) airRegs.push(...offLoops(offLoops(offLoops(offAt(W), -rc), rc - 0.02), -(g.r(maxD) + 0.05))); /* 1.692 : là où le dégagement a déjà tout vidé jusqu'au fond, le cône entier de la fraise en V y descend dans le vide */
+    if (offAt(W).length) { flat = true;
       if (!ct && !(g.rho > 0) && stF / (2 * th) > 0.5) throw new Error(tr('Une fraise en V pointue ne peut pas vider un fond plat avec ce pas de dernière passe (crêtes de plus de 0,5 mm) : réduisez-le dans la bibliothèque d’outils, ajoutez une fraise de dégagement ou choisissez une fraise javelot ou à bout rond.'));
       if (!ct && maxR / stF > 1500) throw new Error(trf('Fond plat trop large pour le bout de cette fraise ({n} passes) : ajoutez une fraise de dégagement.', { n: Math.round(maxR / fstepG) }));
       if (!ct) { /* longueur de vidage des fonds plats par la pointe seule : au-delà de 400 m, refus (calcul de plusieurs minutes, mémoire saturée) */ let a = 0; for (const l of offAt(W)) { for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]) / 2; }
@@ -659,6 +684,11 @@ function buildVcarve(p, tool, shapes, M) {
       const pcs = chains.map(c => vcSplit(c, prev, lvl).flatMap(trim));
       P.push({ lvl, prev, rings, frg, pcs, ringed }); prev = lvl;
     }
+    /* 1.692 : départ d'un morceau par la zone déjà vidée : descente rapide (voir plus bas) au point le plus proche de cette zone (à moins de 8 mm), puis on rejoint le départ au fond, en ligne droite là où le cône passe */
+    const airVia = q => { if (!airRegs.length || q[2] > -0.6) return false; let best = null; for (const A of airRegs) { const nb = nearOnLoop(A, q); if (nb && (!best || nb.d < best.d)) best = nb; } if (!best || best.d > 8) return false;
+      const u = best.d > 1e-6 ? [(best.q[0] - q[0]) / best.d, (best.q[1] - q[1]) / best.d] : [0, 0], a = [best.q[0] + u[0] * 0.05, best.q[1] + u[1] * 0.05]; if (!pipSet(a, airRegs)) return false;
+      const reg = offAt(Math.max(0, g.r(-q[2] - S0)) + 0.02); if (!reg.length || !linkOK(a, q, reg, 1e9)) return false;
+      mb.approach(a[0], a[1], 0, o.plunge); mb.g1(a[0], a[1], q[2], o.plunge); mb.g1(q[0], q[1], q[2], o.feed); return true; };
     const emitChain = (c, lvl, prev) => {
         const bd = mb.x === null ? Infinity : hyp(c[0], [mb.x, mb.y]), s0 = c[0];
         let zl = null;
@@ -666,11 +696,11 @@ function buildVcarve(p, tool, shapes, M) {
         else if (mb.x !== null && mb.z <= 1e-9 && (zl = linkZ([mb.x, mb.y], s0, mb.z, s0[2], lvl)) !== null) {
           if (zl.hop) { mb.g0(mb.x, mb.y, 0.5); mb.g0(s0[0], s0[1], 0.5); mb.g1(s0[0], s0[1], s0[2], o.plunge); } /* 1.683 : plus de descente rapide jusqu'au palier précédent (la matière n'y était pas toujours creusée : rapide dans 1 mm de bois sur l'inlay soleil) */ /* la matière y est déjà creusée au palier précédent : descente rapide jusqu'à 0,2 mm au-dessus */
           else { if (zl.z > mb.z + 1e-9) mb.g1(mb.x, mb.y, zl.z, o.feed); { const k = mb.m.length; mb.g1(s0[0], s0[1], zl.z, o.feed); if (mb.m.length > k) mb.m[k].lk = 1; } /* liaison : tracée comme un déplacement */ if (s0[2] < zl.z - 1e-9) mb.g1(s0[0], s0[1], s0[2], o.plunge); } }
-        else { mb.approach(s0[0], s0[1], 0, o.plunge); mb.g1(s0[0], s0[1], s0[2], o.plunge); }
+        else if (!airVia(s0)) { mb.approach(s0[0], s0[1], 0, o.plunge); mb.g1(s0[0], s0[1], s0[2], o.plunge); }
         for (let i = 1; i < c.length; i++) mb.g1(c[i][0], c[i][1], c[i][2], o.feed);
         for (const q of c) deepest = Math.min(deepest, q[2]);
         nCh++; };
-    const emitLvlRings = L => { if (!L.rings.length) return; mb.up(M.clearZ); emitRings(mb, L.rings, 0, -L.lvl, { ...o, entry: 'plunge' }, L.frg, tool.dia); deepest = Math.min(deepest, -L.lvl); };
+    const emitLvlRings = L => { if (!L.rings.length) return; mb.up(M.clearZ); emitRings(mb, L.rings, 0, -L.lvl, { ...o, entry: 'plunge', airPick: airRegs.length && L.lvl >= maxD - 1e-9 ? airRegs : null }, L.frg, tool.dia); deepest = Math.min(deepest, -L.lvl); };
     /* 2) avec fraise de dégagement (ou sans fond plat) : chaque coin, chaque branche, nettoyé sur tous ses paliers d'un coup, puis les contours (parois) palier par palier ;
           sinon, palier par palier : anneaux puis axe médian (les anneaux vident d'abord le fond plat) */
     /* 2) palier par palier : avec fraise de dégagement (fond déjà vidé), d'abord les coins et les branches de l'axe médian, puis le contour (paroi) de ce palier ;
@@ -699,6 +729,17 @@ function buildVcarve(p, tool, shapes, M) {
   if (narrow.length) warns.push(trf('{n} zone(s) plus étroite(s) que le bout de la fraise (Ø {w} mm) : non usinée(s), en rouge dans la vue 2D.', { n: narrow.length, w: fr(2 * g.rho, 2) }));
   if (flat) warns.push(ct ? trf('Fonds plats vidés à la fraise « {n} » (parcours de dégagement).', { n: ct.name }) : maxD < flute - 1e-9 ? 'Fond plat à ' + maxD.toFixed(2).replace('.', ',') + ' mm (profondeur max demandée).' : 'Fond plat imposé par la taille de la fraise (' + flute.toFixed(1).replace('.', ',') + ' mm max).');
   mb.up(M.safeZ);
+  /* 1.692 : descentes dans le vide (point 3, Gecko) : le parcours de dégagement, placé AVANT celui-ci dans la liste (vérifié par le programme, sinon rien ne change), a vidé le fond plat jusqu'à la profondeur maximale.
+     Une plongée qui commence au-dessus du brut, à un endroit où tout le cône de la fraise reste dans cette zone vidée, descend à la vitesse d'avance jusqu'à 0,5 mm du fond, puis plonge à la vitesse de plongée.
+     Avant : toute la descente (4 mm et plus) à la vitesse de plongée, à chaque reprise d'un coin. */
+  let nAir = 0;
+  if (airRegs.length) { const zF = -maxD + 0.5, out = []; let px = null, py = null, pz = null;
+    for (const m of mb.m) { const nx = m.x ?? px, ny = m.y ?? py, nz = m.z ?? pz;
+      if (m.g === 1 && px !== null && Math.abs(nx - px) < 1e-9 && Math.abs(ny - py) < 1e-9 && nz < pz - 1e-6 && pz >= -1e-6 && nz < zF - 1e-6 && Math.abs((m.f || 0) - o.plunge) < 1e-9 && pipSet([nx, ny], airRegs)) {
+        out.push({ ...m, z: zF, f: o.feed }); out.push({ ...m }); nAir++; }
+      else out.push(m);
+      px = nx; py = ny; pz = nz; }
+    mb.m = out; if (nAir) warns.push(trf('{n} descentes à la vitesse d’avance dans les zones déjà vidées par le dégagement (plongée lente sur les 0,5 derniers mm) : usinez le dégagement avant ce parcours.', { n: nAir })); }
   return { narrow, moves: mb.m, warns, info: 'axe médian' + (lv.length > 1 ? ' · ' + lv.length + ' paliers' : '') + (S0 > 0 ? ' · départ ' + S0.toFixed(2).replace('.', ',') + ' mm' : '') + ' · prof. max ' + (-deepest).toFixed(2).replace('.', ',') + ' mm' };
 }
 // parcours de dégagement lié à un V-carve : poche à la fraise droite dans les zones où le V atteint sa profondeur maximale
