@@ -95,6 +95,15 @@ function grainSplit(loop, G) {
     return { pts, climb: grainClimb(pts, sL, r.f) }; }); }
 /* avalant (broche en sens horaire) : le bois à droite de la marche */
 function grainClimb(pts, sL, fwd) { return fwd ? sL > 0 : sL < 0; }
+const SNUG = 0.01; // tolérance d'une forme juste à la largeur de la fraise (mm par côté)
+/* 1.696 : décalage intérieur du rayon de la fraise. Là où la forme a exactement la largeur de la fraise (rainure de 6 mm, fraise de 6), le décalage s'annule et la partie disparaît (toute la forme, ou un bras d'un L sans prévenir).
+   On reprend alors le décalage à SNUG près : la fraise fait l'aller-retour sur l'axe, 0,01 mm de plus par côté au plus (Aspire : environ 0,03). Sinon, décalage exact. */
+function snugIn(L, R) {
+  const a = offLoops(L, -R); if (R <= SNUG) return a;
+  const b = offLoops(L, -(R - SNUG)); if (!b.length || !a.length) return a.length ? a : b;
+  const d = cBool2(ClipperLib.ClipType.ctDifference, b, offLoops(a, SNUG * 1.5));
+  return d.reduce((s, l) => s + Math.abs(area(l)), 0) > 0.01 ? b : a;
+}
 function buildProfile(p, tool, shapes, M) {
   /* fraise conique (option) : décalage de la demi-largeur de coupe à la profondeur, et non du rayon de la queue (isolation de circuit, chanfrein) */
   const AL = allowOf(p), coneW = !!p.coneW && tool.type === 'v' && p.side !== 'on', R = Math.max(1e-3, (coneW ? coneGeom(tool).r(Math.max(0, +p.depth || 0)) : tool.dia / 2) + (p.side === 'on' ? 0 : AL.surc)), allow = p.side === 'on' ? 0 : AL.fin, o = commonOpts(p, tool), warns = []; /* surépaisseur négative : la fraise passe plus près, comme une fraise plus petite (fraise réaffûtée) */
@@ -110,7 +119,8 @@ function buildProfile(p, tool, shapes, M) {
     if (!base.length && !shapes.some(s => !s.closed && s.pts.length > 1)) throw new Error('Sélectionnez au moins un vecteur.');
     if (base.length) {
     const sg = p.side === 'out' ? 1 : -1;
-    const nom = offLoops(base, sg * R), rough = allow > 0 ? offLoops(base, sg * (R + allow)) : nom;
+    /* 1.696 : une forme exactement à la largeur de la fraise (rainure de 6 mm, fraise de 6) disparaît au décalage du rayon : on la reprend à 0,01 mm près (aller-retour sur l'axe, 0,01 mm de plus par côté au plus ; Aspire : 0,03) */
+    const nom = sg > 0 ? offLoops(base, R) : comps(base).flatMap(c => snugIn([c.outer, ...c.holes], R)), rough = allow > 0 ? (sg > 0 ? offLoops(base, R + allow) : offLoops(nom, -allow)) : nom; // intérieur : surépaisseur prise depuis le contour de la fraise (même résultat, rainures justes comprises)
     if (!nom.length) throw new Error("L'outil est trop gros pour ce contour intérieur.");
     const rev = p.side === 'out' ? o.climb : !o.climb, fix = l => rev ? l.slice().reverse() : l;
     for (const l of nom) {
@@ -341,11 +351,11 @@ function buildPocket(p, tool, shapes, M) {
   const oF = { ...o, entry: (ent === 'arc' || ent === 'arcramp') ? 'arc' : 'plunge' };
   const mb = new MB(M); let nRest = 0; const crn = { n: 0 }, cmode = 'round';
   for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
-    const loops = [cp.outer, ...cp.holes], region = offLoops(loops, -R);
+    const loops = [cp.outer, ...cp.holes], region = snugIn(loops, R); // 1.696 : parties exactement à la largeur de la fraise
     if (!region.length) { warns.push('Une poche plus étroite que l’outil n’est pas usinée : prenez une fraise plus fine.'); continue; }
     const oR = { ...oR0, region };
     const regionF0 = () => region.map(fix);
-    let work = offLoops(loops, -(R + allow));
+    let work = allow > 0 ? offLoops(loops, -(R + allow)) : region; // 1.696 : sans surépaisseur, la zone des centres est la région (rainures juste à la largeur de la fraise comprises)
     if (rest) {
       // la grosse fraise s'est arrêtée à la surépaisseur des parois : elle a balayé (contour − (Rb + surép.)) + Rb
       const Rb = +p.restDia / 2, aB = p.restAllow == null ? allow : Math.max(0, +p.restAllow || 0), opened = offLoops(offLoops(loops, -(Rb + aB)), Rb), inner = allow > 0 ? offLoops(loops, -allow) : loops;
