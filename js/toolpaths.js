@@ -1559,10 +1559,11 @@ function ilRelMale(tp, tool, M) {
     px = m.x; py = m.y; pz = m.z; } };
   walk(fm);
   /* poches de dégagement de la femelle (fraise droite au milieu du motif) : sans elles, le milieu de la cavité comptait comme non creusé et le mâle y était creusé d'autant.
-     Ce sont les poches projetées de la même face, placées avant la femelle, dont les vecteurs sont dans le motif femelle (ou marquées ilRole 'femClr') */
+     Ce sont les poches projetées de la même face, placées avant la femelle, dont les vecteurs sont dans le motif femelle (ou marquées ilRole 'femClr').
+     1.697 : affichées ou non (masquer les parcours femelles pour enregistrer le G-code du mâle changeait le mâle) ; de même pour les dégagements du mâle plus bas */
   { const fs = fem.shapeIds.map(shapeById).filter(Boolean), bf = fs.length ? bbox(fs) : null, kF = S.tps.indexOf(fem);
     const inF = t => { if (t.p && t.p.ilId === P.ilId && t.p.ilRole === 'femClr') return true; if (t.p && t.p.ilId || !bf || !t.p || !t.p.proj || (t.face === 2 ? 2 : 1) !== face) return false; const ss = t.shapeIds.map(shapeById).filter(Boolean); if (!ss.length) return false; const b2 = bbox(ss); return b2.x0 >= bf.x0 - 0.01 && b2.x1 <= bf.x1 + 0.01 && b2.y0 >= bf.y0 - 0.01 && b2.y1 <= bf.y1 + 0.01; };
-    for (const t of S.tps) { if (t === fem || t.type !== 'pocket' || t.visible === false || !inF(t) || (S.tps.indexOf(t) > kF && !(t.p.ilRole === 'femClr'))) continue; const tl = S.tools.find(x => x.id === t.toolId); if (!tl) continue;
+    for (const t of S.tps) { if (t === fem || t.type !== 'pocket' || !inF(t) || (S.tps.indexOf(t) > kF && !(t.p.ilRole === 'femClr'))) continue; const tl = S.tools.find(x => x.id === t.toolId); if (!tl) continue;
       const cc = tpResultFor(t); const mv = cc.dmoves || cc.moves; if (cc.err || !mv || !mv.length) continue;
       PF = toolProf(tl); RK = tl.dia / 2; NK = Math.ceil(RK / c) + 1; walk(mv); } }
   // surface que le mâle doit épouser, puis cible (retournée) : le haut de la cible au dessus de la planche
@@ -1591,7 +1592,7 @@ function ilRelMale(tp, tool, M) {
   const KEEP = new Uint8Array(N); for (let q = 0; q < N; q++) KEEP[q] = band[q] ? 1 : 0; /* 1.578 : surépaisseur seulement sur la bande des parois ; le dessus du motif aussi est fini par le dégagement (il doit seulement rester sous le fond de la femelle, au jeu J près) */
   const allow = Math.max(0.2, +P.ilAllow || 0.3), hc = drop(tool, rough ? (q => KEEP[q] ? allow : 0) : 0);
   /* dégagements du mâle placés avant ce parcours (1.573 : plusieurs fraises, de la plus grosse à la plus petite ; un dégagement plus petit ne reprend que ce que les précédents ont laissé) */
-  const rtps = S.tps.filter(x => x !== tp && x.visible !== false && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'maleRough' && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x, S.tools.find(t => t.id === x.toolId)]).filter(a => a[1]);
+  const rtps = S.tps.filter(x => x !== tp && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'maleRough' && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x, S.tools.find(t => t.id === x.toolId)]).filter(a => a[1]);
   const tolF = rough ? 0.05 : Math.max(0.08, 0.5 * E), tolM = Math.max(0.05, 0.5 * J); // dessus du motif : au plus J/2 de matière laissée par le dégagement (il reste J/2 de jeu) // fond du mâle : la matière laissée par le dégagement peut dépasser la cible de la moitié de l'écart E (il reste E/2 de jeu avec la femelle)
   let hR = null; if (rtps.length) { const mods = rtps.map(([rtp, rTool]) => { const aR = Math.max(0.2, +rtp.p.ilAllow || 0.3) + 0.2; return { dR: drop(rTool, q => KEEP[q] ? aR : 0.05), sjR: Math.max(1, Math.round(Math.max(c, rTool.dia * IL_RSTEP) / c)), nR: Math.floor(rTool.dia / 2 / c) }; });
     // dessus de la matière laissée par les dégagements : sous la fraise droite de la ligne de dégagement la plus basse qui passe sur la case (lignes tous les sjR, comme le dégagement)
