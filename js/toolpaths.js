@@ -370,6 +370,18 @@ function buildPocket(p, tool, shapes, M) {
     const CR = (l, d, c) => cornerRelief(l, d, R, cmode, c);
     if (cmode !== 'round' && rings.length) rings[0] = rings[0].map(l => CR(l, R + allow, allow > 0 ? null : crn));
     const regionF = cmode !== 'round' ? region.map(l => fix(l)).map(l => CR(l, R, allow > 0 ? crn : null)) : region.map(fix), workF = cmode !== 'round' ? work.map(fix).map(l => CR(l, R + allow, raster && !(allow > 0) ? crn : null)) : work.map(fix);
+    /* 1.695 : zone par zone aussi en profondeur. Quand la poche (ou la reprise des coins) forme plusieurs zones séparées, chaque zone est finie à toutes les passes avant de passer à la plus proche.
+       Avant : la 1re passe de toutes les zones, puis la 2e passe de toutes les zones… (reprise 2 mm de « matantemomo » : 300 retours dans une zone déjà commencée). */
+    const GZ = !raster && levels.length > 1 ? ringGroups(rings) : [];
+    if (GZ.length > 1) {
+      const oRR = { ...oR, ringSt: step, ringR: R, ringSmooth: !p.ringSharp }, left = GZ.slice();
+      while (left.length) { const P0 = mb.x === null ? [0, 0] : [mb.x, mb.y]; let bi = 0, bd = Infinity; left.forEach((g, k) => { for (const Rg of g) for (const l of Rg) { const d = hyp(nearestPt(l, P0), P0); if (d < bd) { bd = d; bi = k; } } });
+        const g = left.splice(bi, 1)[0], wz = allow > 0 ? offLoops(g[0], -allow) : g[0]; // retrait entre passes : au-dessus de cette zone seulement
+        mb.lift = null; if (mb.x !== null) mb.up(M.clearZ);
+        levels.forEach((z, i) => { const zTop = i ? levels[i - 1] : 0; mb.lift = wz.length ? liftIn(M, wz, zTop) : null; if (mb.x !== null && !mb.lift) mb.up(M.clearZ); emitRings1(mb, g, zTop, z, oRR, region, tool.dia, inward); }); }
+      mb.lift = null;
+      if (allow > 0 && p.finish === 'last') { const z = levels[last], zTop = last ? levels[last - 1] : 0; for (const l of regionF) { const cont = mb.x !== null && mb.z <= z + 1e-9 && linkOK([mb.x, mb.y], nearestPt(l, [mb.x, mb.y]), region, tool.dia * 2.5); emitLoop(mb, l, zTop, z, { ...oR, entry: 'plunge' }, cont); } }
+    } else
     levels.forEach((z, i) => {
       const zTop = i ? levels[i - 1] : 0;
       mb.lift = workC.length ? liftIn(M, workC, zTop) : null; /* entre deux passes de la même poche : retrait au-dessus du fond de la passe précédente, pas au Z de dégagement */

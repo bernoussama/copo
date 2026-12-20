@@ -21,8 +21,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
-  "mouvements": 4518,
-  "longueur": 2334,
+  "mouvements": 4500,
+  "longueur": 2336,
   "encombrement": [
    17,
    22.99,
@@ -31,7 +31,7 @@
    88.56,
    1
   ],
-  "empreinte": "d0d52ab2"
+  "empreinte": "92741376"
  },
  {
   "nom": "Calque-1_vcarve_9,991deg",
@@ -55,8 +55,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "2 passes · spirale int. → ext. · pas latéral 1,20 mm",
-  "mouvements": 10279,
-  "longueur": 7346,
+  "mouvements": 10243,
+  "longueur": 7345,
   "encombrement": [
    8.5,
    14.5,
@@ -65,7 +65,7 @@
    97.5,
    1
   ],
-  "empreinte": "dd447d41"
+  "empreinte": "08fe34c7"
  },
  {
   "nom": "mâle_vcarve_9,991deg",

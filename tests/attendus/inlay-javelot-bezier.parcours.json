@@ -38,8 +38,8 @@
   "type": "pocket",
   "erreur": "",
   "resume": "3 passes · spirale int. → ext. · pas latéral 2,00 mm",
-  "mouvements": 5443,
-  "longueur": 3891,
+  "mouvements": 5361,
+  "longueur": 3896,
   "encombrement": [
    101.24,
    60.89,
@@ -48,7 +48,7 @@
    146.15,
    0.5
   ],
-  "empreinte": "0d91791a"
+  "empreinte": "5c23b230"
  },
  {
   "nom": "mâle_vcarve_30deg",
