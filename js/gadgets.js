@@ -239,7 +239,11 @@ function ilCheck(v) {
   return '';
 }
 function pickSync() { document.querySelectorAll('[data-pickof]').forEach(sp => { const sel = document.getElementById(sp.dataset.pickof), o = sel && sel.selectedOptions[0]; sp.textContent = o && o.value ? o.textContent : tr('Choisir une fraise…'); sp.closest('.toolpick').classList.toggle('bad', !(o && o.value)); }); }
-function ilInfo() { pickSync(); const v = ilVals(), e = ilCheck(v), F = x => LANG === 'fr' ? fr(x, 2) : x.toFixed(2); $('#ilClrRow').hidden = !$('#ilClr').checked; $('#ilRelHint').hidden = !$('#ilRel').checked; const sl = $('#ilSel'); if (sl) sl.textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ilSel().length }); $('#ilInfo').textContent = e || trf('Le mâle s’enfonce de {s} mm et laisse {g} mm de jeu au fond ; il reste {p} mm entre la pièce et le support (hauteur totale du mâle : {h} mm).', { s: F(v.S), g: F(v.gap), p: F(v.Sg), h: F(v.F) }); }
+function ilInfo() { pickSync(); const v = ilVals(), e = ilCheck(v), F = x => LANG === 'fr' ? fr(x, 2) : x.toFixed(2); $('#ilClrRow').hidden = !$('#ilClr').checked; $('#ilRelHint').hidden = !$('#ilRel').checked; const sl = $('#ilSel'); if (sl) sl.textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ilSel().length }); $('#ilInfo').textContent = e || trf('Le mâle s’enfonce de {s} mm et laisse {g} mm de jeu au fond ; il reste {p} mm entre la pièce et le support (hauteur totale du mâle : {h} mm).', { s: F(v.S), g: F(v.gap), p: F(v.Sg), h: F(v.F) });
+  /* 1.692 : jeu de chaque côté et sensibilité : avec une fraise fine (10°), le jeu au fond ne laisse presque rien sur les parois, et 0,1 mm d'écart sur une paroi (faux-rond, angle réel, fibres) fait remonter le mâle de plus d'1 mm */
+  const ilW = $('#ilWarn'); if (ilW) { const a = v.tool && v.tool.type !== 'flat' ? (+v.tool.angle || 90) * Math.PI / 360 : 0, t = Math.tan(a), side = v.gap * t, up = t > 0 ? 0.1 / t : 0;
+    ilW.hidden = !!e || !(t > 0); ilW.classList.toggle('warn', side < 0.05);
+    if (!ilW.hidden) ilW.textContent = trf('Jeu sur chaque paroi : {j} mm. Avec cette fraise, 0,1 mm de trop sur une paroi (faux-rond, angle réel de la fraise, fibres relevées) fait remonter le mâle de {u} mm.', { j: F(side), u: F(up) }) + (side < 0.05 ? ' ' + trf('Prévoyez au moins {g} mm de jeu au fond, ou une fraise plus ouverte (30 à 60°).', { g: F(Math.min(v.D * 0.5, 0.1 / t)) }) : ''); } }
 document.getElementById('ilShapeB').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; ilShape = b.dataset.v; ilShapeUi(); });
 ['#ilTool', '#ilD', '#ilGap', '#ilB', '#ilClr', '#ilMargin', '#ilRel'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', ilInfo); el.addEventListener('change', ilInfo); } });
 /* charge du vidage des fonds plats par la fraise en V seule (sans fraise de dégagement) : surface, longueur et durée estimées */
@@ -387,7 +391,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.691', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.692', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });

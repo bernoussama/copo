@@ -765,3 +765,5 @@ details.vz[open]{display:block}.vz .vz2{display:grid;grid-template-columns:minma
 
 /* Firefox n'envoie aucun événement souris aux boutons grisés : le clic droit passe au panneau, qui retrouve le bouton (barres de raccourcis) */
 .ff .pane button:disabled{pointer-events:none}
+
+#ilWarn.warn{color:var(--warn,#d98200);font-weight:600}

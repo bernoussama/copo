@@ -585,9 +585,16 @@ function buildVcarve(p, tool, shapes, M) {
         for (let i = 0; i < c.length; i++) { const a = i ? c[i - 1] : c[0], b = c[i], n = i ? Math.max(1, Math.ceil(hyp(a, b) / 0.25)) : 1;
           for (let j = i ? 1 : 0; j <= (i ? n : 0); j++) { const x = a[0] + (b[0] - a[0]) * (i ? j / n : 0), y = a[1] + (b[1] - a[1]) * (i ? j / n : 0), r = dBb(x, y); if (r < 0.97 * W && twoSided(x, y, r)) run.push([x, y, -(S1 + g.h(r))]); else flush(); } }
         flush(); } } } catch (e) { console.warn('COPO : passages étroits du mâle', e); } }
+    /* 1.692 : morceaux de passage étroit en double (mêmes points, à 0,005 mm près) : plusieurs branches de l'axe médian aboutissent au même coin et donnaient chacune le même morceau,
+       avec sa remontée et sa plongée (Gecko : jusqu'à trois fois au même point) */
+    { const same = (a, b) => a.length === b.length && a.every((q, k) => Math.hypot(q[0] - b[k][0], q[1] - b[k][1]) < 0.005 && Math.abs(q[2] - b[k][2]) < 0.005), keep = [];
+      for (const c of gaps) { const r = c.slice().reverse(); if (!keep.some(k => same(k, c) || same(k, r))) keep.push(c); } gaps.length = 0; gaps.push(...keep); }
     for (const z of zs) { for (const l of orderNN(ring(W), nearestPt, mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) emitLoop(mbc, l, 0, z, oc, false);
       for (const c of orderNN(gaps, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
-        mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); } }
+        if (mbc.x !== null && mbc.z < -1e-9 && hyp(P[0], cur) < 0.25) { /* 1.692 : morceau qui commence à moins de 0,25 mm (plusieurs bouts d'axe médian au fond du même coin) : on y passe sans remonter, à la moins profonde des deux hauteurs ; avant : remontée et plongée pour chacun (Gecko : jusqu'à trois fois au même coin) */
+          const zl = Math.max(mbc.z, zz(P[0])); if (zl > mbc.z + 1e-9) mbc.g1(mbc.x, mbc.y, zl, o.feed); mbc.g1(P[0][0], P[0][1], zl, o.feed); if (zz(P[0]) < zl - 1e-9) mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
+        else { mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
+        for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); } }
     if (rc > 0) { const st = g.rho > 0 ? Math.min(fstepG, Math.max(0.2, 0.4 * W)) : Math.max(fstepC(th), 0.4 * W, 0.2), bb = bbox([{ pts: base.flat() }]), m = W + 4 * rc + 2, box = [[bb.x0 - m, bb.y0 - m], [bb.x1 + m, bb.y0 - m], [bb.x1 + m, bb.y1 + m], [bb.x0 - m, bb.y1 + m]], C = cDiffEO([box], offLoops(base, W));
       for (const rr of ringsIn(clrLeft(C, rc, st, offLoops(base, W + 2 * rc)), st, fix)) for (const l of rr) emitLoop(mbc, l, 0, -(S1 + maxD), oc, false); } // coins que la fraise de dégagement n'atteint pas
     mbc.up(M.safeZ); if (!mbc.m.length) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.');
@@ -683,7 +690,10 @@ function buildVcarve(p, tool, shapes, M) {
       if (!used.length) return { walls: [], rest: pcs, inner: L.rings }; const inner = [walls.filter(w => !w.ins.length).map(w => w.l), ...L.rings.slice(1)].filter(r => r.length); /* parois sans pointe : faites comme avant, avec les autres anneaux */
       return { walls: paths, rest, inner }; };
     for (const L of P) { const { walls, rest, inner } = spliceWalls(L), doW = () => { { const R = walls.slice(); while (R.length) { const cur = mb.x === null ? [0, 0] : [mb.x, mb.y]; let bi = 0, bd = Infinity; R.forEach((c, i) => { const d = hyp(c[0], cur); if (d < bd) { bd = d; bi = i; } }); emitChain(R.splice(bi, 1)[0], L.lvl, 0); } } /* parois dans leur sens (avalant / opposition) : jamais retournées */ if (inner.length) emitLvlRings({ ...L, rings: inner }); };
-      if (!ct) doW(); for (const c of vcOrder(rest, mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) doW(); }
+      /* 1.692 : morceaux en double (mêmes points à 0,005 mm près, dans un sens ou dans l'autre) : un seul */
+      const same = (a, b) => a.length === b.length && a.every((q, k) => Math.hypot(q[0] - b[k][0], q[1] - b[k][1]) < 0.005 && Math.abs(q[2] - b[k][2]) < 0.005), rest2 = [];
+      for (const c of rest) { const r = c.slice().reverse(); if (!rest2.some(k => same(k, c) || same(k, r))) rest2.push(c); }
+      if (!ct) doW(); for (const c of vcOrder(rest2, mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) doW(); }
   }
   if (!nCh && !mb.m.some(m => m.z < -1e-6)) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.'); // une forme ronde n'a pas d'axe médian (pas de coins) : seulement des anneaux
   if (narrow.length) warns.push(trf('{n} zone(s) plus étroite(s) que le bout de la fraise (Ø {w} mm) : non usinée(s), en rouge dans la vue 2D.', { n: narrow.length, w: fr(2 * g.rho, 2) }));

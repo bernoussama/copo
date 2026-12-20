@@ -72,8 +72,8 @@
   "type": "vcarve",
   "erreur": "",
   "resume": "paroi du motif · 2 paliers · mâle : paroi calée pour s’enfoncer de 2,80 mm",
-  "mouvements": 6962,
-  "longueur": 4069,
+  "mouvements": 6932,
+  "longueur": 4023,
   "encombrement": [
    14.61,
    20.61,
@@ -82,7 +82,7 @@
    91.39,
    0.5
   ],
-  "empreinte": "b970b29a"
+  "empreinte": "48a6f035"
  },
  {
   "nom": "Surfacage_poche1_19mm",
