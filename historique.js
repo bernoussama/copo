@@ -1,6 +1,8 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-20T23:45:16+01:00","m":"incrustation sur relief, le mâle ne dépend plus des parcours affichés","v":"1.697","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.697"},
+{"d":"2026-12-21T21:38:57+01:00","m":"flèche du sens au point de départ quand le 1er segment est droit (issue 117)","v":"1.698","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.698"},
+{"d":"2026-12-21T18:33:04+08:00","m":"Traduction chinoise à jour pour la 1.697 (#112)","a":"ker0491","u":"https://github.com/gbulleryahen-hash/copo/commit/e2f12bdd0dbc"},
+{"d":"2026-12-20T23:45:16+01:00","m":"incrustation sur relief, le mâle ne dépend plus des parcours affichés","v":"1.697","u":"https://github.com/gbulleryahen-hash/copo/commit/571068d039ff"},
 {"d":"2026-12-20T23:19:04+01:00","m":"poche et profil intérieur d'une forme juste à la largeur de la fraise (issue 110)","v":"1.696","u":"https://github.com/gbulleryahen-hash/copo/commit/d42405f4a37b"},
 {"d":"2026-12-20T21:36:21+01:00","m":"poches et reprises à plusieurs zones usinées zone par zone sur toute la profondeur","v":"1.695","u":"https://github.com/gbulleryahen-hash/copo/commit/a5a3cf04a14f"},
 {"d":"2026-12-20T14:15:59+01:00","m":"mâle d'incrustation en V zone par zone : chaque morceau du motif est fini (paroi à toutes les passes, enchaînées sur place, puis ses passages étroits) avant de passer au plus proche ; avant : la paroi de tous les morceaux à la 1re passe, puis tous les passages étroits, puis la 2e passe. Enchaînement sans remonter entre deux bouts de passage étroit seulement si le cône reste hors du motif tout le long. Pièce simulée identique (Gecko, 4 incrustations de test ; soleil : 18 points à 0,17 mm au fond des passages)","v":"1.694","u":"https://github.com/gbulleryahen-hash/copo/commit/fe81ba1ed4cf"},
