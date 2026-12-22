@@ -1265,8 +1265,8 @@ function act(a, btn) {
       else if (k === s.nodes.length - 1) { s.nodes = reverseNodes(s.nodes); S.ne.ni = 0; S.ne.ms = null; }
       else if (k !== 0) return toast(tr('Sur un vecteur ouvert, le départ est à une extrémité.'));
       refresh(s); commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Point de départ placé (point vert).')); return; }
-    case 'neRev': { const s = S.ne && shapeById(S.ne.sid); const L = s ? [s] : selShapes(); if (!L.length) return toast(tr('Sélectionnez des vecteurs.')); L.forEach(x => { x.nodes = reverseNodes(x.nodes); refresh(x); }); if (S.ne) { S.ne.ni = null; S.ne.ms = null; } commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Sens inversé.')); return; }
-    case 'reverse': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => { s.nodes = reverseNodes(s.nodes); refresh(s); }); commit(); draw(); toast('Sens inversé.'); return; }
+    case 'neRev': { const s = S.ne && shapeById(S.ne.sid); const L = s ? [s] : selShapes(); if (!L.length) return toast(tr('Sélectionnez des vecteurs.')); L.forEach(x => { x.nodes = reverseShapeNodes(x); refresh(x); }); if (S.ne) { S.ne.ni = null; S.ne.ms = null; } commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Sens inversé.')); return; }
+    case 'reverse': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => { s.nodes = reverseShapeNodes(s); refresh(s); }); commit(); draw(); toast('Sens inversé.'); return; }
     case 'zFront': case 'zUp': case 'zDown': case 'zBack': arrange(a); return;
     case 'group': { if (relGrpCtx()) return relGroup(); if (ss.length < 2) return toast('Sélectionnez au moins deux vecteurs.'); const g = uid(); ss.forEach(s => s.g = g); commit(false); renderSel(); toast('Groupe créé (' + ss.length + ' vecteurs).'); return; }
     case 'ungroup': { if (relGrpCtx()) return relUngroup(); if (!ss.some(s => s.g)) return toast('La sélection ne contient pas de groupe.'); ss.forEach(s => s.g = null); commit(false); renderSel(); toast('Groupe défait.'); return; }

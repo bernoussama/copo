@@ -145,6 +145,8 @@ function transformShape(s, f) {
   return refresh(s);
 }
 const reverseNodes = ns => { const N = ns.length; return ns.slice().reverse().map((n, j) => { const c = cloneNode(n), t = c.i; c.i = c.o; c.o = t; delete c.b; const src = ns[((N - 2 - j) % N + N) % N]; if (isArcB(src.b)) c.b = -src.b; return c; }); }; // un arc parcouru à l'envers : bombé de signe opposé, porté par l'autre extrémité
+/* 1.699 : inverser un vecteur fermé garde son point de départ (issue 117) : seul le sens change. Ouvert : départ et fin s'échangent. */
+const reverseShapeNodes = s => { const r = reverseNodes(s.nodes); return s.closed && r.length > 1 ? r.slice(-1).concat(r.slice(0, -1)) : r; };
 const segIsLine = (s, k) => { const n = s.nodes.length; return !s.nodes[((k % n) + n) % n].o && !s.nodes[(k + 1) % n].i; };
 function cornerNodes(s, i, kind, val, frac) {
   const n = s.nodes.length, Pn = s.nodes[(i - 1 + n) % n], V = s.nodes[i], Qn = s.nodes[(i + 1) % n];
