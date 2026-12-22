@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-22T11:00:48+01:00","m":"« Nouveau calque » dans Mettre / Copier sur le calque (clic droit)","v":"1.700","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.700"},
+{"d":"2026-12-22T12:12:18+01:00","m":"finition relief en niveaux Z, option « Finir les zones plates »","v":"1.701","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.701"},
+{"d":"2026-12-22T11:00:48+01:00","m":"« Nouveau calque » dans Mettre / Copier sur le calque (clic droit)","v":"1.700","u":"https://github.com/gbulleryahen-hash/copo/commit/1ca314701be2"},
 {"d":"2026-12-22T08:52:28+01:00","m":"inverser un vecteur fermé garde son point de départ (issue 117)","v":"1.699","u":"https://github.com/gbulleryahen-hash/copo/commit/149a5f9c0bcb"},
 {"d":"2026-12-21T21:38:57+01:00","m":"flèche du sens au point de départ quand le 1er segment est droit (issue 117)","v":"1.698","u":"https://github.com/gbulleryahen-hash/copo/commit/ef22a2201c36"},
 {"d":"2026-12-21T18:33:04+08:00","m":"Traduction chinoise à jour pour la 1.697 (#112)","a":"ker0491","u":"https://github.com/gbulleryahen-hash/copo/commit/e2f12bdd0dbc"},

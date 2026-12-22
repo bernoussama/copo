@@ -1031,10 +1031,10 @@ function buildRelief(p, tool, shapes, M) {
         if (nz >= z - 1e-6) break; if (z <= zEnd + 1e-9) break; z = nz; } if (levs[levs.length - 1] > zEnd + 1e-6) levs.push(zEnd); }
     if (zConst) { warns.push(trf('Niveaux Z à pas constant ({d} mm).', { d: fr(dz, 2) })); if (zcGap > step * 1.15) warns.push(trf('Pas constant : sur les zones plates, deux tours voisins sont jusqu’à {g} mm l’un de l’autre (pas latéral {s} mm) : finition moins bonne à plat.', { g: fr(zcGap, 2), s: fr(step, 2) })); }
     const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, inB(x, y) ? Math.min(0, zc(x, y)) : 0); } return m; }; /* 1.682 : hors de la limite, brut entier (0) */
-    let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
+    let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = [], levLi = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
     const inBt = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); // dans la limite (à une maille près)
     for (const lev of levs) {
-      let polys = iso(lev).slice(); if (!polys.length) continue; nlev++;
+      let polys = iso(lev).slice(); if (!polys.length) continue; nlev++; levLi.push([lev, nlev]);
       polys = polys.filter(pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L > Math.max(0.3, D * 0.15); });
       while (polys.length) { const cur = last || [0, 0]; let bi = 0, bd = Infinity, rev = false;
         polys.forEach((pl, k) => { const d0 = Math.hypot(pl[0][0] - cur[0], pl[0][1] - cur[1]), d1 = Math.hypot(pl[pl.length - 1][0] - cur[0], pl[pl.length - 1][1] - cur[1]); if (d0 < bd) { bd = d0; bi = k; rev = false; } if (d1 < bd) { bd = d1; bi = k; rev = true; } });
@@ -1058,6 +1058,22 @@ function buildRelief(p, tool, shapes, M) {
         for (const P of pcs) { let L = 0; for (let k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (L < D * 0.5) continue; /* bouts trop courts (face verticale, coin) : rien à finir */
           items.push({ lev, li: nlev, P, cl: closed && pcs.length === 1 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6 }); } }
     }
+    /* 1.701 : finir les zones plates (option, cochée par défaut). Un replat (fond de case, plateau, dessus) n'a qu'une hauteur : sa courbe de niveau n'est que son tour, le milieu restait à la surépaisseur de l'ébauche.
+       On repère les replats sur la hauteur de l'outil posé (V : écart < 0,01 mm d'une maille à l'autre, et < 0,02 mm sur tout le replat), puis on les remplit de tours concentriques au pas latéral,
+       du bord (un pas à l'intérieur : le bord est déjà fait par les niveaux) vers le centre, à la hauteur la plus haute du replat (l'outil ne descend jamais sous la surface). */
+    let nFlat = 0, aFlat = 0;
+    if (p.rlFlat !== false) { const tF = 0.01, tA = 0.02, lab = new Int32Array(N).fill(-1), flat = new Uint8Array(N);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; let ok = 1; for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1 && ok; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (Bm[r] && Math.abs(V[r] - V[q]) > tF) ok = 0; } flat[q] = ok; }
+      const minA = Math.max(4 * step * step, D * D / 4), regs = [];
+      for (let q0 = 0; q0 < N; q0++) { if (!flat[q0] || lab[q0] >= 0) continue; const id = regs.length, h0 = V[q0], st3 = [q0], cells = []; lab[q0] = id; let hmax = -Infinity;
+        while (st3.length) { const q = st3.pop(); cells.push(q); if (V[q] > hmax) hmax = V[q]; const i = q % nx, j = (q - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (flat[r] && lab[r] < 0 && Math.abs(V[r] - h0) <= tA) { lab[r] = id; st3.push(r); } } }
+        regs.push({ cells, hmax }); }
+      for (const R0 of regs) { if (R0.cells.length * cx * cy < minA || R0.hmax >= -0.01) continue; /* replat au ras du brut (relief rogné par le brut) : rien à usiner */ const g = new Float32Array(N); for (const q of R0.cells) g[q] = 1;
+        let L; try { L = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true).map(l => l.map(q => [(q[0] - 0.5) * cx, (q[1] - 0.5) * cy])).filter(l => l.length > 2); } catch { L = []; } if (!L.length) continue;
+        L = L.map(l => { const d = L.filter(o => o !== l && Math.abs(area(o)) > Math.abs(area(l)) && pip(l[0], o)).length; return (d % 2 === 0) === (area(l) > 0) ? l : l.slice().reverse(); }); // trous du replat (cases sous un dessus) : sens inverse du contour, sinon l'offset les remplit
+        const z = Math.min(0, R0.hmax), li = (levLi.find(e => e[0] <= z + 1e-9) || levLi[levLi.length - 1] || [0, 1])[1]; let any = 0;
+        for (let k = 1; k < 5000; k++) { const ring = offLoops(L, -k * step); if (!ring.length) break; for (const l of ring) { if (l.length < 3) continue; const P = l.map(q => [q[0], q[1], z]); P.push(P[0].slice()); if (p.rlDir === 'conv') P.reverse(); items.push({ lev: z, li, P, cl: true }); any = 1; } }
+        if (any) { nFlat++; aFlat += R0.cells.length * cx * cy; } } }
     if (items.length) { // par zone : on descend sur la même zone (morceau voisin du niveau suivant) ; zone finie : on reprend au plus haut. Par niveau : tout un niveau, puis le suivant
       const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), thr = Math.max(D, 4 * step), used = new Uint8Array(items.length);
       const free = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(L / 0.05)); for (let k = 1; k < n; k++) { const t = k / n, z = a[2] + (b[2] - a[2]) * t, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!inBt(x, y) || zF(x, y) > Math.max(z, floor) + 0.015) return false; } return true; };
@@ -1075,7 +1091,8 @@ function buildRelief(p, tool, shapes, M) {
       }
     }
     if (!nloop) throw new Error(tr('Aucune courbe de niveau dans la limite choisie.'));
-    warns.push(tr('Niveaux Z : les replats horizontaux (fond, plateaux) ne sont pas usinés. Complétez par une finition en balayage si besoin.'));
+    if (p.rlFlat === false) warns.push(tr('Niveaux Z : les replats horizontaux (fond, plateaux) ne sont pas usinés. Complétez par une finition en balayage si besoin.'));
+    else if (nFlat) warns.push(trf('Zones plates finies : {n} replat(s), {a} cm², en tours concentriques.', { n: nFlat, a: fr(aFlat / 100, 1) }));
   } else if (fin && p.rlAlong) {
     // balayage le long du relief (extrusion, lissage) : chaque passe garde la même place sur le profil et suit le rail ; écart entre passes = pas mesuré sur la surface
     const exA = bound === 'model' ? (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0) : null; /* limite « modèle » : bornes des passes calculées exactement sur le profil (pas de coupure en escalier par la grille) */
