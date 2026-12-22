@@ -748,8 +748,8 @@ function cmVector(in3d) {
     '-',
     { label: 'Incrustation', sub: [{ label: 'En V…', fn: () => ilOpen(), off: !nc }, { label: 'En poche (fraise droite)…', fn: () => ipOpen(), off: !nc }] },
     { label: 'Créer un relief', sub: [{ label: 'Dôme', fn: () => relFromDrawing('dome'), off: !nc }, { label: 'Extrusion', fn: () => relFromDrawing('extrude') }] },
-    { label: 'Mettre sur le calque', sub: S.layers.map(l => ({ label: l.name, fn: () => { ss.forEach(s => s.layer = l.id); commit(false); renderLayers(); renderSel(); draw(); toast(trf('Déplacé sur le calque « {n} ».', { n: l.name })); } })) },
-    { label: 'Copier sur le calque', sub: S.layers.map(l => ({ label: l.name, fn: () => copyToLayer(ss, l) })) },
+    { label: 'Mettre sur le calque', sub: S.layers.map(l => ({ label: l.name, fn: () => moveToLayer(ss, l) })).concat(['-', { label: 'Nouveau calque', fn: () => moveToLayer(ss, newLayer()) }]) },
+    { label: 'Copier sur le calque', sub: S.layers.map(l => ({ label: l.name, fn: () => copyToLayer(ss, l) })).concat(['-', { label: 'Nouveau calque', fn: () => copyToLayer(ss, newLayer()) }]) },
     '-',
     { label: 'Supprimer', ico: 'del', kbd: 'Suppr', danger: true, fn: () => act('del') }]];
 }

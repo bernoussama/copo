@@ -962,6 +962,9 @@ function doDistribute(axis) {
   commit(); renderSel(); draw();
 }
 // copie la sélection sur un calque (les copies sont sélectionnées, les originaux restent en place)
+/* nouveau calque (nom « Calque N » libre, couleur suivante), ajouté à la liste ; 1.700 : aussi depuis le clic droit « Mettre / Copier sur le calque » */
+function newLayer() { const pal = ['#161616', '#c0392b', '#1f6fe0', '#12935a', '#9b3ad1', '#d35400', '#00838f', '#7f8c8d']; let n = S.layers.length + 1; while (S.layers.some(x => x.name === tr('Calque') + ' ' + n)) n++; const l = { id: uid(), name: tr('Calque') + ' ' + n, visible: true, locked: false, color: pal[S.layers.length % pal.length] }; S.layers.push(l); return l; }
+function moveToLayer(ss, l) { ss.forEach(s => s.layer = l.id); commit(false); renderLayers(); renderSel(); draw(); toast(trf('Déplacé sur le calque « {n} ».', { n: l.name })); }
 function copyToLayer(ss, l) { const gm = new Map(), made = []; for (const s of ss) { const n = copyShapes([s], q => [q[0], q[1]], gm)[0]; if (!n) continue; n.layer = l.id; if (s.rot) n.rot = s.rot; made.push(n); } S.sel.clear(); made.forEach(n => S.sel.add(n.id)); commit(); renderLayers(); renderSel(); draw(); toast(trf('{n} vecteur(s) copié(s) sur le calque « {l} ».', { n: made.length, l: l.name })); }
 // presse-papiers de COPO : vecteurs (gardé aussi dans le navigateur, pour coller dans un autre projet ou un autre onglet) ou relief
 let CLIP = null, clipN = 0;
@@ -1390,7 +1393,7 @@ function act(a, btn) {
       if (S.ui.offDel) { const ids = new Set(ss.map(x => x.id)); S.shapes = S.shapes.filter(x => !ids.has(x.id)); for (const tp of S.tps) tp.shapeIds = tp.shapeIds.filter(id => !ids.has(id)); }
       S.sel.clear(); made.forEach(n => S.sel.add(n.id)); commit(); renderSel(); draw(); toast(made.length + ' vecteur(s) décalé(s) créé(s).'); return;
     }
-    case 'layerAdd': { const pal = ['#161616', '#c0392b', '#1f6fe0', '#12935a', '#9b3ad1', '#d35400', '#00838f', '#7f8c8d'], l = { id: uid(), name: tr('Calque') + ' ' + (S.layers.length + 1), visible: true, locked: false, color: pal[S.layers.length % pal.length] }; S.layers.push(l); S.layerActive = l.id; commit(false); renderLayers(); return; }
+    case 'layerAdd': { const l = newLayer(); S.layerActive = l.id; commit(false); renderLayers(); return; }
     case 'layerCopy': { if (!ss.length) return toast(tr('Sélectionnez des vecteurs.')); const l = S.layers.find(x => x.id === S.layerActive); if (l) copyToLayer(ss, l); return; }
     case 'layerMove': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => s.layer = S.layerActive); commit(false); renderLayers(); draw(); toast(ss.length + ' vecteur(s) déplacé(s) sur le calque actif.'); return; }
     case 'guideV': S.guides.x.push(S.stock.w / 2); guideLk('x'); commit(false); renderGuides(); draw(); return;
