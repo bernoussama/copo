@@ -158,13 +158,15 @@ function buildProfile(p, tool, shapes, M) {
     });
   }
   const open = shapes.filter(s => !s.closed && s.pts.length > 1), osD = p.side === 'on' ? (p.openSide || 'on') : (p.side === 'out' ? 'right' : 'left'), os = p.side !== 'on' && p.f2 ? (osD === 'left' ? 'right' : 'left') : osD, allowO = AL.fin, lastL = levels.length - 1;
+  if (p.dir === 'zz' && !open.length) warns.push(tr('Aller-retour : seulement pour les lignes ouvertes ; les contours fermés sont usinés en avalant.'));
+  else if (p.dir === 'zz' && os !== 'on' && (o.entry === 'arc' || o.entry === 'arcramp')) warns.push(tr('Aller-retour : pas d’entrée en arc (la fraise ne remonte pas entre deux passes) ; entrée en rampe ou en plongée.'));
   if (open.length) {
     for (const s of profOpenOrder(open, p, mb, os)) {
       mb.up(M.clearZ);
       if (os === 'on') { emitOpen(mb, s._rev ? s.pts.slice().reverse() : s.pts, levels, o); continue; }
       const nom = sideOffset(s.pts, R, os), rough = allowO > 0 ? sideOffset(s.pts, R + allowO, os) : nom, orient = l => ((os === 'left') === o.climb) ? l : l.slice().reverse();
       if (nom.gouge) warns.push('Risque d’entaille : une ligne ouverte a une courbe plus serrée que le rayon de l’outil de ce côté. Vérifiez l’aperçu ou prenez une fraise plus fine.');
-      emitOpen(mb, i => orient(allowO > 0 && !(p.finish === 'last' && i === lastL) ? rough : nom), levels, { ...o, clearZ: M.clearZ }, true, s.pts);
+      emitOpen(mb, i => orient(allowO > 0 && !(p.finish === 'last' && i === lastL) ? rough : nom), levels, { ...o, clearZ: M.clearZ }, p.dir !== 'zz', s.pts); // 1.703 : « Aller-retour » : aller à une profondeur, retour à la suivante, sans remonter (pas d'entrée en arc)
       if (allowO > 0 && p.finish === 'full') emitOpen(mb, () => orient(nom), [levels[lastL]], { ...o, clearZ: M.clearZ, entry: o.entry === 'arc' || o.entry === 'arcramp' ? 'arc' : 'plunge' }, true, s.pts);
     }
   }

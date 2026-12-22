@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-22T16:20:22+01:00","m":"ponts d'attache d'un relief en plusieurs pièces","v":"1.702","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.702"},
+{"d":"2026-12-22T22:18:47+01:00","m":"profil, sens de coupe « Aller-retour (lignes ouvertes) »","v":"1.703","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.703"},
+{"d":"2026-12-22T16:20:22+01:00","m":"ponts d'attache d'un relief en plusieurs pièces","v":"1.702","u":"https://github.com/gbulleryahen-hash/copo/commit/17161b2036b1"},
 {"d":"2026-12-22T12:12:18+01:00","m":"finition relief en niveaux Z, option « Finir les zones plates »","v":"1.701","u":"https://github.com/gbulleryahen-hash/copo/commit/45e5d924842a"},
 {"d":"2026-12-22T11:00:48+01:00","m":"« Nouveau calque » dans Mettre / Copier sur le calque (clic droit)","v":"1.700","u":"https://github.com/gbulleryahen-hash/copo/commit/1ca314701be2"},
 {"d":"2026-12-22T08:52:28+01:00","m":"inverser un vecteur fermé garde son point de départ (issue 117)","v":"1.699","u":"https://github.com/gbulleryahen-hash/copo/commit/149a5f9c0bcb"},
