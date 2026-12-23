@@ -409,6 +409,26 @@ function relOrMigrate(it) {
   }
 }
 var STL_OR = { z: (x, y, z) => [x, y, z], '-z': (x, y, z) => [x, -y, -z], y: (x, y, z) => [x, -z, y], '-y': (x, y, z) => [x, z, -y], x: (x, y, z) => [y, z, x], '-x': (x, y, z) => [y, -z, -x] };
+/* 1.704 : mise à plat d'un STL (comme « poser sur une face » des logiciels d'impression 3D). On cherche les grandes faces planes du modèle qui sont
+   sur son enveloppe (rien ne dépasse au-delà de leur plan), de la plus grande à la plus petite ; poser une face = basculer le modèle (∠X puis ∠Y) pour que sa normale
+   extérieure pointe vers le bas : la face est sur la table, à plat, et on usine le reste par-dessus. */
+function stlFlatFaces(it) { const T = relMesh[it.id]; if (!T) return [];
+  const key = (it.orient || 'z') + T.length; if (it._ff && it._ff.k === key) return it._ff.L;
+  const f0 = STL_OR[it.orient || 'z'] || STL_OR.z, n = T.length / 9, V = new Float32Array(T.length);
+  for (let t = 0; t < n * 3; t++) { const q = f0(T[t * 3], T[t * 3 + 1], T[t * 3 + 2]); V[t * 3] = q[0]; V[t * 3 + 1] = q[1]; V[t * 3 + 2] = q[2]; }
+  const C = new Map(); let At = 0;
+  for (let t = 0; t < n; t++) { const o = t * 9, ux = V[o + 3] - V[o], uy = V[o + 4] - V[o + 1], uz = V[o + 5] - V[o + 2], wx = V[o + 6] - V[o], wy = V[o + 7] - V[o + 1], wz = V[o + 8] - V[o + 2];
+    let cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx; const l = Math.hypot(cx, cy, cz); if (l < 1e-12) continue; cx /= l; cy /= l; cz /= l; const a = l / 2; At += a;
+    const d = cx * V[o] + cy * V[o + 1] + cz * V[o + 2], k = Math.round(cx * 300) + ',' + Math.round(cy * 300) + ',' + Math.round(cz * 300) + ',' + Math.round(d / 0.1); const c = C.get(k);
+    if (c) { c.a += a; c.x += cx * a; c.y += cy * a; c.z += cz * a; c.d += d * a; } else C.set(k, { a, x: cx * a, y: cy * a, z: cz * a, d: d * a }); }
+  const cand = [...C.values()].filter(c => c.a >= At * 0.002).sort((p, q) => q.a - p.a).slice(0, 60), L = [];
+  for (const c of cand) { const l = Math.hypot(c.x, c.y, c.z) || 1, nx = c.x / l, ny = c.y / l, nz = c.z / l, d = c.d / c.a; let mx = -Infinity, mn = Infinity;
+    for (let v = 0; v < V.length; v += 3) { const e = nx * V[v] + ny * V[v + 1] + nz * V[v + 2]; if (e > mx) mx = e; if (e < mn) mn = e; }
+    const sgn = mx <= d + 0.05 ? 1 : mn >= d - 0.05 ? -1 : 0; if (!sgn) continue; // face en creux ou traversée par le modèle : pas une face d'appui
+    const N = [nx * sgn, ny * sgn, nz * sgn]; if (L.some(f => f.n[0] * N[0] + f.n[1] * N[1] + f.n[2] * N[2] > 0.9998)) { const f = L.find(f => f.n[0] * N[0] + f.n[1] * N[1] + f.n[2] * N[2] > 0.9998); f.a += c.a; continue; }
+    L.push({ n: N, a: c.a }); if (L.length >= 12) break; }
+  L.sort((p, q) => q.a - p.a); it._ff = { k: key, L }; Object.defineProperty(it, '_ff', { enumerable: false, writable: true, configurable: true }); return L; }
+function stlFlatAngles(N) { const [nx, ny, nz] = N, r = Math.hypot(ny, nz), dg = v => Math.abs(v) < 1e-7 ? 0 : v * 180 / Math.PI; return { rx: r < 1e-9 ? 0 : dg(Math.atan2(-ny, -nz)), ry: dg(Math.atan2(nx, r)) }; }
 // rastérisation vue de dessus : tampon de profondeur (on garde le Z le plus haut)
 function stlRaster(T, orient, rx, ry, two) { /* two (0..1, depuis le bas du modèle) : pièce en deux faces, plan de joint à cette hauteur ; dessus coupé au plan + dessous (g2) + contre-dépouilles (uc) */
   const f0 = STL_OR[orient] || STL_OR.z, ax = (+rx || 0) * Math.PI / 180, ay = (+ry || 0) * Math.PI / 180, cl = v => Math.round(v * 1e12) / 1e12, cxr = cl(Math.cos(ax)), sxr = cl(Math.sin(ax)), cyr = cl(Math.cos(ay)), syr = cl(Math.sin(ay));
@@ -617,7 +637,7 @@ function relPanel(soft) { { const e = document.getElementById('relPrec'); if (e)
   if (it) {
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(it), an), oa = outXY(pa[0], pa[1]); $$('#rlAnchor button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === an));
-    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
+    relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = $('#rlFlatBtn').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
     { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     $('#rlCutRow').hidden = it.kind !== 'image'; $('#rlCut').checked = +it.cut > 0; $('#rlCutSRow').hidden = !(+it.cut > 0); $('#rlCutS').value = +it.cut || 8; $('#rlCutv').textContent = (+it.cut || 8) + ' %';
@@ -722,6 +742,11 @@ function bindRelPanel() {
   $('#rlR').onchange = () => relSet(i => { const v = num('#rlR'); if (isFinite(v)) i.rot = v; });
   const relTilt = k => relSet(i => { const v = num(k === 'rx' ? '#rlRx' : '#rlRy'); if (!isFinite(v) || i.kind !== 'stl') return; i[k] = ((v % 360) + 540) % 360 - 180; rvReraster(i, true); });
   $('#rlRx').onchange = () => relTilt('rx'); $('#rlRy').onchange = () => relTilt('ry');
+  /* 1.704 : « Mettre à plat » : chaque clic pose le modèle sur la face plane suivante (de la plus grande à la plus petite) */
+  $('#rlFlatBtn').onclick = () => relSet(i => { if (i.kind !== 'stl') return; const L = stlFlatFaces(i); if (!L.length) { toast(tr('Aucune face plane d’appui trouvée sur ce modèle.')); return; }
+    let k = Number.isInteger(i._fk) && i._fk < L.length ? i._fk : -1; const same = f => { const g = stlFlatAngles(f.n); return Math.abs(g.rx - (+i.rx || 0)) < 0.05 && Math.abs(g.ry - (+i.ry || 0)) < 0.05; };
+    if (k < 0 || !same(L[k])) k = L.findIndex(same); k = (k + 1) % L.length; const g = stlFlatAngles(L[k].n); i.rx = +g.rx.toFixed(3); i.ry = +g.ry.toFixed(3); i._fk = k; Object.defineProperty(i, '_fk', { enumerable: false, writable: true, configurable: true });
+    rvReraster(i, true); toast(trf('Face {k} sur {n} posée à plat sur la table ({a} cm²). Cliquez encore pour la suivante.', { k: k + 1, n: L.length, a: fr(L[k].a / 100, 1) })); });
   $('#rlZ').onchange = () => relSet(i => { const v = num('#rlZ'); if (v >= 0) i.zH = v; });
   $('#rlTwo').onchange = e => { const it = relCur(); if (!it) return; if (e.target.checked && !relMesh[it.id]) { e.target.checked = false; return toast(tr('Maillage du modèle absent : réimportez le fichier STL.')); } relSet(i => { if (e.target.checked) { i.two = { jz: 0.5, user: false, v: 2 }; i.face = 1; } else { delete i.two; relTwinSync(); } rvReraster(i, true); }); if (e.target.checked) { const tw = relTwinOf(relCur()); toast(trf('Pièce en deux faces : le dessous sera usiné en face 2 (retournement {a}). Réglez le plan de joint dans la vue 3D.', { a: S.stock.flip === 'y' ? tr('autour de Y') : tr('autour de X') })); if (tw) relSetFace(tw, 2); } };
   const tabSet = fn => relSet(i => { i.tabs = { ...TAB_DEF, list: [], ...(i.tabs || {}) }; fn(i.tabs, i); });
