@@ -75,7 +75,7 @@
 .cnc-sw{width:9px;height:9px;border-radius:var(--r-3);flex:none}
 .cnc-ck{font-size:var(--fs-12-5);padding:var(--sp-2) 0}
 .cnc-ckfix{margin:var(--sp-3) 0 var(--sp-6) var(--sp-16);padding:var(--sp-6) var(--sp-9);border-radius:var(--r-6);background:var(--panel2,var(--tint-gray-12));color:var(--text);line-height:var(--lh-1-45)}
-.cnc-ck.no .cnc-ckfix{border-left:3px solid var(--danger)}.cnc-ck.wa .cnc-ckfix{border-left:3px solid var(--warn)}
+.cnc-ck.no .cnc-ckfix{border:1px solid var(--danger)}.cnc-ck.wa .cnc-ckfix{border:1px solid var(--warn)}
 .cnc-ckfix .cnc-btn{display:block;margin-top:var(--sp-6)}
 .cnc-ck i{font-style:normal;font-weight:var(--fw-bold);margin-right:var(--sp-4)}
 .cnc-ck.ok i{color:var(--ok)}.cnc-ck.no i{color:var(--danger)}.cnc-ck.wa i{color:var(--warn)}
@@ -160,7 +160,7 @@ table.cnc-set input{width:110px;text-align:right}
 .cnc-chd{font-size:var(--fs-11);color:var(--muted);font-weight:var(--fw-semibold)}
 .cnc-chd span:nth-child(3),.cnc-chd span:nth-child(4){text-align:right}
 .cnc-axl{font-size:var(--fs-15)}.cnc-axl.x{color:var(--axis-x)}.cnc-axl.y{color:var(--ok)}.cnc-axl.z{color:var(--axis-z)}
-.cnc-pane .cnc-wsin.x{border-left-color:var(--axis-x)}.cnc-pane .cnc-wsin.y{border-left-color:var(--ok)}.cnc-pane .cnc-wsin.z{border-left-color:var(--axis-z)}
+.cnc-pane .cnc-wsin.x{border-color:var(--axis-x)}.cnc-pane .cnc-wsin.y{border-color:var(--ok)}.cnc-pane .cnc-wsin.z{border-color:var(--axis-z)}
 .cnc-pane .cnc-wsin:not(.set){color:var(--muted)}
 .cnc-mv{font:var(--fs-12-5) var(--f-mono);color:var(--muted);text-align:right}
 .cnc-crow .cnc-btn.sm{padding:var(--sp-4) 0}
@@ -270,7 +270,7 @@ table.cnc-set input{width:110px;text-align:right}
 .tab-usiner .toast{top:auto;bottom:72px}
 .cnc-sec{height:0;overflow:hidden;margin:var(--sp-8) 0;padding:0;border-top:1px solid var(--line);color:var(--muted)} /* titre de rubrique gardé pour les lecteurs d'écran, affiché comme un simple trait de séparation */.cnc-sec.first,.cnc-runbox .cnc-sec{display:none}
 .cnc-top .cnc-gozero{width:auto;margin:0;position:relative}.cnc-top .cnc-gozero .cnc-ok{position:absolute;right:2px;top:0;font-style:normal;font-size:var(--fs-11);color:var(--ok)}.cnc-top{display:flex;gap:var(--sp-7);align-items:stretch;margin-bottom:var(--sp-6)}.cnc-pane .cnc-btn.big{padding:var(--sp-7) var(--sp-10)}
-.cnc-pane .cnc-wsin{width:100%;min-width:0;text-align:right;font:var(--fw-semibold) var(--fs-16) var(--f-mono);border-left-width:3px;padding:var(--sp-3) var(--sp-7);font-size:var(--fs-15)}.cnc-crow{display:grid;grid-template-columns:18px 34px 1fr 78px 34px;gap:var(--sp-6);align-items:center;margin:var(--sp-2) 0}
+.cnc-pane .cnc-wsin{width:100%;min-width:0;text-align:right;font:var(--fw-semibold) var(--fs-16) var(--f-mono);padding:var(--sp-3) var(--sp-7);font-size:var(--fs-15)}.cnc-crow{display:grid;grid-template-columns:18px 34px 1fr 78px 34px;gap:var(--sp-6);align-items:center;margin:var(--sp-2) 0}
 .cnc-jog{display:block}.cnc-pane .cnc-padw{display:grid;grid-template-columns:repeat(4,46px);grid-template-rows:repeat(3,46px);gap:var(--sp-10) var(--sp-16);justify-content:center;margin:var(--sp-2) 0 var(--sp-8)}.cnc-pane .cnc-pb{width:46px;height:46px}
 .cnc-jog .cnc-stepl{display:flex;flex-direction:row;align-items:flex-end;gap:var(--sp-12)}.cnc-jog .cnc-stepl>div:first-child{flex:0 0 52%}.cnc-jog .cnc-seg{grid-template-columns:repeat(4,1fr)}.cnc-jog .cnc-jf{flex:1;min-width:0}.cnc-jog .cnc-jf input{width:100%}
 .cnc-coord{border-radius:var(--r-8);border:0!important;padding:0!important;background:transparent!important}

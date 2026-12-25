@@ -129,7 +129,6 @@
   --edge-bottom-accent:inset 0 -3px 0 var(--accent);
   --edge-top-accent:inset 0 1.5px 0 var(--accent);
   --edge-tab-light:inset 0 2px 0 var(--accent-text), 1px 0 0 var(--line), -1px 0 0 var(--line);
-  --edge-left-accent:inset 3px 0 0 var(--accent);
   /* Ombres : fenêtres, menus et textes sur les vues */
   --shadow-runbox:0 -6px 12px -8px var(--shadow);
   --shadow-cmenu:0 10px 26px var(--shadow);
