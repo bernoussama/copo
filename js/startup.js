@@ -281,10 +281,11 @@ function coRect(els) {
   return x1 - x0 > 4 && y1 - y0 > 4 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
 }
 function coMk(cls, parent) { const d = document.createElement('div'); d.className = cls; d.dataset.notr = ''; (parent || document.body).appendChild(d); return d; }
-function coPlace(bub, hole, r) {
+function coPlace(bub, hole, r, side) { /* 1.738 : side = bord droit du panneau : la bulle d'astuce se pose à côté du panneau, sur la vue, au lieu de cacher ses champs */
   if (r) { hole.hidden = false; Object.assign(hole.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); } else hole.hidden = true;
   const bw = bub.offsetWidth, bh = bub.offsetHeight, m = 12, W = innerWidth, H = innerHeight; let x, y;
-  if (!r) { x = (W - bw) / 2; y = (H - bh) / 2; }
+  if (side && r && side + m + bw < W - 8) { x = side + m; y = r.y; }
+  else if (!r) { x = (W - bw) / 2; y = (H - bh) / 2; }
   else if (r.y + r.h + m + bh < H - 8) { y = r.y + r.h + m; x = r.x + r.w / 2 - bw / 2; }
   else if (r.y - m - bh > 8) { y = r.y - m - bh; x = r.x + r.w / 2 - bw / 2; }
   else if (r.x - m - bw > 8) { x = r.x - m - bw; y = r.y + r.h / 2 - bh / 2; }
@@ -295,19 +296,20 @@ function coPlace(bub, hole, r) {
 // une séquence de bulles ; opt : { dim, title(i), body(i), btns(i, n), onEnd(how) }
 function coRun(steps, opt) {
   coStop(); CO.busy = true;
-  const blk = opt.dim ? coMk('cotour-block') : null, hole = coMk('cohole ' + (opt.dim ? 'dim' : 'ring')), bub = coMk('cobub');
+  const blk = opt.dim ? coMk('cotour-block') : null, hole = coMk('cohole ' + (opt.dim ? 'dim' : 'ring tip')), bub = coMk('cobub' + (opt.dim ? '' : ' tip'));
   bub.setAttribute('role', 'dialog'); bub.setAttribute('aria-live', 'polite'); let i = 0;
   const end = how => { cleanup(); CO.busy = false; opt.onEnd && opt.onEnd(how); };
   const show = () => {
     const st = steps[i], els = coEls(st); if (els[0] && els[0].scrollIntoView) { const pn = els[0].closest('.pane, .panel'); if (pn) els[0].scrollIntoView({ block: 'nearest' }); }
-    bub.innerHTML = opt.html(i, steps.length); coPlace(bub, hole, coRect(coEls(st)));
+    bub.innerHTML = opt.html(i, steps.length); const pnl = !opt.dim && els[0] && els[0].closest('.panel'); coPlace(bub, hole, coRect(coEls(st)), pnl ? pnl.getBoundingClientRect().right : 0);
     bub.querySelectorAll('[data-co]').forEach(b => b.onclick = e => { e.stopPropagation(); const a = b.dataset.co; if (a === 'next') { if (++i >= steps.length) end('done'); else show(); } else if (a === 'prev') { if (i > 0) { i--; show(); } } else end(a); });
     const f = bub.querySelector('.primary'); if (f) f.focus({ preventScroll: true });
   };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end('skip'); } else if (opt.dim && (e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); bub.querySelector('[data-co="next"]').click(); } else if (opt.dim && e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); e.stopPropagation(); i--; show(); } };
   const re = () => show();
-  const cleanup = () => { [blk, hole, bub].forEach(n => n && n.remove()); document.removeEventListener('keydown', key, true); removeEventListener('resize', re); CO.stop = null; };
-  document.addEventListener('keydown', key, true); addEventListener('resize', re); CO.stop = cleanup; show();
+  const out = e => { if (!bub.contains(e.target)) end('away'); }; /* 1.738 : astuce d'onglet : un clic ailleurs (menu, fenêtre, outil) la referme, et son cadre avec */
+  const cleanup = () => { [blk, hole, bub].forEach(n => n && n.remove()); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', out, true); removeEventListener('resize', re); CO.stop = null; };
+  document.addEventListener('keydown', key, true); if (!opt.dim) document.addEventListener('pointerdown', out, true); addEventListener('resize', re); CO.stop = cleanup; show();
 }
 function coStop() { if (CO.stop) CO.stop(); CO.busy = false; }
 function coTour() {
@@ -323,7 +325,7 @@ function coTour() {
 function coTab(t) {
   if (!CO.ready || CO.busy || coOn('copo.tipsOff') || !$('#about').hidden || document.querySelector('.cowel')) return;
   const tips = CO_TIPS[t]; if (!tips) return; let seen = []; try { seen = JSON.parse(LS.get('copo.tipsSeen') || '[]'); } catch { }
-  if (seen.includes(t)) return; const steps = tips.filter(st => coEls(st).length); if (!steps.length) return;
+  if (seen.includes(t) || CO.sess) return; const steps = tips.filter(st => coEls(st).length); if (!steps.length) return; CO.sess = true; /* 1.738 : une seule série d'astuces par session (les autres onglets attendent la prochaine ouverture) */
   const T = coT;
   coRun(steps, {
     dim: false,

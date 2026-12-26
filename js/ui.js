@@ -2388,3 +2388,5 @@ document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') r
 
 /* 1.730 (issue 127) : cadre de sélection attaché au dessin : son coin de départ suit le zoom et le déplacement de la vue */
 function bandSync(D) { if (D && D.w0) { D.sx0 = sx(D.w0[0]); D.sy0 = sy(D.w0[1]); } }
+/* 1.738 (audit) : « Aller au panneau » : le focus va au premier champ ou bouton de l'onglet ouvert (sans ce lien, ~40 Tab pour y arriver) */
+$('#skipPanel').addEventListener('click', e => { e.preventDefault(); const pn = document.querySelector('.panel .pane:not([hidden])') || document.querySelector('.panel'); const f = pn && [...pn.querySelectorAll('button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].find(x => !x.disabled && x.offsetParent !== null); if (f) f.focus(); });

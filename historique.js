@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-26T20:22:12+01:00","m":"bouton « Parcours enregistrés » dans la grille des nouveaux parcours","v":"1.737","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.737"},
+{"d":"2026-12-26T21:00:12+01:00","m":"corrections de l'audit de l'interface","v":"1.738","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.738"},
+{"d":"2026-12-26T20:22:12+01:00","m":"bouton « Parcours enregistrés » dans la grille des nouveaux parcours","v":"1.737","u":"https://github.com/gbulleryahen-hash/copo/commit/8ab98fdf4b98"},
 {"d":"2026-12-26T20:12:33+01:00","m":"alignement bord à bord sur les autres vecteurs (issue 101)","v":"1.736","u":"https://github.com/gbulleryahen-hash/copo/commit/3f697c3570d9"},
 {"d":"2026-12-26T19:48:07+01:00","m":"parcours enregistrés (issue 99)","v":"1.735","u":"https://github.com/gbulleryahen-hash/copo/commit/cee9958f3bdc"},
 {"d":"2026-12-26T15:40:26+01:00","m":"outils supprimés de la bibliothèque qui revenaient (issue 99)","v":"1.734","u":"https://github.com/gbulleryahen-hash/copo/commit/306faac1a177"},

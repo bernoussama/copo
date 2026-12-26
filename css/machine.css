@@ -15,13 +15,13 @@
 .cnc-vb{padding:var(--sp-10) var(--sp-11) var(--sp-13);font-size:var(--fs-13)}
 .cnc-dot{width:10px;height:10px;border-radius:var(--r-round);flex:none;background:var(--muted);opacity:.55}
 .cnc-dot.done{background:var(--ok);opacity:1;box-shadow:var(--halo-ok-22)}
-.cnc-dot.cur{background:var(--accent);opacity:1;box-shadow:var(--halo-accent)}
+.cnc-dot.cur{background:var(--accent-bg);opacity:1;box-shadow:var(--halo-accent)}
 .cnc-dot.redo{background:var(--warn);opacity:1;box-shadow:var(--halo-warn)}
 .cnc-btn{font:inherit;font-size:var(--fs-13);color:var(--ink);background:var(--input);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-6) var(--sp-11);cursor:pointer} /* 1.620 : aussi hors du panneau (Pilotes USB, panneau flottant) */
 .cnc-pane .cnc-btn,.cnc-modal .cnc-btn{font:inherit;font-size:var(--fs-13);color:var(--ink);background:var(--input);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-6) var(--sp-11);cursor:pointer}
 .cnc-btn:hover:not(:disabled){background:var(--raised)}
 .cnc-btn:disabled{opacity:.45;cursor:not-allowed}
-.cnc-btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink,var(--white));font-weight:var(--fw-semibold)}
+.cnc-btn.pri{background:var(--accent-bg);border-color:var(--accent-bg);color:var(--accent-ink,var(--white));font-weight:var(--fw-semibold)}
 :root[data-theme="light"] .cnc-btn.pri{background:var(--accent-soft);color:var(--accent-text);border-color:var(--primary-border-light)}
 .cnc-btn.big{width:100%;padding:var(--sp-9) var(--sp-12);font-size:var(--fs-14)}
 .cnc-btn.sm{padding:var(--sp-3) var(--sp-8);font-size:var(--fs-12)}
@@ -43,7 +43,7 @@
 .cnc-chk input{margin-top:var(--sp-3);flex:none;accent-color:var(--accent)}
 .cnc-seg{display:inline-flex;border:1px solid var(--line);background:var(--raised);border-radius:var(--r);padding:var(--sp-2);gap:var(--sp-2)}
 .cnc-seg button{border:0;background:transparent;border-radius:calc(var(--r) - 1px);padding:var(--sp-4) var(--sp-9);min-width:30px;font:inherit;font-size:var(--fs-12-5);color:var(--ink);cursor:pointer}
-.cnc-seg button.on{background:var(--accent);color:var(--accent-ink,var(--white));font-weight:var(--fw-semibold)}
+.cnc-seg button.on{background:var(--accent-bg);color:var(--accent-ink,var(--white));font-weight:var(--fw-semibold)}
 :root[data-theme="light"] .cnc-seg button.on{background:var(--accent-soft);color:var(--accent-text)}
 .cnc-seg button:disabled{opacity:.4;cursor:not-allowed}
 .cnc-pane input[type=number],.cnc-pane select,.cnc-modal input,.cnc-modal select{background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-4) var(--sp-7);font:inherit;font-size:var(--fs-13)}
@@ -93,7 +93,7 @@
 .cnc-ovr{display:grid;grid-template-columns:54px 1fr 44px;gap:var(--sp-6);align-items:center;margin-top:var(--sp-6);font-size:var(--fs-12)}
 .cnc-ovr input{width:100%;accent-color:var(--accent)}
 .cnc-ovr b{text-align:right;font-variant-numeric:tabular-nums}
-.cnc-kbd{font:var(--fs-10-5) var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-4);padding:0 var(--sp-3)}
+.cnc-kbd{font:var(--fs-11) var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-4);padding:0 var(--sp-3)}
 /* vue 3D */
 #rv3.cnc-on .rvinfo,#rv3.cnc-on .rvxf{display:none!important}
 #cncOv{position:absolute;inset:0;pointer-events:none}
@@ -110,11 +110,11 @@
 .cnc-badge{display:inline-block;background:color-mix(in srgb,var(--accent) 25%,transparent);color:var(--ink);font-weight:var(--fw-bold);border-radius:var(--r-5);padding:0 var(--sp-6);font-size:var(--fs-11)}
 table.cnc-bb{border-collapse:collapse;margin-top:var(--sp-4);font:var(--fs-11-5) var(--f-mono)}
 table.cnc-bb td,table.cnc-bb th{padding:var(--sp-1) var(--sp-6);text-align:right}
-table.cnc-bb th{font:var(--fw-semibold) var(--fs-10-5) var(--f-ui);color:var(--muted)}
+table.cnc-bb th{font:var(--fw-semibold) var(--fs-11) var(--f-ui);color:var(--muted)}
 .cnc-bad{color:var(--warn);font-weight:var(--fw-bold)}
 .cnc-prog{height:5px;border-radius:var(--r-3);background:var(--raised);overflow:hidden;margin:var(--sp-6) 0 var(--sp-7)}
-.cnc-prog i{display:block;height:100%;background:var(--accent);width:0}
-.cnc-gl{font:var(--fs-10-5) var(--f-mono);color:var(--muted);margin-top:var(--sp-5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.cnc-prog i{display:block;height:100%;background:var(--accent-bg);width:0}
+.cnc-gl{font:var(--fs-11) var(--f-mono);color:var(--muted);margin-top:var(--sp-5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 #cncPill{position:absolute;left:50%;top:10px;transform:translateX(-50%);border-radius:var(--r-20);padding:var(--sp-5) var(--sp-15);font:var(--fw-bold) var(--fs-13) var(--f-ui);border:1px solid var(--line);background:var(--panel);color:var(--ink);box-shadow:var(--shadow-pop);pointer-events:none;white-space:nowrap}
 #cncPill.Idle{background:color-mix(in srgb,var(--ok) 25%,var(--panel));border-color:var(--ok)}
 #cncPill.Alarm{background:color-mix(in srgb,var(--danger) 25%,var(--panel));border-color:var(--danger)}
@@ -149,7 +149,7 @@ table.cnc-set input{width:110px;text-align:right}
 #cncGpT tr td{transition:background .4s}
 #cncGpT select{min-width:190px}
 .cnc-bar{display:inline-block;position:relative;width:70px;height:6px;border-radius:var(--r-3);background:var(--raised);vertical-align:middle;overflow:hidden}
-.cnc-bar i{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--accent)}
+.cnc-bar i{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--accent-bg)}
 .cnc-mh .cnc-btn.sm{white-space:nowrap}
 /* panneau Usiner : connexion et coordonnées */
 .cnc-gear{font-size:var(--fs-18);padding:var(--sp-4) var(--sp-11)!important}
@@ -184,7 +184,7 @@ table.cnc-set input{width:110px;text-align:right}
 .panel .tabs{display:flex;gap:0;padding:var(--sp-5) 0 0;grid-auto-columns:auto;overflow:hidden}
 .panel .tabs button{flex:1 1 auto;min-width:0;padding:var(--sp-8) var(--sp-3);gap:var(--sp-2);font-size:var(--fs-12);border-radius:var(--r-6) var(--r-6) 0 0}
 .panel .tabs button span{overflow:hidden;text-overflow:ellipsis}
-.panel .tabs button i{font-size:var(--fs-10-5)}
+.panel .tabs button i{font-size:var(--fs-11)}
 .panel .tabs button[hidden]{display:none}
 /* pavé plus gros, lettres des axes en couleur */
 .cnc-pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:var(--sp-5)}
@@ -217,7 +217,7 @@ table.cnc-set input{width:110px;text-align:right}
 .cnc-sw2 input{display:none}
 .cnc-sw2 span{position:relative;width:30px;height:17px;border-radius:var(--r-9);background:var(--line);transition:.15s}
 .cnc-sw2 span::before{content:"";position:absolute;width:13px;height:13px;left:2px;top:2px;border-radius:var(--r-round);background:var(--white);transition:.15s}
-.cnc-sw2 input:checked+span{background:var(--accent)}
+.cnc-sw2 input:checked+span{background:var(--accent-bg)}
 .cnc-sw2 input:checked+span::before{transform:translateX(13px)}
 .cnc-float .cnc-illu svg{height:auto;width:100%;max-width:280px}
 .cnc-cg{display:grid;gap:var(--sp-10);align-items:start;grid-template-columns:auto auto minmax(0,1fr)}
@@ -245,7 +245,7 @@ table.cnc-set input{width:110px;text-align:right}
 .cnc-face .cnc-seg{display:grid;grid-template-columns:1fr 1fr;width:100%}
 /* aide : étape suivante */
 #cncGuide:empty{display:none}
-.cnc-gn{flex:none;font:var(--fw-bold) var(--fs-11) var(--f-mono);background:var(--accent);color:var(--white);border-radius:var(--r-10);padding:var(--sp-2) var(--sp-7)}
+.cnc-gn{flex:none;font:var(--fw-bold) var(--fs-11) var(--f-mono);background:var(--accent-bg);color:var(--white);border-radius:var(--r-10);padding:var(--sp-2) var(--sp-7)}
 @keyframes cncPulse{0%,100%{filter:brightness(1.3);outline-color:var(--accent);box-shadow:var(--flash-on)}50%{filter:brightness(.8);outline-color:transparent;box-shadow:var(--flash-off)}}
 .cnc-next{outline:2px solid var(--accent)!important;outline-offset:2px;animation:cncPulse 1s ease-in-out infinite} /* le bouton à utiliser clignote nettement */
 .cnc-gimg{display:flex;gap:var(--sp-4);flex:none;background:var(--raised);border-radius:var(--r-7);padding:var(--sp-2) var(--sp-4)}
@@ -264,7 +264,7 @@ table.cnc-set input{width:110px;text-align:right}
 .cnc-pane .cnc-pad{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:var(--sp-4)}.cnc-sec.first{margin-top:0;padding-top:0;border-top:0}
 .cnc-rb,.cnc-btn:has(>.ci){display:inline-flex;align-items:center;justify-content:center}.cnc-btn.big:has(>.ci){display:flex}
 .cnc-prg{display:flex;align-items:center;gap:var(--sp-8)}.cnc-prg>span{font-size:var(--fs-12);color:var(--muted)}.cnc-prg select{flex:1;min-width:0}
-.cnc-segbar{display:flex;gap:var(--sp-3);height:10px;margin:var(--sp-9) 0 var(--sp-6)}.cnc-segbar i{position:relative;min-width:6px;border-radius:var(--r-3);background:var(--line);overflow:hidden;cursor:default}.cnc-segbar i b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)}.cnc-segbar i.ok{background:var(--ok)}.cnc-segbar i.ok b{background:var(--ok)}.cnc-segbar i.cur{outline:1px solid var(--accent);outline-offset:1px}
+.cnc-segbar{display:flex;gap:var(--sp-3);height:10px;margin:var(--sp-9) 0 var(--sp-6)}.cnc-segbar i{position:relative;min-width:6px;border-radius:var(--r-3);background:var(--line);overflow:hidden;cursor:default}.cnc-segbar i b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent-bg)}.cnc-segbar i.ok{background:var(--ok)}.cnc-segbar i.ok b{background:var(--ok)}.cnc-segbar i.cur{outline:1px solid var(--accent);outline-offset:1px}
 .cnc-segl{display:flex;justify-content:space-between;gap:var(--sp-8);font-size:var(--fs-12)}.cnc-segl span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cnc-segl span:last-child{color:var(--muted);white-space:nowrap}
 .cnc-float.min{width:auto;bottom:auto;padding:var(--sp-4)}.cnc-float.min .cnc-fh{padding-bottom:var(--sp-2);padding:0}.cnc-rail{display:flex;flex-direction:column;gap:var(--sp-6);padding:var(--sp-8) var(--sp-6);margin:0}.cnc-rail .ci{margin:0}.cnc-rail span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:var(--fs-12)}
 .tab-usiner .toast{top:auto;bottom:72px}
@@ -276,3 +276,6 @@ table.cnc-set input{width:110px;text-align:right}
 .cnc-coord{border-radius:var(--r-8);border:0!important;padding:0!important;background:transparent!important}
 .cnc-runbox{position:sticky;bottom:0;z-index:3;background:var(--panel);margin:var(--sp-8) calc(var(--sp-8) * -1) 0;padding:0 var(--sp-8) var(--sp-8);border-top:1px solid var(--line);box-shadow:var(--shadow-runbox);display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-12);margin-top:var(--sp-8);padding-top:var(--sp-8)}.cnc-runbox>*{grid-column:1/-1}.cnc-runbox>.cnc-ovr{grid-column:auto;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-4);margin-top:var(--sp-6)}
 .cnc-from{width:100%;margin:var(--sp-2) 0 var(--sp-4);accent-color:var(--accent)}
+#cncGuide{min-width:min(260px,calc(100% - 24px))} /* 1.738 (audit) : plus de bulle à un mot par ligne dans une vue étroite */
+/* 1.738 (audit) : petits boutons et segments de l'onglet Usiner à la hauteur de la charte (28 px ; 36 px au doigt) */
+.cnc-btn.sm,.cnc-face .cnc-seg button{min-height:var(--h-ctl);box-sizing:border-box}

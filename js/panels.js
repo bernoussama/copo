@@ -999,7 +999,7 @@ function tpsvUse(e) { tpNew(e.type); const F = S.form, miss = [];
   fwClose('tpsvWin'); renderTools(); renderForm(); renderTpList(); draw(); fwOpen('tpWin');
   if (miss.length) toast(trf('La fraise « {n} » n’est plus dans la bibliothèque : choisissez-en une autre.', { n: miss[0] })); }
 function tpsvRender() { const box = $('#tpsvList'), a = tpsvAll(); if (!box) return; box.innerHTML = '';
-  $('#tpsvEmpty').hidden = a.length > 0;
+  $('#tpsvEmpty').hidden = a.length > 0; $('#tpsvHelp').hidden = !a.length; /* 1.738 : vide, l'aide n'est dite qu'une fois */
   for (const e of a) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tpsv-t'; const sp = e.tools && e.tools.toolId;
     b.innerHTML = (ICO['type_' + e.type] || ICO.type_profile || '') + '<b></b><small></small>'; b.querySelector('b').textContent = e.name; b.querySelector('small').textContent = (sp ? sp.name : '') + (e.p && e.p.depth !== undefined && e.p.depth !== '' && e.type !== 'vcarve' ? ' · ' + fr(+e.p.depth, 1) + ' mm' : '');
     b.title = tr('Ouvrir ce parcours pour les formes sélectionnées (clic droit : renommer, supprimer)'); b.onclick = () => tpsvUse(e);
@@ -1009,4 +1009,4 @@ function tpsvRender() { const box = $('#tpsvList'), a = tpsvAll(); if (!box) ret
       '-', { label: 'Supprimer', ico: 'del', danger: true, fn: () => { tpsvPut(tpsvAll().filter(y => y.id !== e.id)); tpsvRender(); } }], ev.clientX, ev.clientY, e.name); });
     box.appendChild(b); } }
 function tpsvBtn() { const b = $('#tpsvOpen'); if (b) { const n = tpsvAll().length; b.querySelector('small').textContent = n ? '(' + n + ')' : ''; } }
-(function tpsvInit() { const b = $('#tpsvOpen'); if (!b) return; b.onclick = () => { tpsvRender(); fwOpen('tpsvWin', b); }; $('#tpsvX').onclick = () => fwClose('tpsvWin'); tpsvBtn(); })();
+(function tpsvInit() { const b = $('#tpsvOpen'); if (!b) return; b.onclick = () => { tpsvRender(); fwOpen('tpsvWin'); }; /* 1.738 : à côté du panneau, plus par-dessus le bouton */ $('#tpsvX').onclick = () => fwClose('tpsvWin'); tpsvBtn(); })();
