@@ -126,7 +126,7 @@ function drawOverlaps() {
 }
 // accrochage aux objets : extrémités, milieux, intersections, centres d'arcs, tangentes
 let snapVer = 0, snapCacheV = -1, snapCache = null, cenHint = [];
-const SNAP_KEY = { end: 'snapEnd', mid: 'snapMid', int: 'snapInt', cen: 'snapCen', tan: 'snapTan', on: 'snapOn' }, SNAP_LBL = { ext: 'Prolongement', end: 'Extrémité', mid: 'Milieu', int: 'Intersection', cen: 'Centre', tan: 'Tangente', on: 'Sur le tracé', org: 'Origine', hor: 'Horizontale', ver: 'Verticale', ang: 'Angle', stk: 'Brut', stkL: 'Bord du brut', gd: 'Repère', free: 'Libre — pas accroché' }; const SNAP_EN = { ext: 'Extension', end: 'Endpoint', mid: 'Midpoint', int: 'Intersection', cen: 'Center', tan: 'Tangent', on: 'On the path', org: 'Origin', hor: 'Horizontal', ver: 'Vertical', ang: 'Angle', stk: 'Stock', stkL: 'Stock edge', gd: 'Guide', free: 'Free — not snapped' }; // libellés dessinés dans la vue 2D : « Milieu » et « Centre » ont un sens propre ici
+const SNAP_KEY = { end: 'snapEnd', mid: 'snapMid', int: 'snapInt', cen: 'snapCen', tan: 'snapTan', on: 'snapOn' }, SNAP_LBL = { ext: 'Prolongement', end: 'Extrémité', mid: 'Milieu', int: 'Intersection', cen: 'Centre', tan: 'Tangente', on: 'Sur le tracé', org: 'Origine', hor: 'Horizontale', ver: 'Verticale', ang: 'Angle', stk: 'Brut', stkL: 'Bord du brut', gd: 'Repère', obj: 'Aligné', free: 'Libre — pas accroché' }; const SNAP_EN = { ext: 'Extension', end: 'Endpoint', mid: 'Midpoint', int: 'Intersection', cen: 'Center', tan: 'Tangent', on: 'On the path', org: 'Origin', hor: 'Horizontal', ver: 'Vertical', ang: 'Angle', stk: 'Stock', stkL: 'Stock edge', gd: 'Guide', obj: 'Aligned', free: 'Free — not snapped' }; // libellés dessinés dans la vue 2D : « Milieu » et « Centre » ont un sens propre ici
 const snapIsOff = () => S.ui.snapAll === false; // aimant général de la barre du bas : coupe toute l'accroche, les réglages détaillés restent (1.559)
 /* points d'accroche gardés par forme (tracé, nœuds, fermeture) et intersections gardées par paire de formes : après une modification, seul ce qui touche la forme modifiée est recalculé. Même contenu et même ordre que le calcul complet */
 const SNAPSH = new WeakMap(), SNAPINT = new WeakMap();
@@ -216,17 +216,29 @@ function snap(p, excl, opt) {
   return q;
 }
 // alignement des bords et du centre d'une sélection déplacée sur les repères et le brut
-function moveAlign(b, dx, dy) {
-  if (!b || snapIsOff()) return [dx, dy]; const tol = snapTol(), Lx = [], Ly = [];
+/* 1.736 (issue 101) : bords du cadre des autres vecteurs (gauche, centre, droite / bas, milieu, haut) comme lignes d'alignement, en plus du brut et des repères :
+   un rectangle approché d'un autre se colle bord à bord ou s'aligne sur son haut, son bas, son centre. objs : cadres des vecteurs non sélectionnés (alignObjs). */
+function alignObjs() { if (snapIsOff() || S.ui.snapObjAlign === false) return []; const R = []; for (const s of S.shapes) { if (S.sel.has(s.id) || !shown(s)) continue; const l = layerOf(s); if (!l || !l.visible) continue; R.push(bbox([s])); if (R.length > 6000) break; } return R; }
+function alignLines(b, objs) { const Lx = [], Ly = [];
   if (S.ui.snapGuide !== false) { Lx.push(...S.guides.x.map(v => [v, 'gd'])); Ly.push(...S.guides.y.map(v => [v, 'gd'])); }
   if (S.ui.snapStock) { const w = S.stock.w, h = S.stock.h; Lx.push([0, 'stk'], [w / 2, 'stk'], [w, 'stk']); Ly.push([0, 'stk'], [h / 2, 'stk'], [h, 'stk']); }
-  if (!Lx.length && !Ly.length) return [dx, dy];
-  const best = (L, E, d) => { let r = null, bd = tol; for (const [v, k] of L) for (const e of E) { const g = Math.abs(e + d - v); if (g < bd) { bd = g; r = { d: v - e, v, k }; } } return r; };
-  const ax = best(Lx, [b.x0, (b.x0 + b.x1) / 2, b.x1], dx), ay = best(Ly, [b.y0, (b.y0 + b.y1) / 2, b.y1], dy);
+  if (objs && objs.length && b) { const W = Math.max(b.x1 - b.x0, b.y1 - b.y0), near = W * 1.5 + 40 / S.view.s; /* seulement les vecteurs proches : sinon, avec beaucoup de vecteurs, tout s'aimante partout */
+    for (const o of objs) { if (o.x0 > b.x1 + near || o.x1 < b.x0 - near || o.y0 > b.y1 + near || o.y1 < b.y0 - near) continue; Lx.push([o.x0, 'obj', o], [(o.x0 + o.x1) / 2, 'obj', o], [o.x1, 'obj', o]); Ly.push([o.y0, 'obj', o], [(o.y0 + o.y1) / 2, 'obj', o], [o.y1, 'obj', o]); } }
+  return [Lx, Ly]; }
+function alignBest(L, E, d, tol) { let r = null, bd = tol; for (const [v, k, o] of L) for (const e of E) { const g = Math.abs(e + d - v); if (g < bd - 1e-9 || (r && Math.abs(g - bd) < 1e-9 && k === 'obj' && r.k !== 'obj')) { bd = g; r = { d: v - e, v, k, o }; } } return r; }
+function alignMark(ax, ay, b, dx, dy) { const k = (ax && ax.k === 'obj') || (ay && ay.k === 'obj') ? 'obj' : (ax || ay).k, m = { p: [ax ? ax.v : (b.x0 + b.x1) / 2 + dx, ay ? ay.v : (b.y0 + b.y1) / 2 + dy], k };
+  if (k === 'obj') { m.lines = []; if (ax && ax.o) m.lines.push({ x: ax.v, a: Math.min(ax.o.y0, b.y0 + dy), b: Math.max(ax.o.y1, b.y1 + dy) }); if (ay && ay.o) m.lines.push({ y: ay.v, a: Math.min(ay.o.x0, b.x0 + dx), b: Math.max(ay.o.x1, b.x1 + dx) }); }
+  return m; }
+function moveAlign(b, dx, dy, objs) {
+  if (!b || snapIsOff()) return [dx, dy, false]; const tol = snapTol(), [Lx, Ly] = alignLines(b, objs);
+  if (!Lx.length && !Ly.length) return [dx, dy, false];
+  const ax = alignBest(Lx, [b.x0, (b.x0 + b.x1) / 2, b.x1], dx, tol), ay = alignBest(Ly, [b.y0, (b.y0 + b.y1) / 2, b.y1], dy, tol);
   if (ax) dx = ax.d; if (ay) dy = ay.d;
-  if (ax || ay) snapMark = { p: [ax ? ax.v : (b.x0 + b.x1) / 2 + dx, ay ? ay.v : (b.y0 + b.y1) / 2 + dy], k: (ax || ay).k };
-  return [dx, dy];
+  if (ax || ay) snapMark = alignMark(ax, ay, b, dx, dy);
+  return [dx, dy, !!(ax || ay), !!ax, !!ay];
 }
+/* 1.736 : bord tiré par une poignée d'agrandissement, aimanté aux mêmes lignes (valeur v sur l'axe 0 = X, 1 = Y) */
+function edgeAlign(v, axis, b, objs) { if (snapIsOff()) return null; const [Lx, Ly] = alignLines(b, objs), r = alignBest(axis ? Ly : Lx, [v], 0, snapTol()); return r; }
 // ---------- fenêtre Règles d'accroche ----------
 const SNAP_PREF = ['snapGrid', 'gridStep', 'snapGuide', 'snapStock', 'snapAll', 'snapR', 'snapVert', 'snapEnd', 'snapMid', 'snapInt', 'snapCen', 'snapTan', 'snapOn', 'showGrid', 'showTP', 'tpLabels', 'showCut', 'showOver', 'showEnds'];
 const SNAP_DEF = { snapGrid: true, gridStep: 1, snapGuide: true, snapStock: true, snapAll: true, snapR: 9, snapVert: true, snapEnd: true, snapMid: true, snapInt: true, snapCen: true, snapTan: true, snapOn: true, showGrid: true, showTP: true, tpLabels: false, showCut: true, showOver: true, showEnds: true };
@@ -253,6 +265,7 @@ function drawSnapMark(C) {
   else if (m.k === 'gd') { ctx.moveTo(X, Y - 7); ctx.lineTo(X + 7, Y); ctx.lineTo(X, Y + 7); ctx.lineTo(X - 7, Y); ctx.closePath(); }
   else if (m.k === 'stkL') { ctx.moveTo(X - 9, Y - 9); ctx.lineTo(X + 9, Y + 9); ctx.rect(X - 4, Y - 4, 8, 8); }
   else if (m.k === 'stk') { ctx.rect(X - 5, Y - 5, 10, 10); ctx.moveTo(X - 5, Y - 5); ctx.lineTo(X + 5, Y + 5); }
+  else if (m.k === 'obj') { ctx.stroke(); ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.beginPath(); for (const L of m.lines || []) { if (L.x !== undefined) { ctx.moveTo(sx(L.x), sy(L.a) + 12); ctx.lineTo(sx(L.x), sy(L.b) - 12); } else { ctx.moveTo(sx(L.a) - 12, sy(L.y)); ctx.lineTo(sx(L.b) + 12, sy(L.y)); } } ctx.stroke(); ctx.restore(); ctx.beginPath(); ctx.arc(X, Y, 4, 0, 7); } /* 1.736 : alignement sur un autre vecteur : traits pointillés */
   else if (m.k === 'hor' || m.k === 'ver' || m.k === 'ang' || m.k === 'ext') { ctx.stroke(); ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx(m.from[0]), sy(m.from[1])); ctx.lineTo(X, Y); ctx.stroke(); ctx.restore(); ctx.beginPath(); ctx.arc(X, Y, 4, 0, 7); }
   else if (m.k === 'org') { ctx.arc(X, Y, 7, 0, 7); ctx.moveTo(X - 11, Y); ctx.lineTo(X + 11, Y); ctx.moveTo(X, Y - 11); ctx.lineTo(X, Y + 11); }
   else if (m.k === 'on') { ctx.moveTo(X - 5, Y - 6); ctx.lineTo(X + 5, Y - 6); ctx.lineTo(X - 5, Y + 6); ctx.lineTo(X + 5, Y + 6); ctx.closePath(); }
