@@ -816,3 +816,9 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 #iaCfgBox [data-mode][hidden]{display:none}.ia-state{font-size:var(--fs-12-5);color:var(--muted);align-self:center}.ia-state.ok{color:var(--ok)}.hint.ok{color:var(--ok)}
 @media (max-width:920px){.work.ia-on{grid-template-columns:1fr}.iapane{max-height:70vh}}
 .ia-mcp{flex:none;font:var(--fw-semibold) var(--fs-11) var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:var(--r-10);padding:0 var(--sp-6)}.ia-mcp.on{color:var(--ok);border-color:var(--ok)}.ia-mcp[hidden]{display:none}
+/* 1.735 : parcours enregistrés */
+.tpsv-open{display:flex;align-items:center;gap:var(--sp-6);width:100%;height:var(--h-ctl);margin-top:var(--sp-8);padding:0 var(--sp-10);border:1px dashed var(--line);border-radius:var(--r-6);background:transparent;color:var(--ink);font:var(--fw-medium) var(--fs-13) var(--f-ui);cursor:pointer}
+.tpsv-open svg{width:16px;height:16px;flex:none}.tpsv-open small{color:var(--muted)}.tpsv-open:hover{border-color:var(--accent)}
+#tpsvWin{width:min(440px,94vw)}.tpsv-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--sp-8);margin:var(--sp-8) 0}
+.tpsv-t{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);padding:var(--sp-10) var(--sp-6) var(--sp-8);border:1px solid var(--line);border-radius:var(--r-8);background:var(--raised);color:var(--ink);cursor:pointer;font:var(--fs-12-5) var(--f-ui);min-width:0}
+.tpsv-t:hover{border-color:var(--accent)}#tpsvList .tpsv-t svg{width:38px;height:38px;flex:none}.tpsv-t b{font-weight:var(--fw-semibold);text-align:center;overflow-wrap:anywhere}.tpsv-t small{color:var(--muted);font-size:var(--fs-11-5);text-align:center;overflow-wrap:anywhere}

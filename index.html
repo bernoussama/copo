@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.734">
-<link rel="stylesheet" href="css/machine.css?v=1.734">
-<link rel="stylesheet" href="css/copo.css?v=1.734">
+<link rel="stylesheet" href="css/tokens.css?v=1.735">
+<link rel="stylesheet" href="css/machine.css?v=1.735">
+<link rel="stylesheet" href="css/copo.css?v=1.735">
 <script>/* Compteur de visites GoatCounter (sans cookie), seulement sur copo-cnc.fr */
 if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('script'); gcs.async = true; gcs.src = 'https://gc.zgo.at/count.js'; gcs.setAttribute('data-goatcounter', 'https://copo-cnc.goatcounter.com/count'); document.head.appendChild(gcs); }</script>
 </head>
@@ -603,6 +603,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
         <div class="peekrow"><button type="button" class="setx" data-act="tpCancel" title="Fermer (ou clic droit dans le dessin)" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <section class="blk"><h3>Nouveau parcours<span class="tipw" style="margin-left:auto"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip">Sélectionnez les vecteurs dans la vue 2D, puis choisissez l'opération : ses réglages s'affichent dans ce panneau. Survolez une opération pour voir à quoi elle sert.</span></span></h3>
           <div class="seg ico tpnew" id="tpNew"><button data-newtp="profile">Profil</button><button data-newtp="pocket">Poche</button><button data-newtp="vcarve">V-carve</button><button data-newtp="drill">Perçage</button><button data-newtp="thread">Filetage</button><button data-newtp="chamfer">Chanfrein</button><button data-newtp="moulding">Moulure</button><button data-newtp="relief">Relief</button></div>
+          <button type="button" class="tpsv-open" id="tpsvOpen" title="Parcours gardés par clic droit › « Enregistrer ce parcours… » : un clic les ouvre pour les formes sélectionnées"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Parcours enregistrés</span><small></small></button>
         </section>
         <section class="blk"><h3>Outils</h3>
           <button type="button" class="libcard" data-act="libOpen"><span class="lc-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h4v5l-2 2-2-2z"/><path d="M9 10v11"/><path d="M15 3h3v9l-1.5 3-1.5-3z"/><path d="M16.5 15v6"/></svg></span><span class="lc-t"><b>Bibliothèque d’outils</b><small id="libCardSub"></small></span><span class="lc-go" aria-hidden="true">›</span></button>
@@ -850,7 +851,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
           <h3>Réinitialiser</h3>
           <label class="chk"><input type="checkbox" id="cfgRSet"> Réglages de l’interface (langue, vues, raccourcis, accrochage…)</label>
           <label class="chk"><input type="checkbox" id="cfgRMach"> Machines, bibliothèque d’outils et post-processeurs</label>
-          <label class="chk"><input type="checkbox" id="cfgRTpl"> Modèles de projet</label>
+          <label class="chk"><input type="checkbox" id="cfgRTpl"> Modèles de projet et parcours enregistrés</label>
           <label class="chk"><input type="checkbox" id="cfgRLib"> Ma bibliothèque de dessins et d’images (la Bibliothèque COPO ne change pas)</label>
           <label class="chk"><input type="checkbox" id="cfgRFont"> Polices importées</label>
           <div class="row cfg-left"><button data-act="cfgReset" class="danger" title="Efface ce qui est coché, puis recharge COPO. Exportez d’abord la configuration pour pouvoir revenir en arrière.">Réinitialiser…</button></div>
@@ -927,7 +928,7 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.734</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.735</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1272,6 +1273,14 @@ if (location.hostname === 'copo-cnc.fr') { var gcs = document.createElement('scr
     <div id="jtList"></div>
   </div>
 </div>
+<div class="fwin" id="tpsvWin" hidden role="dialog" aria-labelledby="tpsvTt">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span><b id="tpsvTt">Parcours enregistrés</b><button class="iconbtn fwin-x" id="tpsvX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body fb-card">
+    <p class="hint" id="tpsvEmpty">Aucun parcours enregistré. Clic droit sur un parcours de la liste › « Enregistrer ce parcours… » : tous ses réglages sont gardés (fraise, profondeur, passes, surcote, attaches…), pour tous les projets.</p>
+    <div class="tpsv-list" id="tpsvList"></div>
+    <p class="hint">Un clic ouvre le formulaire rempli pour les formes sélectionnées ; clic droit pour renommer ou supprimer.</p>
+  </div>
+</div>
 <div class="fwin" id="slice" hidden role="dialog" aria-labelledby="slTt">
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l2 4H5z"/><path d="M4 10h16v4H4z"/><path d="M5 16h14l-2 4H7z"/></svg></span><b id="slTt">Trancher le modèle</b><button class="iconbtn fwin-x" data-act="slClose" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="fwin-body fb-card">
@@ -1492,30 +1501,30 @@ if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3-del
 window.COPO_LANGS = [
   { k: 'fr', name: 'Français', short: 'FR', ok: 'Interface en français.' },
   { k: 'en', name: 'English', short: 'EN', ok: 'Interface in English.' },
-  { k: 'de', name: 'Deutsch', short: 'DE', ok: 'Oberfläche auf Deutsch.', file: 'lang/de.js?v=1.734', html: 'de', plur: false },
-  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.734', html: 'zh-CN', plur: false },
+  { k: 'de', name: 'Deutsch', short: 'DE', ok: 'Oberfläche auf Deutsch.', file: 'lang/de.js?v=1.735', html: 'de', plur: false },
+  { k: 'zh', name: '中文（简体）', short: '中文', ok: '界面已切换为中文。', file: 'lang/zh.js?v=1.735', html: 'zh-CN', plur: false },
 ];
 window.LDICT = {}; window.COPO_LANG = (k, d) => { LDICT[k] = d; };
 (() => { let v = null; try { v = localStorage.getItem('copo.lang'); } catch (e) { } const nav = (navigator.language || '').toLowerCase();
   const L = COPO_LANGS.find(l => l.k === v) || COPO_LANGS.find(l => nav.startsWith(l.k)); if (L && L.file) document.write('<script src="' + L.file + '"><\/script>'); })();
 </script>
-<script src="lang/en.js?v=1.734"></script>
-<script src="js/core.js?v=1.734"></script>
-<script src="js/geometry.js?v=1.734"></script>
-<script src="js/toolpaths.js?v=1.734"></script>
-<script src="js/gcode.js?v=1.734"></script>
-<script src="js/shapes.js?v=1.734"></script>
-<script src="js/app.js?v=1.734"></script>
-<script src="js/drawing.js?v=1.734"></script>
-<script src="js/pcb.js?v=1.734"></script>
-<script src="js/ui.js?v=1.734"></script>
-<script src="js/gadgets.js?v=1.734"></script>
-<script src="js/panels.js?v=1.734"></script>
-<script src="js/simulation.js?v=1.734"></script>
-<script src="js/relief.js?v=1.734"></script>
-<script src="js/startup.js?v=1.734"></script>
-<script src="js/machine.js?v=1.734"></script>
-<script src="js/ia.js?v=1.734"></script>
+<script src="lang/en.js?v=1.735"></script>
+<script src="js/core.js?v=1.735"></script>
+<script src="js/geometry.js?v=1.735"></script>
+<script src="js/toolpaths.js?v=1.735"></script>
+<script src="js/gcode.js?v=1.735"></script>
+<script src="js/shapes.js?v=1.735"></script>
+<script src="js/app.js?v=1.735"></script>
+<script src="js/drawing.js?v=1.735"></script>
+<script src="js/pcb.js?v=1.735"></script>
+<script src="js/ui.js?v=1.735"></script>
+<script src="js/gadgets.js?v=1.735"></script>
+<script src="js/panels.js?v=1.735"></script>
+<script src="js/simulation.js?v=1.735"></script>
+<script src="js/relief.js?v=1.735"></script>
+<script src="js/startup.js?v=1.735"></script>
+<script src="js/machine.js?v=1.735"></script>
+<script src="js/ia.js?v=1.735"></script>
 
 </body>
 </html>

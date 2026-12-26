@@ -86,6 +86,7 @@ function tpMenu(tp, li, x, y) {
     { label: 'Copier', ico: 'copy', kbd: 'Ctrl+C', fn: () => clipCopyTps([tp]) },
     { label: 'Coller', ico: 'paste', kbd: 'Ctrl+V', fn: () => clipPaste() },
     { label: 'Renommer', kbd: 'F2', fn: () => tpRenameInline(tp, li.querySelector('b')) },
+    { label: 'Enregistrer ce parcours…', fn: () => tpsvSave(tp), off: !tpsvCan(tp) },
     '-',
     { label: 'Mettre en premier', ico: 'top', fn: () => mv(0), off: i === 0 },
     { label: 'Mettre en dernier', ico: 'bottom', fn: () => mv(n - 1), off: i === n - 1 },
@@ -974,3 +975,38 @@ function libProfPick() { const t = libTool(libSel); if (!t || t.type !== 'form')
 /* 1.726 (issue 99) : outils effacés de la bibliothèque, retenus (type, diamètre, nom) pour ne pas les recréer à partir d'un projet ou d'un modèle */
 function libForget(t) { if (!t) return; LIB.gone = (LIB.gone || []).filter(g => !(g.type === t.type && Math.abs(g.dia - t.dia) < 1e-3 && g.name === t.name)); LIB.gone.push({ type: t.type, dia: +t.dia, name: t.name }); if (LIB.gone.length > 500) LIB.gone.splice(0, LIB.gone.length - 500); }
 function libGone(pt) { return (LIB.gone || []).some(g => g.type === pt.type && Math.abs(g.dia - pt.dia) < 1e-3 && (g.name === pt.name || g.name === libToolName(pt))); }
+
+// ---------- 1.735 (issue 99) : parcours enregistrés. Clic droit sur un parcours › « Enregistrer ce parcours… » garde tous ses
+// réglages (sans les formes) ; « Parcours enregistrés » (onglet Parcours) les montre en tuiles : un clic ouvre le formulaire rempli
+// pour les formes sélectionnées. Gardés dans le navigateur pour tous les projets (copo.tpSaved), donc aussi dans les .copoconf.
+const TPSV_DROP = ['name', 'tabPts', 'restFrom', 'rlItems', 'rlIgnore', 'rlFrom', 'clrTools', 'clrExt', 'ilId'], TPSV_TOOLS = ['toolId', 'roughTool', 'restTool', 'clrTool'];
+function tpsvAll() { try { const a = JSON.parse(LS.get('copo.tpSaved') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+function tpsvPut(a) { LS.set('copo.tpSaved', JSON.stringify(a)); tpsvBtn(); }
+function tpsvSpec(id) { const t = S.tools.find(x => x.id === id); if (!t) return null; return { type: t.type, dia: +t.dia, angle: +t.angle || 0, name: t.name, libId: t.libId || '', flat: +t.flat || 0, tipR: +t.tipR || 0 }; }
+function tpsvTool(sp) { if (!sp) return null; const same = t => t.type === sp.type && Math.abs(+t.dia - sp.dia) < 0.01 && Math.abs((+t.angle || 0) - sp.angle) < 0.1 && Math.abs((+t.flat || 0) - (sp.flat || 0)) < 0.01 && Math.abs((+t.tipR || 0) - (sp.tipR || 0)) < 0.01;
+  let t = (sp.libId && S.tools.find(x => x.libId === sp.libId)) || S.tools.find(x => x.name === sp.name && same(x)) || S.tools.find(same); if (t) return t;
+  const L = (sp.libId && libTool(sp.libId)) || LIB.tools.find(x => libToolName(x) === sp.name && same(x)) || LIB.tools.find(same); return L ? libToProject(L, projMat()) : null; }
+function tpsvCan(tp) { return !tp.vclrOf && !(tp.p && tp.p.ilId) && tp.type !== 'inlay'; }
+function tpsvSave(tp) { if (!tpsvCan(tp)) { toast(tr('Ce parcours fait partie d’un ensemble (incrustation, dégagement) : il ne peut pas être enregistré seul.')); return; }
+  const nm = ((window.prompt && window.prompt(tr('Nom du parcours enregistré'), tp.name)) || '').trim(); if (!nm) return;
+  const p = clone(tp.p); for (const k of TPSV_DROP) delete p[k]; const tools = {}; for (const k of TPSV_TOOLS) { const id = k === 'toolId' ? tp.toolId : p[k]; if (id) tools[k] = tpsvSpec(id); delete p[k]; }
+  const a = tpsvAll(), old = a.findIndex(x => x.name === nm), e = { id: old >= 0 ? a[old].id : uid(), name: nm, type: tp.type, face: tp.face === 2 ? 2 : 1, p, tools, at: Date.now() };
+  if (old >= 0) { if (!confirm(trf('Un parcours enregistré s’appelle déjà « {n} ». Le remplacer ?', { n: nm }))) return; a[old] = e; } else a.push(e);
+  tpsvPut(a); toast(trf('Parcours « {n} » enregistré : bouton « Parcours enregistrés » de l’onglet Parcours.', { n: nm })); if (!$('#tpsvWin').hidden) tpsvRender(); }
+function tpsvUse(e) { tpNew(e.type); const F = S.form, miss = [];
+  Object.assign(F, allowNorm({ ...F, ...clone(e.p) }), { type: e.type, name: '', face: String(e.face === 2 ? 2 : 1) });
+  for (const k of TPSV_TOOLS) { if (!e.tools || !e.tools[k]) continue; const t = tpsvTool(e.tools[k]); if (t) F[k] = t.id; else if (k === 'toolId') miss.push(e.tools[k].name); }
+  fwClose('tpsvWin'); renderTools(); renderForm(); renderTpList(); draw(); fwOpen('tpWin');
+  if (miss.length) toast(trf('La fraise « {n} » n’est plus dans la bibliothèque : choisissez-en une autre.', { n: miss[0] })); }
+function tpsvRender() { const box = $('#tpsvList'), a = tpsvAll(); if (!box) return; box.innerHTML = '';
+  $('#tpsvEmpty').hidden = a.length > 0;
+  for (const e of a) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tpsv-t'; const sp = e.tools && e.tools.toolId;
+    b.innerHTML = (ICO['type_' + e.type] || ICO.type_profile || '') + '<b></b><small></small>'; b.querySelector('b').textContent = e.name; b.querySelector('small').textContent = (sp ? sp.name : '') + (e.p && e.p.depth !== undefined && e.p.depth !== '' && e.type !== 'vcarve' ? ' · ' + fr(+e.p.depth, 1) + ' mm' : '');
+    b.title = tr('Ouvrir ce parcours pour les formes sélectionnées (clic droit : renommer, supprimer)'); b.onclick = () => tpsvUse(e);
+    b.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); cmOpen([
+      { label: 'Ouvrir', fn: () => tpsvUse(e) },
+      { label: 'Renommer', kbd: 'F2', fn: () => { const n = ((window.prompt && window.prompt(tr('Nom du parcours enregistré'), e.name)) || '').trim(); if (!n) return; const L = tpsvAll(), x = L.find(y => y.id === e.id); if (x) { x.name = n; tpsvPut(L); tpsvRender(); } } },
+      '-', { label: 'Supprimer', ico: 'del', danger: true, fn: () => { tpsvPut(tpsvAll().filter(y => y.id !== e.id)); tpsvRender(); } }], ev.clientX, ev.clientY, e.name); });
+    box.appendChild(b); } }
+function tpsvBtn() { const b = $('#tpsvOpen'); if (b) { const n = tpsvAll().length; b.querySelector('small').textContent = n ? '(' + n + ')' : ''; } }
+(function tpsvInit() { const b = $('#tpsvOpen'); if (!b) return; b.onclick = () => { tpsvRender(); fwOpen('tpsvWin', b); }; $('#tpsvX').onclick = () => fwClose('tpsvWin'); tpsvBtn(); })();

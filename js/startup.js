@@ -1035,9 +1035,9 @@ async function cfgReset() { const q = { set: $('#cfgRSet').checked, mach: $('#cf
   if (!Object.values(q).some(Boolean)) return toast(tr('Cochez d’abord ce qu’il faut réinitialiser.'));
   if (!confirm(tr('Effacer ce qui est coché ? Ce n’est pas annulable (sauf avec une configuration exportée avant). COPO redémarre ensuite.'))) return;
   try {
-    if (q.set) for (const k of LS.keys()) if (!CONF_SKIP(k) && !CONF_MACH.includes(k) && k !== 'copo.tplDef' && k !== 'copo.dlibMode' && k !== 'copo.confDir') LS.del(k);
+    if (q.set) for (const k of LS.keys()) if (!CONF_SKIP(k) && !CONF_MACH.includes(k) && k !== 'copo.tplDef' && k !== 'copo.tpSaved' && k !== 'copo.dlibMode' && k !== 'copo.confDir') LS.del(k);
     if (q.mach) for (const k of CONF_MACH) LS.del(k);
-    if (q.tpl) { LS.del('copo.tplDef'); for (const e of await tplAll()) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('recent', 'readwrite'); tx.objectStore('recent').delete(e.key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } } }
+    if (q.tpl) { LS.del('copo.tplDef'); LS.del('copo.tpSaved'); for (const e of await tplAll()) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('recent', 'readwrite'); tx.objectStore('recent').delete(e.key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } } }
     if (q.lib) { LS.del('copo.dlibMode'); LS.del('copo.confDir'); for (const st of ['files', 'dirs', 'meta']) { try { await dlTx(st, 'readwrite', s => s.clear()); } catch { } } }
     if (q.font) { try { await idbClear(); } catch { } LS.del('copo.font'); }
   } catch (e) { toast(e.message || String(e)); return; }
