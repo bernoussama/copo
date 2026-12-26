@@ -10,7 +10,7 @@ const IA_PROV = {
 };
 const IA_LOCAL = { ollama: { n: 'Ollama', url: 'http://localhost:11434/v1' }, lmstudio: { n: 'LM Studio', url: 'http://localhost:1234/v1' } };
 const IA = { msgs: [], busy: false, stop: false, prop: null, open: false };
-function iaCfg() { let c = {}; try { c = JSON.parse(LS.get('copo.ia') || '{}') || {}; } catch { } return { mode: 'or', prov: 'anthropic', local: 'ollama', localUrl: '', model: {}, ...c, model: { ...(c.model || {}) } }; }
+function iaCfg() { let c = {}; try { c = JSON.parse(LS.get('copo.ia') || '{}') || {}; } catch { } return { mode: 'or', prov: 'anthropic', local: 'ollama', localUrl: '', ...c, model: { ...(c.model || {}) } }; }
 function iaCfgSet(c) { LS.set('copo.ia', JSON.stringify(c)); }
 function iaKeys() { try { return JSON.parse(LS.get('copo.iaKeys') || '{}') || {}; } catch { return {}; } }
 function iaKeySet(k, v) { const o = iaKeys(); if (v) o[k] = v; else delete o[k]; LS.set('copo.iaKeys', JSON.stringify(o)); }
@@ -77,7 +77,7 @@ const IA_TOOLS = [
   { name: 'add_path', d: 'Draw a polyline from points [[x,y],…], closed or open.', p: { points: { type: 'array', items: { type: 'array', items: { type: 'number' } } }, closed: { type: 'boolean' } }, req: ['points'],
     run: (a, made) => { const P = (a.points || []).filter(q => Array.isArray(q) && isFinite(+q[0]) && isFinite(+q[1])).slice(0, 5000); if (P.length < 2) throw new Error('need 2 points or more'); const s = iaMk(P.map(q => NODE(+q[0], +q[1])), a.closed !== false && P.length > 2, made); return { out: { id: s.id }, step: trf('Tracé de {n} points', { n: P.length }) }; } },
   { name: 'add_text', d: 'Write a single line of text as closed vectors (current font). x,y = start of the baseline (or its middle with align "center").', p: { text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, height: { type: 'number', description: 'capital height in mm' }, align: { type: 'string', enum: ['left', 'center', 'right'] } }, req: ['text', 'x', 'y', 'height'],
-    run: (a, made) => { const str = String(a.text || '').slice(0, 200), h = iaN(a.height, 0.5, 2000); if (!str.trim() || !(h > 0)) throw new Error('bad text'); const f0 = S.font; if (!S.font && typeof VF !== 'undefined' && VF.length) S.font = vfFont(VF[0]); if (!S.font) throw new Error('no font loaded');
+    run: async (a, made) => { const str = String(a.text || '').slice(0, 200), h = iaN(a.height, 0.5, 2000); if (!str.trim() || !(h > 0)) throw new Error('bad text'); if (!S.font) await copoFonts(); const f0 = S.font; if (!S.font && typeof VF !== 'undefined' && VF.length) S.font = vfFont(VF[0]); if (!S.font) throw new Error('no font loaded');
       const k = { text: S.ui.text, textH: S.ui.textH, textAlign: S.ui.textAlign }; S.ui.text = str; S.ui.textH = h; S.ui.textAlign = a.align === 'center' ? 'mid' : a.align === 'right' ? 'right' : 'left';
       try { const loops = textLine(str, h, [+a.x, +a.y]), tid = uid(), g = loops.length > 1 ? uid() : null, tx = txSnap({ at: [+a.x, +a.y] }, tid); tx.textMode = 'line';
         for (const l of loops) { const s = mkShape(l.nodes, l.closed, { g }); if (s) { s.txt = tx; made.push(s.id); } } if (!loops.length) throw new Error('nothing to write');

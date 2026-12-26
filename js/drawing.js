@@ -49,6 +49,7 @@ function rightClick() {
 function setTool(t) {
   if (S.ui.tool === 'trim' && t !== 'trim' && typeof trimJoinNow === 'function') trimJoinNow(); /* 1.606 : option « rejoindre les morceaux » de l'outil Ajuster */
   if (pen.length && t !== 'poly') finishPen(false);
+  if (t === 'text' && typeof copoFonts === 'function') copoFonts();
   if (t !== 'text') { textPick = null; S.ui.liveTxt = null; txGhost = null; }
   arcSt = []; dimSt = []; dimArc = null; dimLn = null; measHov = null; measPick = null; extSt = null; extHov = null; if (t !== 'measure') S.measure = null;
   if (t === 'nodes') { const s = selShapes(); S.ne = s.length === 1 ? { sid: s[0].id, ni: null, seg: null } : null; } else S.ne = null;

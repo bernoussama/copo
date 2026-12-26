@@ -17,6 +17,16 @@ node tests/verifier-gcode.js poches         # seulement les projets dont le nom 
 node tests/verifier-gcode.js poches --voir  # ouvre le projet dans COPO, dans une fenêtre Chrome
 ```
 
+Deux contrôles rapides, sans navigateur :
+
+```
+node tests/verifier-geometrie.js            # fonctions de géométrie de base (décalages, îlots, passes, arcs)
+node tools/lint.js                          # erreurs certaines dans le code (clés en double, code jamais exécuté…)
+```
+
+Sur GitHub, l'action « Tests » (`.github/workflows/tests.yml`) lance l'ordre de chargement, le contrôle du code, la géométrie
+et les parcours à chaque envoi, et le G-code chaque nuit ou à la demande.
+
 `--voir` ouvre COPO dans une fenêtre Chrome **vierge**, comme pendant le test (machine par défaut,
 interface en français), avec le projet chargé et l'onglet G-code affiché : le G-code visible est
 celui que le test compare au fichier attendu. Votre navigateur habituel garde vos propres réglages

@@ -424,6 +424,7 @@ function fpMsg(m) { const h = $('#fpHint'); h.textContent = m; h.hidden = !m; }
 function fpClose() { $('#fpPop').hidden = true; $('#fpBtn').setAttribute('aria-expanded', 'false'); }
 function groupBy(list) { const m = new Map(); for (const f of list) { if (!m.has(f.family)) m.set(f.family, []); m.get(f.family).push(f); } return new Map([...m].sort((a, b) => a[0].localeCompare(b[0], 'fr'))); }
 async function fpOpen(force) {
+  copoFonts();
   const pop = $('#fpPop'); if (!pop.hidden && !force) { fpClose(); return; }
   if ('queryLocalFonts' in window && !LF && !lfFail) { try { LF = await window.queryLocalFonts(); } catch (e) { lfFail = (e && e.name) || 'erreur'; } }
   famU = groupBy(UF); famS = LF ? groupBy(LF) : new Map(); famV = groupBy(VF);
@@ -485,15 +486,27 @@ document.addEventListener('click', e => { if (!e.target.closest('#fontPick') && 
 $('#fpSearch').addEventListener('input', e => fpRender(e.target.value));
 $('#fpSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { fpClose(); $('#fpBtn').focus(); } if (e.key === 'ArrowDown') { const f = $('#fpList li[role=option]'); if (f) { e.preventDefault(); f.focus(); } } });
 $('#fpList').addEventListener('keydown', e => { const li = e.target.closest('li'); if (!li) return; if (e.key === 'ArrowDown' && li.nextElementSibling) { e.preventDefault(); li.nextElementSibling.focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling || $('#fpSearch')).focus(); } if (e.key === 'Escape') { fpClose(); $('#fpBtn').focus(); } });
+/* 1.739 (audit du code) : les polices fournies avec COPO (6,5 Mo) ne sont plus chargées au démarrage, mais à la première utilisation
+   (outil Texte, choix de police, édition d'un texte, numéros du tranchage, assistant), ou si la dernière police choisie en fait partie. */
+let copoFontsP = null;
+function copoFonts() {
+  if (copoFontsP) return copoFontsP;
+  const js = src => new Promise(res => { const sc = document.createElement('script'); sc.src = src; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); });
+  return copoFontsP = (async () => {
+    if (!window.COPO_DECO_FONTS) await js('fonts/polices-decoratives.js');
+    if (Array.isArray(window.COPO_DECO_FONTS)) for (const d of window.COPO_DECO_FONTS) { try { const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); const u = registerUF(d.name, u8.buffer, 'copo'); if (u && d.family) { u.family = d.family; u.full = d.family + ' ' + u.style; } } catch (e) { } }
+    updateUFCount();
+    if (!window.COPO_SVG_FONTS) await js('fonts/polices-trait-unique.js');
+    registerVF(); if (!$('#fpPop').hidden) fpOpen(true);
+  })();
+}
 (async () => {
   await COPO_READY; // polices de l'utilisateur : chargées une fois toute l'application prête (elles appellent l'interface)
   try { for (const it of await idbAll()) registerUF(it.name, it.buf, 'idb'); } catch (e) { }
   if (/^https?:$/.test(location.protocol)) { try { const r = await fetch('fonts/fonts.json', { cache: 'no-cache' }); if (r.ok) { for (const n of await r.json()) { try { const b = await (await fetch('fonts/' + encodeURIComponent(n))).arrayBuffer(); registerUF(n, b, 'site'); } catch (e) { } } } } catch (e) { } }
-  await new Promise(res => { if (window.COPO_DECO_FONTS) return res(); const sc = document.createElement('script'); sc.src = 'fonts/polices-decoratives.js'; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); });
-  if (Array.isArray(window.COPO_DECO_FONTS)) for (const d of window.COPO_DECO_FONTS) { try { const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); const u = registerUF(d.name, u8.buffer, 'copo'); if (u && d.family) { u.family = d.family; u.full = d.family + ' ' + u.style; } } catch (e) { } }
-  updateUFCount();
   const last = LS.get('copo.font') || '';
-  await new Promise(res => { if (window.COPO_SVG_FONTS) return res(); const sc = document.createElement('script'); sc.src = 'fonts/polices-trait-unique.js'; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); }); registerVF();
+  updateUFCount();
+  if (/^[vu]:/.test(last) && !(last.startsWith('u:') && UF.find(x => x.name === last.slice(2)))) await copoFonts(); /* la police choisie la dernière fois est une police fournie avec COPO */
   if (last.startsWith('v:')) { const v = VF.find(x => x.family === last.slice(2)); if (v) selectVF(v, true, true); return; }
   if (last.startsWith('u:')) { const u = UF.find(x => x.name === last.slice(2)); if (u) selectUF(u, true, true); return; }
   try { if (!last || !('queryLocalFonts' in window) || !navigator.permissions) return; const st = await navigator.permissions.query({ name: 'local-fonts' }); if (st.state !== 'granted') return; const r = await window.queryLocalFonts({ postscriptNames: [last.replace(/^s:/, '')] }); if (r && r[0]) fpLoad(r[0], true, true); } catch (e) { }

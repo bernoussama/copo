@@ -27,7 +27,9 @@ function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'ou
 const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', chamfer: 'Chanfrein', moulding: 'Moulure', relief: 'Relief' };
 const SIDE_LBL = { out: 'extérieur', in: 'intérieur', on: 'sur la ligne' };
 const LS_P = window.COPO_TEST ? 'copotest:' : ''; // version test (test.html) : machines, projet et réglages gardés à part de la version normale
-const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS_P + k, v); } catch { } }, del(k) { try { localStorage.removeItem(LS_P + k); } catch { } }, keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(LS_P)).map(k => k.slice(LS_P.length)); } catch { return []; } } };
+/* 1.739 (audit du code) : une écriture refusée (stockage plein ou privé) n'est plus avalée en silence : trySet dit si elle a réussi, set prévient une fois */
+const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, trySet(k, v) { try { localStorage.setItem(LS_P + k, v); return true; } catch { return false; } },
+  set(k, v) { const ok = LS.trySet(k, v); if (!ok && !LS.warned) { LS.warned = true; setTimeout(() => { try { toast(tr('Le navigateur refuse d’enregistrer les réglages (stockage plein ou navigation privée) : ils seront perdus en fermant COPO. Exportez la configuration (Paramètres › Sauvegarde et réinitialisation).')); } catch { } }, 0); } return ok; }, del(k) { try { localStorage.removeItem(LS_P + k); } catch { } }, keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(LS_P)).map(k => k.slice(LS_P.length)); } catch { return []; } } };
 /* chaque fenêtre (onglet) de COPO a sa propre sauvegarde automatique, son fichier en cours et son état « non enregistré » : deux fenêtres ne s'écrasent plus (issue 45).
    L'identifiant vit dans sessionStorage : il survit au rechargement de la page et à la restauration d'un onglet fermé, une nouvelle fenêtre en reçoit un neuf */
 var WIN_LEGACY = false;
@@ -905,7 +907,13 @@ function restore(s) {
 }
 function undo() { if (hi > 0) { hi--; restore(histText(hist[hi])); } }
 function redo() { if (hi < hist.length - 1) { hi++; restore(histText(hist[hi])); } }
-let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { LS.set(WKY('copeau.project'), snapState()); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
+/* 1.739 (audit du code) : projet trop gros pour le stockage local (~5 millions de caractères, environ 70 000 nœuds) : sauvegarde automatique dans IndexedDB ; avant, l'écriture échouait en silence et le rechargement rouvrait l'ancien état */
+let projBig = false;
+async function projBigGet(id) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('images').objectStore('images').get(id); q.onsuccess = () => res(q.result ? q.result.src : null); q.onerror = () => res(null); }); } catch { return null; } }
+async function projBigPut(t) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('proj_big'), src: t }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
+function projAutoSave() { const t = snapState(); if (LS.trySet(WKY('copeau.project'), t)) { if (projBig) { projBig = false; try { winIdbDel([WKY('proj_big')]); } catch { } } return; }
+  LS.trySet(WKY('copeau.project'), '{"__idb":1}'); projBig = true; projBigPut(t).then(ok => { if (!ok && !projAutoSave.warned) { projAutoSave.warned = true; toast(tr('Sauvegarde automatique impossible (stockage du navigateur plein) : enregistrez le projet (Ctrl+S) pour ne rien perdre.')); } }); }
+let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { projAutoSave(); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
 
 // ---------- calcul des parcours ----------
 function flipPt(q, st) { st = st || S.stock; return st.flip === 'y' ? [st.w - q[0], q[1]] : [q[0], st.h - q[1]]; }

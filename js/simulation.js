@@ -883,7 +883,6 @@ function loadScript(src) { return new Promise((res, rej) => { const sc = documen
 async function jsPdfLib() {
   if (window.jspdf && window.jspdf.jsPDF) return window.jspdf.jsPDF;
   try { await loadScript('lib/jspdf.umd.min.js'); } catch (e) { }
-  if (!(window.jspdf && window.jspdf.jsPDF)) { try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'); } catch (e) { } }
   return window.jspdf && window.jspdf.jsPDF;
 }
 async function sheetPdf() {

@@ -1,0 +1,52 @@
+# Tests de non-régression de COPO (1.739, audit du code) : ordre de chargement et parcours à chaque envoi,
+# G-code (plus long, environ 10 minutes) chaque nuit et à la demande. Voir tests/README.md.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  parcours:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Ordre de chargement des scripts
+        run: node tools/check-order.js
+      - name: Contrôle du code (erreurs certaines)
+        run: node tools/lint.js
+      - name: Tests de la géométrie
+        run: node tests/verifier-geometrie.js
+      - name: Pilote de Chrome
+        run: npm --prefix tests install --no-audit --no-fund
+      - name: Parcours et simulation (19 projets)
+        run: node tests/verifier-parcours.js
+        env:
+          COPO_CHROME: /usr/bin/google-chrome
+  gcode:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pilote de Chrome
+        run: npm --prefix tests install --no-audit --no-fund
+      - name: G-code (36 cas)
+        run: node tests/verifier-gcode.js
+        env:
+          COPO_CHROME: /usr/bin/google-chrome

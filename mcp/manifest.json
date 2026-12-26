@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "copo",
   "display_name": "COPO",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lets Claude drive COPO, the free browser CAM program for CNC routers: draw, set the stock, create and compute toolpaths. Every change is a preview you apply or reject in COPO.",
   "author": { "name": "COPO" },
   "homepage": "https://github.com/gbulleryahen-hash/copo",

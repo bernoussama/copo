@@ -392,7 +392,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.738', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.739', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -755,7 +755,7 @@ function slOpen() { const it = relCur(); if (!it || it.kind !== 'stl' || !relMes
 function slLay(name, color, face) { let l = S.layers.find(x => x.name === name); if (!l) { l = { id: uid(), name, visible: true, locked: false, color }; if (face === 2) l.face = 2; S.layers.push(l); } return l; }
 function slShape(loop, layer, g, fit) { const pts = dedupe(loop, true); if (pts.length < 3) return null; const F = fit && typeof fitShape === 'function' ? fitShape({ pts, closed: true }, { type: 'arc', tol: 0.01, corner: true, ang: 20 }) : null; return mkShape(F ? F.nodes : pts.map(q => NODE(q[0], q[1])), true, { layer: layer.id, g }); }
 function slCircle(c, d, layer, g) { return mkShape(ellipseNodes(c, d / 2, d / 2), true, { layer: layer.id, g }); }
-function slMake() { const it = slIt(); if (!it) return; const o = slRead(); try { LS.set('copo.slice', JSON.stringify(o)); } catch { }
+async function slMake() { const it = slIt(); if (!it) return; const o = slRead(); if (o.num && !S.font) await copoFonts(); try { LS.set('copo.slice', JSON.stringify(o)); } catch { }
   const M = slMesh(it); if (!M) return toast(tr('Maillage du modèle absent : réimportez le fichier STL.'));
   const tool = S.tools.find(x => x.id === o.tool) || S.tools.find(x => x.type === 'flat'); if (!tool) return toast(tr('Ajoutez d’abord une fraise droite à la bibliothèque.'));
   if (o.mode === 'relief') return slMakeRelief(it, M, o, tool);
