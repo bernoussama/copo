@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-27T15:30:09+01:00","m":"contour sombre pour les icônes de relief","v":"1.746","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.746"},
+{"d":"2026-12-27T16:00:40+01:00","m":"textures de relief (issue 84)","v":"1.747","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.747"},
+{"d":"2026-12-27T15:30:09+01:00","m":"contour sombre pour les icônes de relief","v":"1.746","u":"https://github.com/gbulleryahen-hash/copo/commit/15c113f33105"},
 {"d":"2026-12-27T15:23:05+01:00","m":"nouvelles icônes des réglages de relief","v":"1.745","u":"https://github.com/gbulleryahen-hash/copo/commit/77fc86e83b44"},
 {"d":"2026-12-27T15:03:22+01:00","m":"sous-menus du menu Fichier plus tolérants (issue 128)","v":"1.744","u":"https://github.com/gbulleryahen-hash/copo/commit/cb282189fa9f"},
 {"d":"2026-12-27T12:30:36+01:00","m":"bouton de palpage traduit en entier","v":"1.743","u":"https://github.com/gbulleryahen-hash/copo/commit/8985052859a3"},

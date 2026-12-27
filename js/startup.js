@@ -122,6 +122,8 @@ function imgAct(a) {
   if (a === 'relDel') { const it = relCur(); if (!it) return true; relBump(); S.relief.items = S.relief.items.filter(x => x !== it && x.twin !== it.id); S.relSel = null; relDirty = true; commit(false); relPanel(); draw(); return true; }
   if (a === 'relView') { VIEWS.d3 = true; VIEWS.userHid3 = false; viewsApply(); return true; }
   if (a === 'relGray') { relFromImage(); return true; }
+  if (a === 'relTex') { texOpen(); return true; } /* 1.747 (issue 84) */
+  if (a === 'relTexEdit') { texOpen(relCur()); return true; }
   if (a === 'quit') { appQuit(); return true; }
   if (a === 'relProbe') { relProbeMenu(document.querySelector('[data-act="relProbe"]')); return true; }
   if (a === 'relDome' || a === 'relExt' || a === 'relSweep' || a === 'relLoft' || a === 'relSpin') { relFromDrawing({ relDome: 'dome', relExt: 'extrude', relSweep: 'sweep', relLoft: 'loft', relSpin: 'spin' }[a]); return true; }
@@ -963,7 +965,7 @@ document.querySelectorAll('.appOnly').forEach(x => { x.hidden = !appStandalone()
 /* ---------- barres de raccourcis (ordinateur, issue 106) : une en haut de la vue, une sur le côté ; clic droit sur un bouton du panneau pour l'y ajouter ---------- */
 const QB = { on: false, top: [], side: [] };
 const QB_DEF = { top: ['dessin|tool=select', 'dessin|tool=nodes', '-', 'dessin|tool=poly', 'dessin|tool=rect', 'dessin|tool=circle', 'dessin|tool=ellipse', 'dessin|tool=polygon', 'dessin|tool=arc', 'dessin|tool=text', '-', 'dessin|sec=offset', 'dessin|sec=mirror', 'dessin|sec=array', 'dessin|sec=align', '-', 'dessin|dact=boolU', 'dessin|dact=boolS', 'dessin|dact=group', '-', 'dessin|tool=trim', 'dessin|tool=cut', 'dessin|tool=fillet', 'dessin|tool=chamfer', '-', 'dessin|tool=measure', 'dessin|tool=dim'],
-  side: ['relief|act=relStl', 'relief|act=relGray', 'relief|act=relDome', 'relief|act=relExt', 'relief|act=relSweep', 'relief|act=relSpin', 'relief|act=relLoft', '-', 'parcours|newtp=profile', 'parcours|newtp=pocket', 'parcours|newtp=vcarve', 'parcours|newtp=drill', 'parcours|newtp=chamfer', 'parcours|newtp=relief'] };
+  side: ['relief|act=relStl', 'relief|act=relGray', 'relief|act=relDome', 'relief|act=relExt', 'relief|act=relSweep', 'relief|act=relSpin', 'relief|act=relLoft', 'relief|act=relTex', '-', 'parcours|newtp=profile', 'parcours|newtp=pocket', 'parcours|newtp=vcarve', 'parcours|newtp=drill', 'parcours|newtp=chamfer', 'parcours|newtp=relief'] };
 const QB_ATTR = ['tool', 'sec', 'dact', 'newtp', 'act'];
 const QB_SKIP = '.setx, .tipi, .ogrid button, .lockb, .cfg button, .cmenu button, .qbar button, [data-act="tgl"], .libcard';
 function qbLoad() { try { const o = JSON.parse(LS.get('copo.qbar') || 'null'); if (o) { QB.on = !!o.on; QB.top = Array.isArray(o.top) ? o.top : QB_DEF.top.slice(); QB.side = Array.isArray(o.side) ? o.side : QB_DEF.side.slice(); return; } } catch { } QB.on = true; QB.top = QB_DEF.top.slice(); QB.side = QB_DEF.side.slice(); } /* visibles par défaut : clic droit sur une barre › Masquer */

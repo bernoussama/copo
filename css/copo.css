@@ -857,3 +857,21 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .mread { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mread button { flex: none; }
 .mread .hint { flex: 1 1 220px; margin: 0; }
+/* 1.747 (issue 84) : fenêtre Textures (bibliothèque à gauche, aperçu, curseurs et recette à droite) */
+.fwin-tex{width:880px;left:max(8px,calc(50vw - 440px));top:56px}
+.tex-body{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:var(--sp-14)}
+@media (max-width:760px){.tex-body{grid-template-columns:minmax(0,1fr)}}
+.tex-lib{min-width:0}.tex-h{margin:0 0 var(--sp-6);font-weight:var(--fw-semibold);font-size:var(--fs-13)}
+.tex-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-8);max-height:min(66dvh,620px);overflow:auto;padding-right:var(--sp-4)}
+.texcard{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-3);padding:var(--sp-4);border:1px solid var(--line);border-radius:var(--r);background:var(--raised);font-size:var(--fs-12);text-align:left;min-width:0;height:auto}
+.texcard canvas{position:static;inset:auto;width:100%;height:auto;aspect-ratio:3/2;display:block;border-radius:3px;background:var(--line)}
+.texcard span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.texcard[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--raised))}
+.tex-ed{display:grid;gap:var(--sp-8);min-width:0}.tex-ed .hint{margin:0}
+.tex-pv{display:grid;gap:var(--sp-3)}.tex-pv canvas{position:static;inset:auto;width:100%;height:auto;touch-action:auto;max-height:240px;object-fit:contain;border-radius:var(--r);background:var(--line);image-rendering:auto}
+.tex-sl{display:grid;gap:var(--sp-4)}.texsl{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,1.2fr) 64px;align-items:center;gap:var(--sp-6);font-size:var(--fs-12)}
+.texsl input[type=number]{width:100%;height:var(--h-sm)}
+.tex-rh{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-8);font-weight:var(--fw-semibold);font-size:var(--fs-13)}.tex-rh select{max-width:62%}
+#texSrc{width:100%;min-height:150px;resize:vertical;font:var(--fs-12)/1.45 var(--f-mono,ui-monospace,monospace);tab-size:2;white-space:pre;overflow:auto}
+.tex-err{color:var(--danger,#d9534f)}.tex-help summary{cursor:pointer;font-size:var(--fs-12);color:var(--muted)}.tex-help p{font-size:var(--fs-12);margin:var(--sp-4) 0 0}
+.rltexrow{display:grid;gap:var(--sp-4);margin:var(--sp-4) 0}.rltexrow .tex-err:empty{display:none}

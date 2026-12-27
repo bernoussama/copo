@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.746">
-<link rel="stylesheet" href="css/machine.css?v=1.746">
-<link rel="stylesheet" href="css/copo.css?v=1.746">
-<script src="js/demarrage.js?v=1.746"></script>
+<link rel="stylesheet" href="css/tokens.css?v=1.747">
+<link rel="stylesheet" href="css/machine.css?v=1.747">
+<link rel="stylesheet" href="css/copo.css?v=1.747">
+<script src="js/demarrage.js?v=1.747"></script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
 </head>
 <body>
@@ -500,6 +500,7 @@
             <button data-act="relSpin" title="Révolution : fait tourner un profil dessiné (vecteur ouvert, du centre vers le bord) autour de son premier point, comme sur un tour de potier ; sans sélection, choisissez le profil ensuite"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M12 3v15"/><path class="bl" d="M12 6c4.5 0 7 4 7 9"/><path class="bl" d="M5 15.5c-1.3.5-2 1.2-2 2 0 1.9 4 3.5 9 3.5s9-1.6 9-3.5c0-.8-.7-1.5-2-2"/><path class="bl" d="M5.2 13.3 5 15.5l2.2.6"/></svg>Révolution</button>
             <button data-act="relLoft" title="Raccord entre deux contours fermés : sélectionnez un contour intérieur (le haut, par exemple un cercle) et un contour extérieur (le bas, par exemple une étoile) ; la pente va de l’un à l’autre"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M12 2.5l2.6 6.7 7 .5-5.4 4.5 1.8 6.9L12 17.3l-6 3.8 1.8-6.9-5.4-4.5 7-.5z"/><circle class="bl" cx="12" cy="12" r="3.2"/></svg>Raccord</button>
             <button data-act="relProbe" title="Relief tiré d’un palpage (grille de points mesurés sur une pièce : onglet Usiner › Palper › Palper une surface, ou fichier de points importé). Pour un inlay, un moule (négatif : « Inverser ») ou une copie."><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path class="bl" d="M3 17c3-4 6-6 9-4s6 0 9-3"/><path d="M6 4v8M12 4v6M18 4v5"/><circle class="dot" cx="6" cy="12.4" r="1"/><circle class="dot" cx="12" cy="10.4" r="1"/><circle class="dot" cx="18" cy="9.4" r="1"/></svg>Palpage</button>
+            <button data-act="relTex" title="Texture : un motif (vagues, martelé, écailles, bois veiné…) choisi dans une bibliothèque ou écrit en recette, posé sur tout le brut ou dans des vecteurs fermés, et combiné avec les autres reliefs"><svg viewBox="0 0 24 24" aria-hidden="true" class="rico"><path d="M3 20h18"/><path class="bl" d="M3 20c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0"/><path class="bl" d="M5.25 14.5c0-2.4 4.5-2.4 4.5 0c0-2.4 4.5-2.4 4.5 0c0-2.4 4.5-2.4 4.5 0"/><path class="bl" d="M7.5 9c0-2.2 4.5-2.2 4.5 0c0-2.2 4.5-2.2 4.5 0"/></svg>Texture</button>
           </div>
         </section>
         <section class="blk"><label title="Finesse du calcul des reliefs et des parcours de relief, enregistrée dans le projet. Haute et au-delà : STL et reliefs générés refaits plus finement, finition plus lisse, mais calcul plus long et plus de mémoire (× 4 à chaque cran). Les images restent limitées par leurs propres pixels.">Précision des reliefs<select id="relPrec"><option value="1">Standard (1024 points)</option><option value="2">Haute (2048 points)</option><option value="4">Très haute (4096 points)</option><option value="8">Maximale (8192 points)</option></select></label></section>
@@ -547,6 +548,7 @@
             </div>
             <label class="chk" id="rlLinkRow"><input type="checkbox" id="rlLink"> Lié à l’image du dessin (suit sa position, sa taille et son angle)</label>
             <label class="chk" id="rlInvRow"><input type="checkbox" id="rlInv"> Inverser (le foncé est en haut)</label>
+            <div id="rlTexRow" class="rltexrow" hidden><button type="button" data-act="relTexEdit" title="Rouvre la recette de cette texture : bibliothèque, curseurs, recette">Modifier la texture…</button><p class="hint tex-err" id="rlTexErr" aria-live="polite"></p></div>
             <div id="rlCutRow" title="Pour les images sur fond noir (JPG) : les pixels plus sombres que le seuil deviennent transparents, sans aucun relief ; le reste du relief part de zéro au bord, sans marche.">
               <label class="chk"><input type="checkbox" id="rlCut"> Fond noir → transparent, aucun relief (seuil)</label>
               <label id="rlCutSRow">Seuil <span id="rlCutv" class="mono"></span><input type="range" id="rlCutS" min="1" max="60" step="1"></label>
@@ -932,7 +934,7 @@
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.746</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.747</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1277,6 +1279,23 @@
     <div id="jtList"></div>
   </div>
 </div>
+<div class="fwin fwin-tex" id="texWin" hidden role="dialog" aria-labelledby="texTt">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M3 20c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0c0-2.6 4.5-2.6 4.5 0"/><path d="M5.25 14.5c0-2.4 4.5-2.4 4.5 0c0-2.4 4.5-2.4 4.5 0c0-2.4 4.5-2.4 4.5 0"/></svg></span><b id="texTt">Textures</b><button class="iconbtn fwin-x" id="texX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body tex-body">
+    <div class="tex-lib"><p class="tex-h">Bibliothèque de textures</p><div class="tex-grid" id="texGrid"></div></div>
+    <div class="tex-ed">
+      <p class="hint">Choisissez une texture dans la bibliothèque, réglez-la avec les curseurs (ou écrivez sa recette), puis « Poser dans le Relief ».</p>
+      <div class="tex-pv"><canvas id="texPv" width="300" height="200" aria-label="Aperçu de la texture en lumière rasante"></canvas><span class="hint" id="texPvInfo"></span></div>
+      <div class="tex-sl" id="texSl" data-notr hidden></div>
+      <div class="tex-rh"><span>Recette</span><select id="texBricks" aria-label="Insérer une brique"></select></div>
+      <textarea id="texSrc" rows="9" spellcheck="false" autocomplete="off" aria-label="Recette de la texture"></textarea>
+      <p class="hint tex-err" id="texErr" aria-live="polite" hidden></p>
+      <label>Poser sur<select id="texOn"><option value="stock">Tout le brut</option><option value="sel">Les vecteurs fermés sélectionnés (limite)</option><option value="plan">La planche de la recette, au centre du brut</option></select></label>
+      <div class="row"><button type="button" id="texApply" hidden>Appliquer</button><button type="button" class="primary" id="texPose">Poser dans le Relief</button></div>
+<details class="tex-help"><summary>Écrire une recette</summary><div id="texHelp"></div></details>
+    </div>
+  </div>
+</div>
 <div class="fwin" id="tpsvWin" hidden role="dialog" aria-labelledby="tpsvTt">
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><span class="fwin-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span><b id="tpsvTt">Parcours enregistrés</b><button class="iconbtn fwin-x" id="tpsvX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="fwin-body fb-card">
@@ -1496,30 +1515,31 @@
 <script src="lib/d3-delaunay.js"></script>
 <script src="lib/vor-wasm.js"></script>
 <script src="lib/adaptive-wasm.js"></script>
-<script src="js/langues.js?v=1.746"></script>
+<script src="js/langues.js?v=1.747"></script>
 <script src="js/version-test.js"></script>
-<script src="lang/en.js?v=1.746"></script>
-<script src="data/post-processeurs.js?v=1.746"></script>
-<script src="data/outils-defaut.js?v=1.746"></script>
-<script src="data/exemples.js?v=1.746"></script>
-<script src="data/icones-relief.js?v=1.746"></script>
-<script src="data/machines.js?v=1.746"></script>
-<script src="js/core.js?v=1.746"></script>
-<script src="js/geometry.js?v=1.746"></script>
-<script src="js/toolpaths.js?v=1.746"></script>
-<script src="js/gcode.js?v=1.746"></script>
-<script src="js/shapes.js?v=1.746"></script>
-<script src="js/app.js?v=1.746"></script>
-<script src="js/drawing.js?v=1.746"></script>
-<script src="js/pcb.js?v=1.746"></script>
-<script src="js/ui.js?v=1.746"></script>
-<script src="js/gadgets.js?v=1.746"></script>
-<script src="js/panels.js?v=1.746"></script>
-<script src="js/simulation.js?v=1.746"></script>
-<script src="js/relief.js?v=1.746"></script>
-<script src="js/startup.js?v=1.746"></script>
-<script src="js/machine.js?v=1.746"></script>
-<script src="js/ia.js?v=1.746"></script>
+<script src="lang/en.js?v=1.747"></script>
+<script src="data/post-processeurs.js?v=1.747"></script>
+<script src="data/outils-defaut.js?v=1.747"></script>
+<script src="data/exemples.js?v=1.747"></script>
+<script src="data/icones-relief.js?v=1.747"></script>
+<script src="data/machines.js?v=1.747"></script>
+<script src="js/core.js?v=1.747"></script>
+<script src="js/geometry.js?v=1.747"></script>
+<script src="js/toolpaths.js?v=1.747"></script>
+<script src="js/gcode.js?v=1.747"></script>
+<script src="js/shapes.js?v=1.747"></script>
+<script src="js/app.js?v=1.747"></script>
+<script src="js/drawing.js?v=1.747"></script>
+<script src="js/pcb.js?v=1.747"></script>
+<script src="js/ui.js?v=1.747"></script>
+<script src="js/gadgets.js?v=1.747"></script>
+<script src="js/panels.js?v=1.747"></script>
+<script src="js/simulation.js?v=1.747"></script>
+<script src="js/relief.js?v=1.747"></script>
+<script src="js/texture.js?v=1.747"></script>
+<script src="js/startup.js?v=1.747"></script>
+<script src="js/machine.js?v=1.747"></script>
+<script src="js/ia.js?v=1.747"></script>
 
 </body>
 </html>

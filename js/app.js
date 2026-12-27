@@ -1056,7 +1056,7 @@ function tpSlowNote(tp, ms) {
    Le travailleur reprend au démarrage, dans ce même script, les fonctions de calcul dont il a besoin (analyse avec lib/acorn.min.js) : un seul code, donc des résultats identiques.
    Si le travailleur ne peut pas démarrer (navigateur, fichier ouvert en local…), tout se calcule comme avant sur le fil principal. */
 const WK = { w: null, ready: null, off: false, n: 0, cb: new Map(), sent: new WeakSet() };
-const WK_ROOTS = ['computeTP', 'tpSig', 'moveStats', 'simSeg'];
+const WK_ROOTS = ['computeTP', 'tpSig', 'moveStats', 'simSeg', 'texRun'];
 function wkBoot() {
   self.window = self;
   const build = (src, roots) => { /* déclarations de premier niveau utiles aux fonctions de départ, de proche en proche ; const/let deviennent var (initialisation protégée) */
@@ -1082,6 +1082,8 @@ function wkBoot() {
       S = m.S; LANG = m.lang; for (const id of Object.keys(relGrid)) if (!m.gridIds.includes(id)) delete relGrid[id];
       for (const id in m.grids) { relGrid[id] = m.grids[id]; relSm.delete(id); } relDirty = true; relCache = null; if (m.meshes) for (const id in m.meshes) relMesh[id] = m.meshes[id]; /* 1.707 : modèles 3D (usinage autour de l'axe) */
       const tp = S.tps.find(t => t.id === m.tid), t0 = performance.now(); computeTP(tp); const r = {}; for (const k of m.keys) r[k] = tp[k]; return { r, ms: performance.now() - t0 }; },
+    tex(m) { /* 1.747 (issue 84) : carte d'une texture de relief (images citées par image("…") reçues avec la tâche) */ if (m.imgs) for (const k in m.imgs) TEXIMG.map.set(k, m.imgs[k]); if (typeof S === 'undefined' || !S) S = {}; if (m.images) S.images = m.images;
+      const R = texRun(m.src, m.opt); return { f: R.f, nx: R.nx, ny: R.ny, W: R.W, H: R.H, haut: R.haut }; },
     sim(m) { /* segments reçus sous forme compacte (extrémités, outil, face) ; même passage complet que simTo jusqu'à la fin */
       const S3 = { w: m.w, h: m.h, t: m.t, nx: m.nx, ny: m.ny, cx: m.cx, cy: m.cy, ox: m.ox, oy: m.oy, floor: m.floor, H: new Float32Array(m.nx * m.ny), B: new Float32Array(m.nx * m.ny).fill(-m.t), last: null, idx: 0, frac: 0 }, A = m.A, n = m.F.length;
       for (let i = 0; i < n; i++) { const o = i * 6; simSeg(S3, { a: [A[o], A[o + 1], A[o + 2]], b: [A[o + 3], A[o + 4], A[o + 5]], K: m.Ks[m.KI[i]], face: m.F[i] }, 0, 1); }
