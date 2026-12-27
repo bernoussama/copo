@@ -1171,10 +1171,12 @@ $$('.mtop').forEach(b => {
 // sous-menus : ouverts au survol (souris) ou au clic (tactile, clavier) ; un seul à la fois
 $$('.msubw').forEach(w => { const b = w.firstElementChild, set = on => { if (on) $$('.msubw.on').forEach(o => { if (o !== w) { o.classList.remove('on'); o.firstElementChild.setAttribute('aria-expanded', 'false'); } }); w.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); };
   b.onclick = e => { e.stopPropagation(); set(true); { const f = w.querySelector('.msub button'); if (f && e.detail === 0) f.focus(); } };
-  w.onmouseenter = () => set(true); w.onmouseleave = () => set(false);
+  /* 1.744 (issue 128) : le sous-menu ne se referme plus quand la souris passe en biais vers lui : fermeture après un court délai, annulée si la souris revient */
+  let tm = 0; w.onmouseenter = () => { clearTimeout(tm); const other = [...$$('.msubw.on')].some(o => o !== w); if (other) tm = setTimeout(() => set(true), 300); else set(true); }; w.onmouseleave = () => { clearTimeout(tm); tm = setTimeout(() => set(false), 350); };
+  /* un autre sous-menu encore ouvert (la souris le traverse en biais) : celui-ci attend 300 ms avant de s'ouvrir */
   b.onkeydown = e => { if (e.key === 'ArrowRight') { e.preventDefault(); set(true); const f = w.querySelector('.msub button'); if (f) f.focus(); } };
   w.querySelector('.msub').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false); b.focus(); } };
-  for (const x of w.parentElement.children) if (x !== w && x.tagName === 'BUTTON') x.addEventListener('mouseenter', () => set(false)); });
+  for (const x of w.parentElement.children) if (x !== w && x.tagName === 'BUTTON') x.addEventListener('mouseenter', () => { clearTimeout(tm); tm = setTimeout(() => set(false), 300); }); }); /* 1.744 : passage en biais sur les lignes voisines : le sous-menu attend 300 ms avant de se fermer */
 document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); else if ((e.target.closest('.mdrop [data-act]') || e.target.closest('.mdrop a')) && !e.target.closest('[data-keep]')) setTimeout(closeMenus, 0); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openMenu) closeMenus(); if (e.key === 'Escape' && !$('#about').hidden) $('#about').hidden = true; if (e.key === 'Escape' && !$('#instDlg').hidden) $('#instDlg').hidden = true; });
 $('#about').addEventListener('click', e => { if (e.target.id === 'about') e.target.hidden = true; });

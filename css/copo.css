@@ -475,6 +475,8 @@ label.inl input{width:70px}
 .msub{position:absolute;left:calc(100% + 4px);top:-5px;z-index:41;min-width:260px;max-width:340px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-6);padding:var(--sp-4);box-shadow:var(--shadow-drop);display:none}
 .msubw.on>.msub{display:grid}
 .msub button{white-space:normal}
+/* 1.744 (issue 128) : bande invisible qui comble l'espace entre « Importer » et son sous-menu */
+.msub::before{content:"";position:absolute;left:-12px;top:0;bottom:0;width:12px}
 .tbicons{display:flex;gap:var(--sp-2);margin-left:var(--sp-6)}
 .tbicons button{background:transparent;border:0;width:30px;height:28px;border-radius:var(--r-4);display:grid;place-items:center;color:var(--ink);cursor:pointer}
 .tbicons button:hover{background:var(--raised)}
