@@ -390,7 +390,7 @@ details.blk>summary:hover{color:var(--ink)}
 .imgrow{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:var(--sp-6);align-items:center;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-5);padding:var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);cursor:pointer}
 .imgrow.on{border-color:var(--accent);box-shadow:var(--ring-accent)}
 
-.rlmodel{grid-column:1/-1}.rlmodes{display:flex;gap:var(--sp-4);margin-top:var(--sp-3)}.rlmodes button{flex:1;padding:var(--sp-2) 0 var(--sp-1);display:flex;flex-direction:column;align-items:center;gap:0;font-size:var(--fs-11);line-height:var(--lh-1-2);color:var(--muted);min-width:0}.rlmodes button[aria-pressed=true]{border-color:var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 14%,transparent)}.rlmodes svg{display:block}#rlModeHint{display:block;margin-top:var(--sp-4);font-size:var(--fs-11-5);line-height:var(--lh-1-35)}#rlModeHint button{margin-top:var(--sp-4)}
+.rlmodel{grid-column:1/-1}.rlmodes{display:flex;margin-top:var(--sp-3)}.rlmodes.seg button{min-width:0;font-size:var(--fs-11);padding:var(--sp-5) 0 var(--sp-4);gap:var(--sp-2)}.rlmodes.seg svg{width:46px;height:26px} /* 1.745 : même fond que les autres boutons (groupe .seg, comme Nouveau parcours) */.rlmodes svg{display:block}#rlModeHint{display:block;margin-top:var(--sp-4);font-size:var(--fs-11-5);line-height:var(--lh-1-35)}#rlModeHint button{margin-top:var(--sp-4)}
 #tpList li.dragging{opacity:.45}#tpList li.dropb{box-shadow:var(--drop-above-in)}#tpList li.dropa{box-shadow:var(--drop-below-in)}
 #relList .imgrow{grid-template-columns:40px minmax(0,1fr) auto auto auto auto}
 .imgrow img{width:40px;height:30px;object-fit:cover;border-radius:var(--r-3);background:var(--panel)}

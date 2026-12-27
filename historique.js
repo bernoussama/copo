@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-27T15:03:22+01:00","m":"sous-menus du menu Fichier plus tolérants (issue 128)","v":"1.744","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.744"},
+{"d":"2026-12-27T15:23:05+01:00","m":"nouvelles icônes des réglages de relief","v":"1.745","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.745"},
+{"d":"2026-12-27T15:03:22+01:00","m":"sous-menus du menu Fichier plus tolérants (issue 128)","v":"1.744","u":"https://github.com/gbulleryahen-hash/copo/commit/cb282189fa9f"},
 {"d":"2026-12-27T12:30:36+01:00","m":"bouton de palpage traduit en entier","v":"1.743","u":"https://github.com/gbulleryahen-hash/copo/commit/8985052859a3"},
 {"d":"2026-12-27T09:32:43+01:00","m":"palpage XY au coin choisi (avant/arrière, gauche/droite)","v":"1.742","u":"https://github.com/gbulleryahen-hash/copo/commit/b727590b2195"},
 {"d":"2026-12-27T08:59:19+01:00","m":"CNC de loisir dans le catalogue, lecture des réglages de la machine (issue 114)","v":"1.741","u":"https://github.com/gbulleryahen-hash/copo/commit/cec018053cdb"},
