@@ -608,12 +608,23 @@ function machNew() { machStore(); const n = MACH.list.length + 1, it = { id: 'm'
 function machDup() { machStore(); const src = S.machine, it = { id: 'm' + Date.now().toString(36), m: { ...JSON.parse(JSON.stringify(src)), name: (src.name || tr('Machine')) + ' ' + tr('(copie)') } }; MACH.list.push(it); MACH.id = it.id; S.machine = { ...it.m }; machAfter(); }
 function machDel() { if (MACH.list.length < 2) return; const i = MACH.list.findIndex(x => x.id === MACH.id), nm = S.machine.name || ''; if (!confirmArm('machDelBtn')) return; MACH.list.splice(i, 1); MACH.id = MACH.list[Math.max(0, i - 1)].id; S.machine = { ...MACH_DEF, ...JSON.parse(JSON.stringify(MACH.list.find(x => x.id === MACH.id).m)) }; machAfter(); toast(trf('Machine « {m} » supprimée.', { m: nm })); }
 function confirmArm(id) { const b = document.getElementById(id), now = Date.now(); if (b.dataset.arm && now - +b.dataset.arm < 3000) { delete b.dataset.arm; b.textContent = tr('Supprimer'); b.classList.remove('armed'); return true; } b.dataset.arm = now; b.textContent = tr('Confirmer ?'); b.classList.add('armed'); setTimeout(() => { if (b.dataset.arm && Date.now() - +b.dataset.arm >= 2900) { delete b.dataset.arm; b.textContent = tr('Supprimer'); b.classList.remove('armed'); } }, 3000); return false; }
+/* 1.741 (issue 114) : vitesses et courses lues sur la carte (GRBL, grblHAL, FluidNC) : $110/$111 = vitesse maxi X/Y (mm/min), $130-$132 = courses. */
+async function machReadFromCnc() {
+  if (typeof window.cncReadMachine !== 'function') return;
+  const r = await window.cncReadMachine(); if (!r) { toast(tr('Connectez d’abord la machine dans l’onglet Usiner (USB ou Wi-Fi), puis revenez ici.')); return; }
+  const g = k => { const v = +r.set[k]; return v > 0 ? v : 0; }, vx = g(110), vy = g(111), cx = g(130), cy = g(131), cz = g(132), M = S.machine, out = [];
+  if (vx || vy) { const v = Math.round(Math.min(vx || vy, vy || vx)); M.rapid = v; M.maxFeed = v; out.push(trf('rapides et avance maximale {v} mm/min', { v: fr(v, 0) })); }
+  if (cx && cy) { M.areaX = Math.round(cx); M.areaY = Math.round(cy); if (cz) M.areaZ = Math.round(cz); out.push(trf('course {x} × {y} × {z} mm', { x: fr(M.areaX, 0), y: fr(M.areaY, 0), z: cz ? fr(M.areaZ, 0) : '—' })); }
+  if (!out.length) { toast(tr('La machine n’a pas donné ses réglages $110, $111, $130 et $131 : rien n’a été changé.')); return; }
+  machAfter(); toast(tr('Lu sur la machine :') + ' ' + out.join(', ') + '.');
+}
 function machOpen() { closeMenus(); machFill(); $('#machWin').hidden = false; machUi(); $('#machBody').scrollTop = 0; setTimeout(() => { const f = document.querySelector('#machList .mach-it.on'); if (f) f.focus({ preventScroll: true }); }, 0); }
 function machClose() { const w = $('#machWin'); if (w && !w.hidden) { w.hidden = true; machStore(); pjSummary(); gcDirty = true; renderGcode(); } }
 (function machInit() {
   $('#mName').addEventListener('input', e => { S.machine.name = e.target.value.trim(); machStore(); });
   for (const [id, k] of [['#mAreaX', 'areaX'], ['#mAreaY', 'areaY'], ['#mAreaZ', 'areaZ'], ['#mRpmMin', 'rpmMin'], ['#mRpmMax', 'rpmMax']]) $(id).addEventListener('change', e => { const v = +e.target.value; if (v > 0) S.machine[k] = v; else delete S.machine[k]; machStore(); if (k.startsWith('rpm')) { gcDirty = true; renderGcode(); } });
   $('#mNotes').addEventListener('change', e => { S.machine.notes = e.target.value; machStore(); });
+  $('#mReadMach').addEventListener('click', machReadFromCnc);
   $('#mRot').addEventListener('change', e => { S.machine.rotary = e.target.checked; $('#mRotLRow').hidden = !e.target.checked; machStore(); pjModeSync && pjModeSync(); });
   $('#mRotL').addEventListener('change', e => { S.machine.rotL = e.target.value; machStore(); gcDirty = true; renderGcode(); pjModeSync && pjModeSync(); });
   $('#machWin').addEventListener('change', () => setTimeout(() => { pjSummary(); machStore(); }, 0));

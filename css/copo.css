@@ -851,3 +851,7 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 #iaModes button[aria-pressed="true"] span{color:var(--ink)}
 :root:not([data-theme="light"]) button.danger{color:var(--danger-text,#ff8577)} /* 1.738 : rouge des boutons « danger » lisible sur gris (3,9:1 → 4,6:1) */
 #fClrBox button.ghost{color:var(--ink)}
+/* 1.741 (issue 114) : Projet › Machine, bouton « Lire depuis la machine » */
+.mread { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mread button { flex: none; }
+.mread .hint { flex: 1 1 220px; margin: 0; }
