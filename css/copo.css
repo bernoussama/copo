@@ -875,3 +875,11 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 #texSrc{width:100%;min-height:150px;resize:vertical;font:var(--fs-12)/1.45 var(--f-mono,ui-monospace,monospace);tab-size:2;white-space:pre;overflow:auto}
 .tex-err{color:var(--danger,#d9534f)}.tex-help summary{cursor:pointer;font-size:var(--fs-12);color:var(--muted)}.tex-help p{font-size:var(--fs-12);margin:var(--sp-4) 0 0}
 .rltexrow{display:grid;gap:var(--sp-4);margin:var(--sp-4) 0}.rltexrow .tex-err:empty{display:none}
+
+/* 1.748 : motifs vectoriels */
+.fwin-mv{width:860px;left:max(8px,calc(50vw - 430px));top:56px}
+.mv-tabs{display:flex;flex-wrap:wrap}.mv-tabs button{flex:1 1 auto}
+.mv-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--sp-14);align-items:start}
+@media (max-width:760px){.mv-cols{grid-template-columns:minmax(0,1fr)}}
+.mv-form{display:grid;gap:var(--sp-6)}.mv-form label:not(.chk){display:grid;gap:var(--sp-3)}
+.mv-pv canvas{max-height:320px}

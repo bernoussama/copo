@@ -2386,12 +2386,20 @@ const DI = {
   il: SVG24('<path class="bo" d="M3 7h6l3 5 3-5h6"/><path class="bo bd" d="M3 17h6l3-5 3 5h6"/>'),
 };
 DI.mirror = DI.mirH;
+Object.assign(DI, { /* 1.748 : motifs vectoriels */
+  mvTex: SVG24('<rect class="bo bd" x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path class="bo" d="M5 8.5h5M12.5 8.5h6.5M5 12.5h8M15.5 12.5h3.5M5 16.5h3M10.5 16.5h8.5"/>'),
+  mvIso: SVG24('<path class="bo" d="M12 4.5c4.5 0 8 2.6 8 7s-3.8 8-8.5 8S3.5 16 3.5 12 7.5 4.5 12 4.5z"/><path class="bo" d="M12 8c2.4 0 4.5 1.4 4.5 3.8S14.6 16 12 16s-4.5-1.7-4.5-4S9.6 8 12 8z"/><circle class="bo bd" cx="12" cy="12" r="1.3"/>'),
+  mvDot: SVG24('<circle class="bo" cx="5.5" cy="6" r="2.2"/><circle class="bo" cx="12" cy="6" r="1.5"/><circle class="bo" cx="18.5" cy="6" r=".8"/><circle class="bo" cx="5.5" cy="12" r="1.5"/><circle class="bo" cx="12" cy="12" r=".8"/><circle class="bo bd" cx="5.5" cy="18" r=".8"/><circle class="bo" cx="12" cy="18" r=".4"/><circle class="bo" cx="18.5" cy="12" r=".4"/>'),
+  mvPuz: SVG24('<path class="bo bd" d="M3 3h18v18H3z"/><path class="bo" d="M12 3v5c-2 0-2 3 0 3v10M3 12h5c0 2 3 2 3 0h10"/>'),
+  mvBord: SVG24('<rect class="bo bd" x="2.5" y="2.5" width="19" height="19" rx="1"/><path class="bo" d="M5.5 5.5v4h3v-2h-1.5M5.5 5.5h4v3h-2v-1.5M14.5 18.5h4v-4M18.5 18.5v-4"/>'),
+  mvGrid: SVG24('<rect class="bo bd" x="2.5" y="2.5" width="19" height="19" rx="2"/><circle class="bo" cx="7.5" cy="7.5" r="1.8"/><circle class="bo" cx="16.5" cy="7.5" r="1.8"/><circle class="bo" cx="12" cy="12" r="1.8"/><circle class="bo" cx="7.5" cy="16.5" r="1.8"/><circle class="bo" cx="16.5" cy="16.5" r="1.8"/>'),
+});
 DI.traceOutline = SVG24('<path class="bo" d="M6.5 16.5l3.4-5.2 2.4 2.8 2-2.6 3.2 5"/><path class="bo" stroke-dasharray="2.6 2" d="M3.5 7.5a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"/>');
 const DGRID = [ // [titre, zone de la grille, colonnes, icônes]
   ['Sélection', 'sel', 2, [['t', 'select'], ['t', 'nodes']]],
   ['Bibliothèque', 'lib', 1, [['a', 'dlibOpen', 'Bibliothèque de dessins et d’images', 0]]],
   ['Mesurer', 'mes', 3, [['t', 'measure'], ['t', 'dim'], ['s', 'guides', 'Repères']]],
-  ['Créer', 'cre', 4, [['t', 'poly'], ['t', 'rect'], ['t', 'circle'], ['t', 'arc'], ['t', 'ellipse'], ['t', 'polygon'], ['t', 'slot'], ['t', 'text'], ['s', 'offset', 'Contour décalé'], ['s', 'img', 'Importer (image / vectoriel)'], ['a', 'traceOutline', 'Contour : vectoriser l’image sélectionnée ou créer le contour du relief sélectionné', 0]]],
+  ['Créer', 'cre', 4, [['t', 'poly'], ['t', 'rect'], ['t', 'circle'], ['t', 'arc'], ['t', 'ellipse'], ['t', 'polygon'], ['t', 'slot'], ['t', 'text'], ['s', 'offset', 'Contour décalé'], ['s', 'img', 'Importer (image / vectoriel)'], ['a', 'traceOutline', 'Contour : vectoriser l’image sélectionnée ou créer le contour du relief sélectionné', 0], ['a', 'mvTex', 'Texture vectorielle : remplir de traits, ondes, hachures, écailles…', 0], ['a', 'mvIso', 'Lignes de niveau d’une texture, d’une image ou du relief', 0], ['a', 'mvDot', 'Pointillisme et trame à partir d’une image', 0], ['a', 'mvPuz', 'Puzzle : découper en pièces à tenons', 0], ['a', 'mvBord', 'Bordure décorative le long d’un vecteur', 0], ['a', 'mvGrid', 'Grille perforée dans une forme', 0]]],
   ['Modifier', 'mod', 3, [['t', 'chamfer'], ['t', 'fillet'], ['t', 'dogbone'], ['t', 'trim'], ['t', 'cut'], ['t', 'extend'], ['s', 'join', 'Joindre et relier des vecteurs'], ['s', 'fit', 'Lisser (adapter des courbes)'], ['a', 'neExplode', 'Scinder : couper le profil à chaque nœud', 1]]],
   ['Disposer', 'dis', 4, [['s', 'align', 'Aligner et répartir'], ['s', 'rotate', 'Rotation'], ['s', 'array', 'Copie en réseau'], ['a', 'arrPath', 'Répéter le long d’une courbe', 2], ['s', 'nest', 'Imbrication'], ['a', 'center', 'Centrer sur le brut', 1], ['s', 'mirror', 'Miroir']]],
   ['Combiner', 'com', 3, [['a', 'boolU', 'Souder', 2], ['a', 'boolS', 'Soustraire (à partir du premier vecteur sélectionné)', 2], ['a', 'boolI', 'Intersection (à partir du premier vecteur sélectionné)', 2], ['a', 'group', 'Grouper (Ctrl+G)', 2], ['a', 'ungroup', 'Dégrouper (Ctrl+Maj+G)', 1]]],
