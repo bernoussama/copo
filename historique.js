@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-27T20:37:01+01:00","m":"outils de relief (issue 129) et répétition des parcours (issue 130)","v":"1.750","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.750"},
+{"d":"2026-12-27T20:47:00+01:00","m":"sculpture du relief et enveloppe (issue 129)","v":"1.751","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.751"},
+{"d":"2026-12-27T20:37:01+01:00","m":"outils de relief (issue 129) et répétition des parcours (issue 130)","v":"1.750","u":"https://github.com/gbulleryahen-hash/copo/commit/d9a831821ee8"},
 {"d":"2026-12-27T16:41:25+01:00","m":"une seule icône Motifs vectoriels dans Dessin › Créer","v":"1.749","u":"https://github.com/gbulleryahen-hash/copo/commit/ba86ca4625b1"},
 {"d":"2026-12-27T16:28:53+01:00","m":"motifs vectoriels dans Dessin › Créer","v":"1.748","u":"https://github.com/gbulleryahen-hash/copo/commit/5e638ed7a284"},
 {"d":"2026-12-27T16:00:40+01:00","m":"textures de relief (issue 84)","v":"1.747","u":"https://github.com/gbulleryahen-hash/copo/commit/c5f6adebb49c"},

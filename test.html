@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.750">
-<link rel="stylesheet" href="css/machine.css?v=1.750">
-<link rel="stylesheet" href="css/copo.css?v=1.750">
-<script src="js/demarrage.js?v=1.750"></script>
+<link rel="stylesheet" href="css/tokens.css?v=1.751">
+<link rel="stylesheet" href="css/machine.css?v=1.751">
+<link rel="stylesheet" href="css/copo.css?v=1.751">
+<script src="js/demarrage.js?v=1.751"></script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
 </head>
 <body>
@@ -599,7 +599,7 @@
             <div class="rlclip"><span id="rlClipT" class="hint"></span><div class="row" id="rlClipA"><button data-act="relClip" title="Limite le relief à l’intérieur des vecteurs fermés choisis (vecteurs intérieurs : trous)">Limiter par des vecteurs…</button><button data-act="relUnclip" id="rlUnclip">Retirer la limite</button></div><div class="row" id="rlClipB" hidden><button data-act="relClipOk" class="primary" id="rlClipOk">Valider la limite</button><button data-act="relClipNo">Annuler</button></div></div>
             <div class="row rloutrow"><button data-act="relOutline" class="primary" title="Crée un vecteur fermé sur le pourtour du relief sélectionné, pour le détourer">Créer le contour</button><label class="inl" title="0 : contour à la base du relief ; au-dessus : contour de la tranche du relief à cette hauteur, mesurée depuis sa base">à <input data-u="len" type="number" id="rlOutZ" step="0.5" min="0" value="0" aria-label="Hauteur du contour depuis la base du relief"><span class="u">mm</span></label></div>
             <div class="row"><button data-act="relFit">Ajuster au brut</button><button data-act="relCenter">Centrer</button><button data-act="relArray" title="Copie en réseau des reliefs sélectionnés (grille ou cercle), avec les réglages de Dessin › Copie en réseau">Copie en réseau…</button></div>
-            <div class="row"><button data-act="relMirLine" title="Retourne les reliefs sélectionnés par rapport à une ligne du dessin">Miroir sur une ligne…</button><button data-act="relMirLineCopy" title="Crée une copie en miroir des reliefs sélectionnés par rapport à une ligne du dessin">Copie en miroir…</button><button data-act="relSection" title="Crée le profil du relief le long d’une ligne ou d’une courbe du dessin">Coupe…</button><button data-act="relMergeSel" id="rlMergeSel" hidden title="Fusionne les reliefs sélectionnés (Maj+clic) en un seul relief">Fusionner la sélection</button></div>
+            <div class="row"><button data-act="relMirLine" title="Retourne les reliefs sélectionnés par rapport à une ligne du dessin">Miroir sur une ligne…</button><button data-act="relMirLineCopy" title="Crée une copie en miroir des reliefs sélectionnés par rapport à une ligne du dessin">Copie en miroir…</button><button data-act="relSection" title="Crée le profil du relief le long d’une ligne ou d’une courbe du dessin">Coupe…</button><button data-act="relSculpt" title="Ajouter, creuser, lisser, étaler, aplanir ou effacer au pinceau dans la vue 2D">Sculpter…</button><button data-act="envOpen" title="Déforme le relief sélectionné avec une enveloppe à quatre côtés courbes">Enveloppe…</button><button data-act="relMergeSel" id="rlMergeSel" hidden title="Fusionne les reliefs sélectionnés (Maj+clic) en un seul relief">Fusionner la sélection</button></div>
             <p class="hint" id="rlInfo"></p>
           </div>
         </section>
@@ -936,7 +936,7 @@
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.750</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.751</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1298,6 +1298,25 @@
     </div>
   </div>
 </div>
+<div class="fwin fwin-env" id="envWin" hidden role="dialog" aria-labelledby="envTt">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="envTt">Enveloppe</b><button class="iconbtn fwin-x" id="envX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body env-body">
+    <p class="hint">Faites glisser les coins (carrés) et les poignées (ronds) de l’enveloppe dans la vue 2D : les vecteurs ou le relief sélectionnés suivent la déformation.</p>
+    <div class="env-pre"><button type="button" data-env="arch">Arche</button><button type="button" data-env="bulge">Renflement</button><button type="button" data-env="pinch">Pincement</button><button type="button" data-env="wave">Vague</button><button type="button" data-env="persp">Perspective</button><button type="button" data-env="reset">Réinitialiser</button></div>
+    <div class="row"><button type="button" class="primary" id="envOk">Appliquer</button><button type="button" id="envNo">Annuler</button></div>
+  </div>
+</div>
+<div class="fwin fwin-sc" id="scWin" hidden role="dialog" aria-labelledby="scTt">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="scTt">Sculpter le relief</b><button class="iconbtn fwin-x" id="scX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body sc-body">
+    <div class="seg sc-br" id="scBr" data-notr role="group" aria-label="Pinceau"></div>
+    <div class="texsl"><label for="scR_n">Rayon (mm)</label><input type="range" min="0.5" max="80" step="0.5" data-k="scR" aria-label="Rayon (mm)"><input type="number" id="scR_n" min="0.5" max="200" step="0.5" data-k="scR"></div>
+    <div class="texsl"><label for="scK_n">Force</label><input type="range" min="0.02" max="1" step="0.02" data-k="scK" aria-label="Force"><input type="number" id="scK_n" min="0.02" max="1" step="0.02" data-k="scK"></div>
+    <div class="texsl"><label for="scH_n">Dureté</label><input type="range" min="0" max="0.95" step="0.05" data-k="scH" aria-label="Dureté"><input type="number" id="scH_n" min="0" max="0.95" step="0.05" data-k="scH"></div>
+    <p class="hint">Peignez sur le relief dans la vue 2D. Maj : effet inverse (Ajouter ↔ Creuser). Effacer : revient au relief d’avant la sculpture. Chaque coup de pinceau s’annule avec Ctrl+Z.</p>
+    <div class="row"><button type="button" class="primary" id="scDone">Terminer</button></div>
+  </div>
+</div>
 <div class="fwin fwin-rep" id="repWin" hidden role="dialog" aria-labelledby="repTt">
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="repTt">Répéter les parcours</b><button class="iconbtn fwin-x" id="repX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="fwin-body rep-body">
@@ -1541,31 +1560,31 @@
 <script src="lib/d3-delaunay.js"></script>
 <script src="lib/vor-wasm.js"></script>
 <script src="lib/adaptive-wasm.js"></script>
-<script src="js/langues.js?v=1.750"></script>
+<script src="js/langues.js?v=1.751"></script>
 <script src="js/version-test.js"></script>
-<script src="lang/en.js?v=1.750"></script>
-<script src="data/post-processeurs.js?v=1.750"></script>
-<script src="data/outils-defaut.js?v=1.750"></script>
-<script src="data/exemples.js?v=1.750"></script>
-<script src="data/icones-relief.js?v=1.750"></script>
-<script src="data/machines.js?v=1.750"></script>
-<script src="js/core.js?v=1.750"></script>
-<script src="js/geometry.js?v=1.750"></script>
-<script src="js/toolpaths.js?v=1.750"></script>
-<script src="js/gcode.js?v=1.750"></script>
-<script src="js/shapes.js?v=1.750"></script>
-<script src="js/app.js?v=1.750"></script>
-<script src="js/drawing.js?v=1.750"></script>
-<script src="js/pcb.js?v=1.750"></script>
-<script src="js/ui.js?v=1.750"></script>
-<script src="js/gadgets.js?v=1.750"></script>
-<script src="js/panels.js?v=1.750"></script>
-<script src="js/simulation.js?v=1.750"></script>
-<script src="js/relief.js?v=1.750"></script>
-<script src="js/texture.js?v=1.750"></script><script src="js/relief2.js?v=1.750"></script><script src="js/repete.js?v=1.750"></script><script src="js/motifs.js?v=1.750"></script>
-<script src="js/startup.js?v=1.750"></script>
-<script src="js/machine.js?v=1.750"></script>
-<script src="js/ia.js?v=1.750"></script>
+<script src="lang/en.js?v=1.751"></script>
+<script src="data/post-processeurs.js?v=1.751"></script>
+<script src="data/outils-defaut.js?v=1.751"></script>
+<script src="data/exemples.js?v=1.751"></script>
+<script src="data/icones-relief.js?v=1.751"></script>
+<script src="data/machines.js?v=1.751"></script>
+<script src="js/core.js?v=1.751"></script>
+<script src="js/geometry.js?v=1.751"></script>
+<script src="js/toolpaths.js?v=1.751"></script>
+<script src="js/gcode.js?v=1.751"></script>
+<script src="js/shapes.js?v=1.751"></script>
+<script src="js/app.js?v=1.751"></script>
+<script src="js/drawing.js?v=1.751"></script>
+<script src="js/pcb.js?v=1.751"></script>
+<script src="js/ui.js?v=1.751"></script>
+<script src="js/gadgets.js?v=1.751"></script>
+<script src="js/panels.js?v=1.751"></script>
+<script src="js/simulation.js?v=1.751"></script>
+<script src="js/relief.js?v=1.751"></script>
+<script src="js/texture.js?v=1.751"></script><script src="js/relief2.js?v=1.751"></script><script src="js/repete.js?v=1.751"></script><script src="js/sculpt.js?v=1.751"></script><script src="js/enveloppe.js?v=1.751"></script><script src="js/motifs.js?v=1.751"></script>
+<script src="js/startup.js?v=1.751"></script>
+<script src="js/machine.js?v=1.751"></script>
+<script src="js/ia.js?v=1.751"></script>
 
 </body>
 </html>

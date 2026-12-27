@@ -35,6 +35,8 @@ cv.addEventListener('pointerdown', e => {
   if (e.button === 1 || t === 'pan' || spaceDown) { drag = { mode: 'pan', X, Y, ox: S.view.ox, oy: S.view.oy }; cv.style.cursor = 'grabbing'; return; }
   if (e.button !== 0) return;
   if (X < RB || Y < RB) { if (X < RB && Y < RB) return; const axis = Y < RB ? 'y' : 'x'; S.guides[axis].push(axis === 'x' ? p[0] : p[1]); guideLk(axis); drag = { mode: 'guide', axis, i: S.guides[axis].length - 1 }; draw(); return; }
+  if (ENV) { const k = envHit(X, Y); if (k) { drag = { mode: 'env', k }; return; } } /* 1.751 : poignées de l'enveloppe */
+  if (SCULPT) { if (scDown(p, e.shiftKey)) { drag = { mode: 'sculpt' }; return; } } /* 1.751 : sculpture au pinceau */
   if (t === 'select' && jtPick) { jtPickClick(p); return; }
   if (t === 'select' && arrCPick) { const q = snap(p), o = outXY(q[0], q[1]); S.ui.arrCx = +o[0].toFixed(3); S.ui.arrCy = +o[1].toFixed(3); arrCPick = false; snapMark = null; bindK(); toast(trf('Centre de la copie circulaire : X {x} · Y {y}.', { x: fr(o[0]), y: fr(o[1]) })); draw(); return; } /* 1.717 (issue 119) */
   if (t === 'select') {
@@ -169,7 +171,7 @@ let NE_HOV = null; cv.addEventListener('pointerleave', () => { NE_HOV = null; })
 cv.addEventListener('pointermove', e => {
   const [X, Y] = evPt(e); if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [X, Y]);
   if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const s = Math.max(0.05, Math.min(200, pinch.s * d / pinch.d)); const wx0 = (pinch.c[0] - pinch.ox) / pinch.s, wy0 = (pinch.oy - pinch.c[1]) / pinch.s; S.view.s = s; S.view.ox = c[0] - wx0 * s; S.view.oy = c[1] + wy0 * s; draw(); return; }
-  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
+  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; if (ENV && D && D.mode === 'env') { envDrag(D.k, p); return; } if (ENV && !D) cv.style.cursor = envHit(X, Y) ? 'grab' : ''; if (SCULPT && (!D || D.mode === 'sculpt')) { SCULPT.hov = p; if (D) scMove(p); cv.style.cursor = 'none'; draw(); return; } // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
   if (!D && t === 'text') txGhostReq(p);
   if (D) {
     if (D.mode === 'pan') { S.view.ox = D.ox + X - D.X; S.view.oy = D.oy + Y - D.Y; draw(); return; }
@@ -262,7 +264,7 @@ cv.addEventListener('pointermove', e => {
 });
 function endPointer(e) {
   pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (trimDrag) { if (trimDrag.n) commit(); trimDrag = null; }
-  const D = drag; drag = null; if (!D) return;
+  const D = drag; drag = null; if (!D) return; if (D.mode === 'sculpt') { scUp(); return; } if (D.mode === 'env') return;
   const [X, Y] = evPt(e);
   if (D.mode === 'pan') cv.style.cursor = restCursor();
   else if (D.mode === 'swEnd') { cv.style.cursor = 'default'; relSwDragEnd(D); }
@@ -731,6 +733,8 @@ window.addEventListener('keydown', e => {
   if (k === 'Escape' && relVecPick) { relVecPick = null; relPanel(true); return; }
   if (k === 'Escape' && relSwPick) { relSwPick = null; relPanel(true); draw(); return; }
   if (k === 'Escape' && relClipPick) { act('relClipNo'); return; }
+  if (k === 'Escape' && SCULPT) { scClose(); return; }
+  if (k === 'Escape' && ENV) { envClose(); return; }
   if (k === 'Escape' && RELPICK) { relPickEnd(); toast(tr('Annulé.')); return; }
   if (k === 'Escape' && S.ui.tool === 'tabedit' && drag && drag.mode === 'tabline') { drag = null; draw(); return; }
   if (k === 'Escape' && S.ui.tool === 'tabedit') { setTool('select'); return; }
@@ -2389,6 +2393,7 @@ const DI = {
 };
 DI.mirror = DI.mirH;
 Object.assign(DI, { /* 1.748 : motifs vectoriels */
+  envOpen: SVG24('<path class="bo bd" d="M4 5c5 3 11 3 16 0v14c-5-3-11-3-16 0z"/><path class="bo" d="M9 6.6v12.8M15 6.6v12.8"/><rect class="bo" x="2.6" y="3.6" width="2.8" height="2.8"/><rect class="bo" x="18.6" y="3.6" width="2.8" height="2.8"/>'),
   mvOpen: SVG24('<rect class="bo bd" x="2.5" y="2.5" width="19" height="19" rx="2"/><path class="bo" d="M5.5 8c2-1.6 4 1.6 6 0s4-1.6 6 0"/><circle class="bo" cx="7" cy="13.5" r="1.3"/><circle class="bo" cx="12" cy="13.5" r="1.3"/><circle class="bo" cx="17" cy="13.5" r="1.3"/><path class="bo" d="M5.5 18.5h13"/>'),
   mvTex: SVG24('<rect class="bo bd" x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path class="bo" d="M5 8.5h5M12.5 8.5h6.5M5 12.5h8M15.5 12.5h3.5M5 16.5h3M10.5 16.5h8.5"/>'),
   mvIso: SVG24('<path class="bo" d="M12 4.5c4.5 0 8 2.6 8 7s-3.8 8-8.5 8S3.5 16 3.5 12 7.5 4.5 12 4.5z"/><path class="bo" d="M12 8c2.4 0 4.5 1.4 4.5 3.8S14.6 16 12 16s-4.5-1.7-4.5-4S9.6 8 12 8z"/><circle class="bo bd" cx="12" cy="12" r="1.3"/>'),
@@ -2403,7 +2408,7 @@ const DGRID = [ // [titre, zone de la grille, colonnes, icônes]
   ['Bibliothèque', 'lib', 1, [['a', 'dlibOpen', 'Bibliothèque de dessins et d’images', 0]]],
   ['Mesurer', 'mes', 3, [['t', 'measure'], ['t', 'dim'], ['s', 'guides', 'Repères']]],
   ['Créer', 'cre', 4, [['t', 'poly'], ['t', 'rect'], ['t', 'circle'], ['t', 'arc'], ['t', 'ellipse'], ['t', 'polygon'], ['t', 'slot'], ['t', 'text'], ['s', 'offset', 'Contour décalé'], ['s', 'img', 'Importer (image / vectoriel)'], ['a', 'traceOutline', 'Contour : vectoriser l’image sélectionnée ou créer le contour du relief sélectionné', 0], ['a', 'mvOpen', 'Motifs vectoriels : texture, lignes de niveau, pointillisme, puzzle, bordure, grille perforée', 0]]],
-  ['Modifier', 'mod', 3, [['t', 'chamfer'], ['t', 'fillet'], ['t', 'dogbone'], ['t', 'trim'], ['t', 'cut'], ['t', 'extend'], ['s', 'join', 'Joindre et relier des vecteurs'], ['s', 'fit', 'Lisser (adapter des courbes)'], ['a', 'neExplode', 'Scinder : couper le profil à chaque nœud', 1]]],
+  ['Modifier', 'mod', 3, [['t', 'chamfer'], ['t', 'fillet'], ['t', 'dogbone'], ['t', 'trim'], ['t', 'cut'], ['t', 'extend'], ['s', 'join', 'Joindre et relier des vecteurs'], ['s', 'fit', 'Lisser (adapter des courbes)'], ['a', 'neExplode', 'Scinder : couper le profil à chaque nœud', 1], ['a', 'envOpen', 'Enveloppe : déformer les vecteurs ou le relief sélectionnés', 0]]],
   ['Disposer', 'dis', 4, [['s', 'align', 'Aligner et répartir'], ['s', 'rotate', 'Rotation'], ['s', 'array', 'Copie en réseau'], ['a', 'arrPath', 'Répéter le long d’une courbe', 2], ['s', 'nest', 'Imbrication'], ['a', 'center', 'Centrer sur le brut', 1], ['s', 'mirror', 'Miroir']]],
   ['Combiner', 'com', 3, [['a', 'boolU', 'Souder', 2], ['a', 'boolS', 'Soustraire (à partir du premier vecteur sélectionné)', 2], ['a', 'boolI', 'Intersection (à partir du premier vecteur sélectionné)', 2], ['a', 'group', 'Grouper (Ctrl+G)', 2], ['a', 'ungroup', 'Dégrouper (Ctrl+Maj+G)', 1]]],
 ];

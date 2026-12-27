@@ -730,6 +730,8 @@ function relMenu(x, cx, cy) { const A = S.relief.items, i = A.indexOf(x), n = A.
     { label: 'Copie en miroir…', fn: () => { if (!relSelIds().includes(x.id)) sel(); relPickStart('mir', true); } },
     { label: 'Copie en réseau…', fn: () => { if (!relSelIds().includes(x.id)) sel(); act('relArray'); } },
     { label: 'Coupe…', fn: () => relPickStart('sec') },
+    { label: 'Sculpter…', fn: () => { sel(); scOpen(); } },
+    { label: 'Enveloppe…', fn: () => { if (!relSelIds().includes(x.id)) sel(); envOpen(); } },
     ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', fn: () => { sel(); relPanel(); act('relLevels'); } }, { label: 'Trancher le modèle…', fn: () => { sel(); relPanel(); slOpen(); } }] : []),
     { label: 'Exporter en STL', fn: () => relExportStl(x) },
     { label: 'Exporter en image (PNG)', fn: () => relExportPng(x) },

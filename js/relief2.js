@@ -36,17 +36,19 @@ function relPickEnd() { const k = RELPICK; RELPICK = null; if (k && k.ids.length
 function relPickShape(sh) { const k = RELPICK; if (!k || !sh || !sh.pts || sh.pts.length < 2) return;
   if (k.kind === 'mir') { if (sh.closed) return toast(tr('Choisissez une ligne (vecteur ouvert) : ses deux extrémités donnent l’axe.')); const A = sh.pts[0], B = sh.pts[sh.pts.length - 1]; if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 1e-6) return; relPickEnd(); relMirrorLine(A, B, k.copy); return; }
   RELPICK = null; relSection(sh); }
-// ----- fusionner les reliefs sélectionnés (comme la fusion d'un groupe)
+// ----- fusionner les reliefs sélectionnés (comme la fusion d'un groupe) ; relFuse sert aussi à la sculpture (un seul relief, marge jusqu'au dessus du brut)
+function relFuse(M, name, sculpt) { const ids = M.map(i => i.id), f = relFace(M[0]);
+  const R = relWith(f, false, () => relOnly(i => ids.includes(i.id), () => reliefCompose(w => Math.max(0.05, Math.max(w, 1) / 1023), true, ids, false, true))); if (!R) return null;
+  let lo = Infinity, hi = -Infinity; for (let q = 0; q < R.H.length; q++) if (R.M[q]) { lo = Math.min(lo, R.H[q]); hi = Math.max(hi, R.H[q]); } if (!isFinite(lo)) return null; if (sculpt) hi = Math.max(hi, 0); if (!(hi > lo)) lo = Math.min(lo, hi - 0.05); /* sculpture : on peut ajouter de la matière jusqu'au dessus du brut */
+  const rg = hi - lo, d = new Uint16Array(R.nx * R.ny); for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) { const q = j * R.nx + i; d[(R.ny - 1 - j) * R.nx + i] = R.M[q] ? 1 + Math.round((R.H[q] - lo) / rg * 65534) : 0; }
+  const A = S.relief.items, at = Math.min(...M.map(i => A.indexOf(i))), m0 = M[0], nw = { kind: 'fused', name, x: R.ox + R.dw / 2, y: R.oy + R.dh / 2, w: R.dw, h: R.dh, rot: 0, zH: +rg.toFixed(4), top: +(-hi).toFixed(4), z0: 0, invert: false, smooth: 0, mode: m0.mode === 'blend' ? 'add' : (m0.mode || 'add'), visible: true, face: f, ...(m0.grp && M.every(i => i.grp === m0.grp) ? { grp: m0.grp } : {}) };
+  nw.id = 'r' + Math.random().toString(36).slice(2, 9); relStore(nw.id, { nx: R.nx, ny: R.ny, d });
+  S.relief.items = A.filter(i => !ids.includes(i.id) && !ids.includes(i.twin)); for (const tp of S.tps) if (Array.isArray(tp.relIds) && tp.relIds.some(id => ids.includes(id))) tp.relIds = [...new Set(tp.relIds.map(id => ids.includes(id) ? nw.id : id))];
+  S.relief.items.splice(Math.max(0, Math.min(at, S.relief.items.length)), 0, nw); relMulti.clear(); S.relSel = nw.id; relGrpClean(); return nw; }
 function relSelMerge() { const ids = relSelIds(), M = S.relief.items.filter(i => ids.includes(i.id)); if (M.length < 2) return toast(tr('Sélectionnez au moins deux reliefs (Maj+clic).'));
   if (M.some(i => !relGrid[i.id])) return toast(tr('Relief encore en chargement.')); const f = relFace(M[0]); if (M.some(i => relFace(i) !== f)) return toast(tr('Les reliefs à fusionner doivent être sur la même face.'));
   if (!confirm(trf('Fusionner les {n} reliefs sélectionnés en un seul relief ? Ils ne seront plus modifiables séparément (Ctrl+Z annule).', { n: M.length }))) return;
-  const R = relWith(f, false, () => relOnly(i => ids.includes(i.id), () => reliefCompose(w => Math.max(0.05, Math.max(w, 1) / 1023), true, ids, false, true))); if (!R) return;
-  let lo = Infinity, hi = -Infinity; for (let q = 0; q < R.H.length; q++) if (R.M[q]) { lo = Math.min(lo, R.H[q]); hi = Math.max(hi, R.H[q]); } if (!(hi > lo)) lo = Math.min(lo, hi - 0.05);
-  const rg = hi - lo, d = new Uint16Array(R.nx * R.ny); for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) { const q = j * R.nx + i; d[(R.ny - 1 - j) * R.nx + i] = R.M[q] ? 1 + Math.round((R.H[q] - lo) / rg * 65534) : 0; }
-  const A = S.relief.items, at = Math.min(...M.map(i => A.indexOf(i))), m0 = M[0], nw = { kind: 'fused', name: tr('Fusion') + ' (' + M.length + ')', x: R.ox + R.dw / 2, y: R.oy + R.dh / 2, w: R.dw, h: R.dh, rot: 0, zH: +rg.toFixed(4), top: +(-hi).toFixed(4), z0: 0, invert: false, smooth: 0, mode: m0.mode === 'blend' ? 'add' : (m0.mode || 'add'), visible: true, face: f };
-  nw.id = 'r' + Math.random().toString(36).slice(2, 9); relStore(nw.id, { nx: R.nx, ny: R.ny, d });
-  S.relief.items = A.filter(i => !ids.includes(i.id) && !ids.includes(i.twin)); for (const tp of S.tps) if (Array.isArray(tp.relIds) && tp.relIds.some(id => ids.includes(id))) tp.relIds = [...new Set(tp.relIds.map(id => ids.includes(id) ? nw.id : id))];
-  S.relief.items.splice(Math.max(0, Math.min(at, S.relief.items.length)), 0, nw); relMulti.clear(); S.relSel = nw.id; relGrpClean(); relDone(trf('{n} reliefs fusionnés en un seul : « {m} ».', { n: M.length, m: nw.name })); }
+  const nw = relFuse(M, tr('Fusion') + ' (' + M.length + ')'); if (nw) relDone(trf('{n} reliefs fusionnés en un seul : « {m} ».', { n: M.length, m: nw.name })); }
 // ----- copie en réseau des reliefs (réglages de Dessin › Copie en réseau : grille ou circulaire)
 function relArray() { const items = relSelItems().filter(i => relGrid[i.id]); if (!items.length) return toast(tr('Sélectionnez d’abord un relief.')); const U = S.ui, b = relBoxOf(items), made = [];
   if (U.arrMode === 'path') return toast(tr('Pour les reliefs, la copie le long d’une courbe n’est pas disponible : utilisez la grille ou le cercle.'));

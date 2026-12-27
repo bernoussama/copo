@@ -897,3 +897,10 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .rep-g{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8)}.rep-g label:not(.chk){display:grid;gap:var(--sp-3)}.rep-g .span2{grid-column:1/-1}
 .rep-tps #repTps{display:grid;gap:var(--sp-3);max-height:180px;overflow:auto;margin-top:var(--sp-4)}
 .tprep{font-style:normal;font:var(--fw-semibold) var(--fs-11) var(--f-mono);color:var(--accent-link);margin-left:var(--sp-6)}
+
+/* 1.751 : sculpture */
+.fwin-sc{width:400px;right:16px;left:auto;top:80px}
+.sc-body{display:grid;gap:var(--sp-10)}.sc-br{display:grid;grid-template-columns:repeat(3,1fr)}
+
+.fwin-env{width:380px;top:96px}.env-body{display:grid;gap:var(--sp-10)}.env-pre{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-6)}
+:is(.env-pre button){background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-5) var(--sp-8);font-weight:var(--fw-medium);cursor:pointer;min-height:28px}.env-pre button:hover{border-color:var(--accent)}
