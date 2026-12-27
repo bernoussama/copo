@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const R = path.resolve(__dirname, '..'), acorn = require(path.join(R, 'lib/acorn.min.js'));
-const FILES = [...fs.readdirSync(path.join(R, 'js')).filter(f => f.endsWith('.js')).map(f => 'js/' + f), 'mcp/server/index.js', ...fs.readdirSync(path.join(R, 'tools')).filter(f => f.endsWith('.js')).map(f => 'tools/' + f)];
+const FILES = [...fs.readdirSync(path.join(R, 'js')).filter(f => f.endsWith('.js')).map(f => 'js/' + f), ...fs.readdirSync(path.join(R, 'data')).filter(f => f.endsWith('.js')).map(f => 'data/' + f), 'mcp/server/index.js', ...fs.readdirSync(path.join(R, 'tools')).filter(f => f.endsWith('.js')).map(f => 'tools/' + f)];
 const TYPES = new Set(['undefined', 'object', 'boolean', 'number', 'string', 'function', 'symbol', 'bigint']);
 const out = [];
 const keyOf = p => p.computed ? null : p.key.type === 'Identifier' ? p.key.name : p.key.type === 'Literal' ? String(p.key.value) : null;

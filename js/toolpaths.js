@@ -605,65 +605,9 @@ function vcOrder(rem, cur) {
 }
 // contour simplifié à 0,01 mm avant le V-carving : les petits zigzags d'un contour décalé ou très découpé (points en double, allers-retours de quelques centièmes) créent des branches parasites de l'axe médian, donc des remontées et descentes inutiles
 function vcSimpShapes(shapes) { return shapes.map(s => { if (!s || !s.closed || !s.pts || s.pts.length < 5) return s; const q = s.pts.map(p => [p[0], p[1], 0]); q.push(q[0]); const r = rdp3(q, 0.01); r.pop(); return r.length >= 3 ? { ...s, pts: r.map(p => [p[0], p[1]]) } : s; }); }
-function buildVcarve(p, tool, shapes, M) {
-  shapes = vcSimpShapes(shapes);
-  const Del = (typeof d3 !== 'undefined' && d3.Delaunay) ? d3.Delaunay : (typeof globalThis !== 'undefined' && globalThis.TestDelaunay);
-  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
-  if (!Del) return buildVcarveRings(p, tool, shapes, M);
-  const h = Math.min(2, Math.max(0.05, +p.vstep || 0.1)), warns = [];
-  const { g, th, flute, maxD: mD } = vcMaxD(p, tool); let maxD = mD; const narrow = [];
-  const S0 = Math.max(0, Math.min(+p.vstart || 0, maxD));
-  const pass = +p.pass > 0 ? +p.pass : (+tool.pass || 0), lv = []; { const n = pass > 0 ? Math.max(1, Math.ceil((maxD - S0) / pass - 1e-6)) : 1; for (let k = 1; k < n; k++) lv.push(S0 + (maxD - S0) * k / n); lv.push(maxD); } // 1.574 : paliers de profondeur égale (4 mm en passes de 1,587 : 3 × 1,333 au lieu de 1,587 + 1,587 + 0,826)
-  const cts = typeof S !== 'undefined' ? vcClrTools(p) : [], ct = cts[cts.length - 1] || null, rc = ct ? ct.dia / 2 : 0;
-  const o = commonOpts(p, tool), fix = l => o.climb ? l : l.slice().reverse();
-  const fstepG = g.rho > 0 ? coneFlatStep(g) : Math.max(0.1, 0.2 * th);
-  /* 1.574 : réglages de l'outil (bibliothèque) : pas de la dernière passe pour le fond plat final, pas latéral pour les fonds des paliers intermédiaires */
-  const stTool = stepBase(tool) * Math.max(0.05, 1 - (+tool.over || 0) / 100), stF = Math.max(0.005, +tool.stepF > 0 ? +tool.stepF : stepFDef(tool));
-  if (p.vChamfer) { // mâle d'incrustation avec dégagement : la fraise en V ne suit que le motif (paroi en pente), à W = profondeur × tan du bord ; le cadre et le fond plat sont laissés au dégagement
-    const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
-    const S1 = Math.max(0, +p.vS0 || 0), W = g.r(maxD), mbc = new MB(M), oc = { ...o, entry: 'plunge' }, ring = d => offLoops(base, d).map(fix);
-    const zs = depthLevels(S1 + maxD, pass > 0 ? pass : S1 + maxD); // paliers depuis la surface, en z réels (pas de décalage de départ ensuite)
-    /* passages étroits (pièces à moins de 2W l'une de l'autre) et coins rentrants : l'anneau à W n'y passe pas et la fraise de dégagement non plus ; on y suit l'axe médian de l'extérieur du motif, à la profondeur donnée par la largeur (comme le V-carve normal du mâle) */
-    const SGb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; SGb.push(a[0], a[1], b[0], b[1]); }
-    const dBb = (x, y) => { let m = Infinity; for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y, d = ex * ex + ey * ey; if (d < m) m = d; } return Math.sqrt(m); };
-    const VXb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], nu = Math.hypot(...u), nv = Math.hypot(...v); VXb.push([b[0], b[1], nu && nv ? Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (nu * nv)))) : Math.PI]); }
-    const gaps = []; if (Del && W > 0.05) { try { for (const cp of comps(cDiffEO(offLoops(base, 2 * W + 1), base))) { const ma = medialAxis([cp.outer, ...cp.holes], h, Del);
-      /* « poils » de l'axe médian : branches qui finissent sur un sommet presque plat du motif (courbe découpée en segments) ; ce n'est ni un passage étroit ni un coin, l'anneau à W suffit */
-      const hairM = c => { const e = [c[0], c[c.length - 1]].find(q => dBb(q[0], q[1]) < 0.05); if (!e) return false; let bd = Infinity, an = Math.PI; for (const v of VXb) { const d = Math.hypot(v[0] - e[0], v[1] - e[1]); if (d < bd) { bd = d; an = v[2]; } } if (!(bd < 0.15 && an > 150 * Math.PI / 180)) return false;
-        let L = 0, R = 0; for (let i = 0; i < c.length; i++) { if (i) L += hyp(c[i - 1], c[i]); R = Math.max(R, dBb(c[i][0], c[i][1])); } return L < 3 * Math.max(0.2, R); };
-      /* vrai passage étroit ou coin rentrant : le point est à égale distance de deux parties du bord qui se font face (pieds écartés de plus de 60°) ; sur une courbe découpée en segments, l'axe médian a des « poils » qui ne touchent qu'un côté */
-      const twoSided = (x, y, r) => { let a0 = null, sp = 0; const lim = r + Math.max(0.02, 0.03 * r); for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y; if (ex * ex + ey * ey > lim * lim) continue; const an = Math.atan2(ey, ex); if (a0 === null) a0 = an; else { let d = Math.abs(an - a0); if (d > Math.PI) d = 2 * Math.PI - d; if (d > sp) sp = d; } } return sp > Math.PI / 3; };
-      for (const c of ma) { if (hairM(c)) continue; let run = []; const flush = () => { if (run.length > 1) gaps.push(rdp3(run, 0.01)); run = []; };
-        for (let i = 0; i < c.length; i++) { const a = i ? c[i - 1] : c[0], b = c[i], n = i ? Math.max(1, Math.ceil(hyp(a, b) / 0.25)) : 1;
-          for (let j = i ? 1 : 0; j <= (i ? n : 0); j++) { const x = a[0] + (b[0] - a[0]) * (i ? j / n : 0), y = a[1] + (b[1] - a[1]) * (i ? j / n : 0), r = dBb(x, y); if (r < 0.97 * W && twoSided(x, y, r)) run.push([x, y, -(S1 + g.h(r))]); else flush(); } }
-        flush(); } } } catch (e) { console.warn('COPO : passages étroits du mâle', e); } }
-    /* 1.692 : morceaux de passage étroit en double (mêmes points, à 0,005 mm près) : plusieurs branches de l'axe médian aboutissent au même coin et donnaient chacune le même morceau,
-       avec sa remontée et sa plongée (Gecko : jusqu'à trois fois au même point) */
-    { const same = (a, b) => a.length === b.length && a.every((q, k) => Math.hypot(q[0] - b[k][0], q[1] - b[k][1]) < 0.005 && Math.abs(q[2] - b[k][2]) < 0.005), keep = [];
-      for (const c of gaps) { const r = c.slice().reverse(); if (!keep.some(k => same(k, c) || same(k, r))) keep.push(c); } gaps.length = 0; gaps.push(...keep); }
-    /* 1.693 : zone par zone. Chaque morceau du motif (anneau de la paroi) est fini, toutes ses passes puis ses passages étroits, avant de passer au plus proche.
-       Avant : la paroi de tous les morceaux à la 1re passe, puis tous les passages étroits, puis tout à la 2e passe… (traversées et remontées en plus) */
-    const emitGaps = (list, z) => { let prevGap = false; // enchaînement sans remonter seulement d'un morceau de passage étroit à un autre (pas depuis la paroi)
-      for (const c of orderNN(list, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
-        const okLat = (A, B, zl) => { for (let k = 0; k <= 6; k++) { const x = A[0] + (B[0] - A[0]) * k / 6, y = A[1] + (B[1] - A[1]) * k / 6; if (zl < -(S1 + g.h(dBb(x, y))) - 1e-3) return false; } return true; }; // le cône reste hors du motif tout le long
-        if (prevGap && mbc.x !== null && mbc.z < -1e-9 && hyp(P[0], cur) < 0.25 && okLat(cur, P[0], Math.max(mbc.z, zz(P[0])))) { /* 1.692 : morceau qui commence à moins de 0,25 mm (plusieurs bouts d'axe médian au fond du même coin) : on y passe sans remonter, à la moins profonde des deux hauteurs ; avant : remontée et plongée pour chacun (Gecko : jusqu'à trois fois au même coin) */
-          const zl = Math.max(mbc.z, zz(P[0])); if (zl > mbc.z + 1e-9) mbc.g1(mbc.x, mbc.y, zl, o.feed); mbc.g1(P[0][0], P[0][1], zl, o.feed); if (zz(P[0]) < zl - 1e-9) mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
-        else { mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
-        for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); prevGap = true; } };
-    const walls = ring(W), G = walls.map(l => ({ l, gaps: [] }));
-    if (!G.length) { for (const z of zs) emitGaps(gaps, z); }
-    else { for (const c of gaps) { const q = c[c.length >> 1]; let bi = 0, bd = Infinity; walls.forEach((l, i) => { const d = hyp(nearestPt(l, q), q); if (d < bd) { bd = d; bi = i; } }); G[bi].gaps.push(c); }
-      const left = G.slice(); while (left.length) { const P0 = mbc.x === null ? [0, 0] : [mbc.x, mbc.y]; let bi = 0, bd = Infinity; left.forEach((g, i) => { const d = Math.min(hyp(nearestPt(g.l, P0), P0), ...g.gaps.map(c => Math.min(hyp(c[0], P0), hyp(c[c.length - 1], P0)))); if (d < bd) { bd = d; bi = i; } });
-        const gz = left.splice(bi, 1)[0]; zs.forEach((z, k) => emitLoop(mbc, gz.l, 0, z, oc, k > 0)); for (const z of zs) emitGaps(gz.gaps, z); } } // passes de la paroi enchaînées sur place (plongée au même point), puis les passages étroits, passe par passe
-    if (rc > 0) { const st = g.rho > 0 ? Math.min(fstepG, Math.max(0.2, 0.4 * W)) : Math.max(fstepC(th), 0.4 * W, 0.2), bb = bbox([{ pts: base.flat() }]), m = W + 4 * rc + 2, box = [[bb.x0 - m, bb.y0 - m], [bb.x1 + m, bb.y0 - m], [bb.x1 + m, bb.y1 + m], [bb.x0 - m, bb.y1 + m]], C = cDiffEO([box], offLoops(base, W));
-      for (const rr of ringsIn(clrLeft(C, rc, st, offLoops(base, W + 2 * rc)), st, fix)) for (const l of rr) emitLoop(mbc, l, 0, -(S1 + maxD), oc, false); } // coins que la fraise de dégagement n'atteint pas
-    mbc.up(M.safeZ); if (!mbc.m.length) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.');
-    return { noShift: true, moves: mbc.m, warns: ct ? [trf('Fonds plats et cadre vidés à la fraise « {n} » (parcours de dégagement) ; la fraise en V ne fait que la paroi du motif.', { n: ct.name })] : [], info: tr('paroi du motif') + ' · ' + zs.length + ' ' + tr(zs.length > 1 ? 'paliers' : 'palier') };
-  }
-  const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
-  const mb = new MB(M); let nCh = 0, deepest = 0, flat = false; const airRegs = [];
-  const fstep = Math.max(0.1, 0.2 * th);
-  for (const cp of orderNN(comps(base), c => centroid(c.outer))) {
+/* buildVcarveComp : partie de buildVcarve (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildVcarveComp(K) {
+  const { Del, M, S0, airRegs, box_deepest, box_flat, box_nCh, cp, ct, fix, fstep, fstepG, g, h, lv, maxD, mb, narrow, o, p, pass, rc, stF, stTool, th, tool } = K;
     const loops = [cp.outer, ...cp.holes];
     const ma = medialAxis(loops, h, Del); let maxR = 0; for (const c of ma) for (const q of c) if (q[2] > maxR) maxR = q[2];
     const SG = []; for (const L of loops) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; SG.push(a[0], a[1], b[0], b[1]); }
@@ -684,7 +628,7 @@ function buildVcarve(p, tool, shapes, M) {
     /* rayon du plus grand cercle inscrit (axe médian) : inutile de décaler le contour (calcul lent) si aucune zone n'est assez large pour un fond plat */
     const offC = new Map(), offAt = d => { if (d > maxR + 2 * h + 0.05) return []; const k = d.toFixed(6); if (!offC.has(k)) offC.set(k, offLoops(loops, -d)); return offC.get(k); };
     const W = g.r(maxD - S0); if (ct && p.airFloor && S0 < 1e-9 && offAt(W).length) airRegs.push(...offLoops(offLoops(offLoops(offAt(W), -rc), rc - 0.02), -(g.r(maxD) + 0.05))); /* 1.692 : là où le dégagement a déjà tout vidé jusqu'au fond, le cône entier de la fraise en V y descend dans le vide */
-    if (offAt(W).length) { flat = true;
+    if (offAt(W).length) { box_flat.v = true;
       if (!ct && !(g.rho > 0) && stF / (2 * th) > 0.5) throw new Error(tr('Une fraise en V pointue ne peut pas vider un fond plat avec ce pas de dernière passe (crêtes de plus de 0,5 mm) : réduisez-le dans la bibliothèque d’outils, ajoutez une fraise de dégagement ou choisissez une fraise javelot ou à bout rond.'));
       if (!ct && maxR / stF > 1500) throw new Error(trf('Fond plat trop large pour le bout de cette fraise ({n} passes) : ajoutez une fraise de dégagement.', { n: Math.round(maxR / fstepG) }));
       if (!ct) { /* longueur de vidage des fonds plats par la pointe seule : au-delà de 400 m, refus (calcul de plusieurs minutes, mémoire saturée) */ let a = 0; for (const l of offAt(W)) { for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]) / 2; }
@@ -734,9 +678,9 @@ function buildVcarve(p, tool, shapes, M) {
           else { if (zl.z > mb.z + 1e-9) mb.g1(mb.x, mb.y, zl.z, o.feed); { const k = mb.m.length; mb.g1(s0[0], s0[1], zl.z, o.feed); if (mb.m.length > k) mb.m[k].lk = 1; } /* liaison : tracée comme un déplacement */ if (s0[2] < zl.z - 1e-9) mb.g1(s0[0], s0[1], s0[2], o.plunge); } }
         else if (!airVia(s0)) { mb.approach(s0[0], s0[1], 0, o.plunge); mb.g1(s0[0], s0[1], s0[2], o.plunge); }
         for (let i = 1; i < c.length; i++) mb.g1(c[i][0], c[i][1], c[i][2], o.feed);
-        for (const q of c) deepest = Math.min(deepest, q[2]);
-        nCh++; };
-    const emitLvlRings = L => { if (!L.rings.length) return; mb.up(M.clearZ); emitRings(mb, L.rings, 0, -L.lvl, { ...o, entry: 'plunge', airPick: airRegs.length && L.lvl >= maxD - 1e-9 ? airRegs : null }, L.frg, tool.dia); deepest = Math.min(deepest, -L.lvl); };
+        for (const q of c) box_deepest.v = Math.min(box_deepest.v, q[2]);
+        box_nCh.v++; };
+    const emitLvlRings = L => { if (!L.rings.length) return; mb.up(M.clearZ); emitRings(mb, L.rings, 0, -L.lvl, { ...o, entry: 'plunge', airPick: airRegs.length && L.lvl >= maxD - 1e-9 ? airRegs : null }, L.frg, tool.dia); box_deepest.v = Math.min(box_deepest.v, -L.lvl); };
     /* 2) avec fraise de dégagement (ou sans fond plat) : chaque coin, chaque branche, nettoyé sur tous ses paliers d'un coup, puis les contours (parois) palier par palier ;
           sinon, palier par palier : anneaux puis axe médian (les anneaux vident d'abord le fond plat) */
     /* 2) palier par palier : avec fraise de dégagement (fond déjà vidé), d'abord les coins et les branches de l'axe médian, puis le contour (paroi) de ce palier ;
@@ -761,9 +705,71 @@ function buildVcarve(p, tool, shapes, M) {
       for (const c of rest) { const r = c.slice().reverse(); if (!rest2.some(k => same(k, c) || same(k, r))) rest2.push(c); }
       if (!ct) doW(); for (const c of vcOrder(rest2, mb.x === null ? [0, 0] : [mb.x, mb.y])) emitChain(c, L.lvl, L.prev); if (ct) doW(); }
   }
-  if (!nCh && !mb.m.some(m => m.z < -1e-6)) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.'); // une forme ronde n'a pas d'axe médian (pas de coins) : seulement des anneaux
+/* buildVcarveChamfer : partie de buildVcarve (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildVcarveChamfer(K) {
+  const { Del, M, ct, fix, fstepG, g, h, maxD, o, p, pass, rc, shapes, th } = K; // mâle d'incrustation avec dégagement : la fraise en V ne suit que le motif (paroi en pente), à W = profondeur × tan du bord ; le cadre et le fond plat sont laissés au dégagement
+    const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+    const S1 = Math.max(0, +p.vS0 || 0), W = g.r(maxD), mbc = new MB(M), oc = { ...o, entry: 'plunge' }, ring = d => offLoops(base, d).map(fix);
+    const zs = depthLevels(S1 + maxD, pass > 0 ? pass : S1 + maxD); // paliers depuis la surface, en z réels (pas de décalage de départ ensuite)
+    /* passages étroits (pièces à moins de 2W l'une de l'autre) et coins rentrants : l'anneau à W n'y passe pas et la fraise de dégagement non plus ; on y suit l'axe médian de l'extérieur du motif, à la profondeur donnée par la largeur (comme le V-carve normal du mâle) */
+    const SGb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; SGb.push(a[0], a[1], b[0], b[1]); }
+    const dBb = (x, y) => { let m = Infinity; for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y, d = ex * ex + ey * ey; if (d < m) m = d; } return Math.sqrt(m); };
+    const VXb = []; for (const L of base) for (let i = 0; i < L.length; i++) { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], nu = Math.hypot(...u), nv = Math.hypot(...v); VXb.push([b[0], b[1], nu && nv ? Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (nu * nv)))) : Math.PI]); }
+    const gaps = []; if (Del && W > 0.05) { try { for (const cp of comps(cDiffEO(offLoops(base, 2 * W + 1), base))) { const ma = medialAxis([cp.outer, ...cp.holes], h, Del);
+      /* « poils » de l'axe médian : branches qui finissent sur un sommet presque plat du motif (courbe découpée en segments) ; ce n'est ni un passage étroit ni un coin, l'anneau à W suffit */
+      const hairM = c => { const e = [c[0], c[c.length - 1]].find(q => dBb(q[0], q[1]) < 0.05); if (!e) return false; let bd = Infinity, an = Math.PI; for (const v of VXb) { const d = Math.hypot(v[0] - e[0], v[1] - e[1]); if (d < bd) { bd = d; an = v[2]; } } if (!(bd < 0.15 && an > 150 * Math.PI / 180)) return false;
+        let L = 0, R = 0; for (let i = 0; i < c.length; i++) { if (i) L += hyp(c[i - 1], c[i]); R = Math.max(R, dBb(c[i][0], c[i][1])); } return L < 3 * Math.max(0.2, R); };
+      /* vrai passage étroit ou coin rentrant : le point est à égale distance de deux parties du bord qui se font face (pieds écartés de plus de 60°) ; sur une courbe découpée en segments, l'axe médian a des « poils » qui ne touchent qu'un côté */
+      const twoSided = (x, y, r) => { let a0 = null, sp = 0; const lim = r + Math.max(0.02, 0.03 * r); for (let i = 0; i < SGb.length; i += 4) { const ax = SGb[i], ay = SGb[i + 1], dx = SGb[i + 2] - ax, dy = SGb[i + 3] - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + t * dx - x, ey = ay + t * dy - y; if (ex * ex + ey * ey > lim * lim) continue; const an = Math.atan2(ey, ex); if (a0 === null) a0 = an; else { let d = Math.abs(an - a0); if (d > Math.PI) d = 2 * Math.PI - d; if (d > sp) sp = d; } } return sp > Math.PI / 3; };
+      for (const c of ma) { if (hairM(c)) continue; let run = []; const flush = () => { if (run.length > 1) gaps.push(rdp3(run, 0.01)); run = []; };
+        for (let i = 0; i < c.length; i++) { const a = i ? c[i - 1] : c[0], b = c[i], n = i ? Math.max(1, Math.ceil(hyp(a, b) / 0.25)) : 1;
+          for (let j = i ? 1 : 0; j <= (i ? n : 0); j++) { const x = a[0] + (b[0] - a[0]) * (i ? j / n : 0), y = a[1] + (b[1] - a[1]) * (i ? j / n : 0), r = dBb(x, y); if (r < 0.97 * W && twoSided(x, y, r)) run.push([x, y, -(S1 + g.h(r))]); else flush(); } }
+        flush(); } } } catch (e) { console.warn('COPO : passages étroits du mâle', e); } }
+    /* 1.692 : morceaux de passage étroit en double (mêmes points, à 0,005 mm près) : plusieurs branches de l'axe médian aboutissent au même coin et donnaient chacune le même morceau,
+       avec sa remontée et sa plongée (Gecko : jusqu'à trois fois au même point) */
+    { const same = (a, b) => a.length === b.length && a.every((q, k) => Math.hypot(q[0] - b[k][0], q[1] - b[k][1]) < 0.005 && Math.abs(q[2] - b[k][2]) < 0.005), keep = [];
+      for (const c of gaps) { const r = c.slice().reverse(); if (!keep.some(k => same(k, c) || same(k, r))) keep.push(c); } gaps.length = 0; gaps.push(...keep); }
+    /* 1.693 : zone par zone. Chaque morceau du motif (anneau de la paroi) est fini, toutes ses passes puis ses passages étroits, avant de passer au plus proche.
+       Avant : la paroi de tous les morceaux à la 1re passe, puis tous les passages étroits, puis tout à la 2e passe… (traversées et remontées en plus) */
+    const emitGaps = (list, z) => { let prevGap = false; // enchaînement sans remonter seulement d'un morceau de passage étroit à un autre (pas depuis la paroi)
+      for (const c of orderNN(list, (c, cur) => hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c[0] : c[c.length - 1], mbc.x === null ? [0, 0] : [mbc.x, mbc.y])) { const cur = [mbc.x, mbc.y], P = hyp(c[0], cur) <= hyp(c[c.length - 1], cur) ? c : c.slice().reverse(), zz = q => Math.max(z, q[2]);
+        const okLat = (A, B, zl) => { for (let k = 0; k <= 6; k++) { const x = A[0] + (B[0] - A[0]) * k / 6, y = A[1] + (B[1] - A[1]) * k / 6; if (zl < -(S1 + g.h(dBb(x, y))) - 1e-3) return false; } return true; }; // le cône reste hors du motif tout le long
+        if (prevGap && mbc.x !== null && mbc.z < -1e-9 && hyp(P[0], cur) < 0.25 && okLat(cur, P[0], Math.max(mbc.z, zz(P[0])))) { /* 1.692 : morceau qui commence à moins de 0,25 mm (plusieurs bouts d'axe médian au fond du même coin) : on y passe sans remonter, à la moins profonde des deux hauteurs ; avant : remontée et plongée pour chacun (Gecko : jusqu'à trois fois au même coin) */
+          const zl = Math.max(mbc.z, zz(P[0])); if (zl > mbc.z + 1e-9) mbc.g1(mbc.x, mbc.y, zl, o.feed); mbc.g1(P[0][0], P[0][1], zl, o.feed); if (zz(P[0]) < zl - 1e-9) mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
+        else { mbc.approach(P[0][0], P[0][1], 0, o.plunge); mbc.g1(P[0][0], P[0][1], zz(P[0]), o.plunge); }
+        for (let k = 1; k < P.length; k++) mbc.g1(P[k][0], P[k][1], zz(P[k]), o.feed); prevGap = true; } };
+    const walls = ring(W), G = walls.map(l => ({ l, gaps: [] }));
+    if (!G.length) { for (const z of zs) emitGaps(gaps, z); }
+    else { for (const c of gaps) { const q = c[c.length >> 1]; let bi = 0, bd = Infinity; walls.forEach((l, i) => { const d = hyp(nearestPt(l, q), q); if (d < bd) { bd = d; bi = i; } }); G[bi].gaps.push(c); }
+      const left = G.slice(); while (left.length) { const P0 = mbc.x === null ? [0, 0] : [mbc.x, mbc.y]; let bi = 0, bd = Infinity; left.forEach((g, i) => { const d = Math.min(hyp(nearestPt(g.l, P0), P0), ...g.gaps.map(c => Math.min(hyp(c[0], P0), hyp(c[c.length - 1], P0)))); if (d < bd) { bd = d; bi = i; } });
+        const gz = left.splice(bi, 1)[0]; zs.forEach((z, k) => emitLoop(mbc, gz.l, 0, z, oc, k > 0)); for (const z of zs) emitGaps(gz.gaps, z); } } // passes de la paroi enchaînées sur place (plongée au même point), puis les passages étroits, passe par passe
+    if (rc > 0) { const st = g.rho > 0 ? Math.min(fstepG, Math.max(0.2, 0.4 * W)) : Math.max(fstepC(th), 0.4 * W, 0.2), bb = bbox([{ pts: base.flat() }]), m = W + 4 * rc + 2, box = [[bb.x0 - m, bb.y0 - m], [bb.x1 + m, bb.y0 - m], [bb.x1 + m, bb.y1 + m], [bb.x0 - m, bb.y1 + m]], C = cDiffEO([box], offLoops(base, W));
+      for (const rr of ringsIn(clrLeft(C, rc, st, offLoops(base, W + 2 * rc)), st, fix)) for (const l of rr) emitLoop(mbc, l, 0, -(S1 + maxD), oc, false); } // coins que la fraise de dégagement n'atteint pas
+    mbc.up(M.safeZ); if (!mbc.m.length) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.');
+    return { noShift: true, moves: mbc.m, warns: ct ? [trf('Fonds plats et cadre vidés à la fraise « {n} » (parcours de dégagement) ; la fraise en V ne fait que la paroi du motif.', { n: ct.name })] : [], info: tr('paroi du motif') + ' · ' + zs.length + ' ' + tr(zs.length > 1 ? 'paliers' : 'palier') };
+  }
+function buildVcarve(p, tool, shapes, M) {
+  shapes = vcSimpShapes(shapes);
+  const Del = (typeof d3 !== 'undefined' && d3.Delaunay) ? d3.Delaunay : (typeof globalThis !== 'undefined' && globalThis.TestDelaunay);
+  if (tool.type !== 'v') throw new Error('Le V-carving demande une fraise en V.');
+  if (!Del) return buildVcarveRings(p, tool, shapes, M);
+  const h = Math.min(2, Math.max(0.05, +p.vstep || 0.1)), warns = [];
+  const { g, th, flute, maxD: mD } = vcMaxD(p, tool); let maxD = mD; const narrow = [];
+  const S0 = Math.max(0, Math.min(+p.vstart || 0, maxD));
+  const pass = +p.pass > 0 ? +p.pass : (+tool.pass || 0), lv = []; { const n = pass > 0 ? Math.max(1, Math.ceil((maxD - S0) / pass - 1e-6)) : 1; for (let k = 1; k < n; k++) lv.push(S0 + (maxD - S0) * k / n); lv.push(maxD); } // 1.574 : paliers de profondeur égale (4 mm en passes de 1,587 : 3 × 1,333 au lieu de 1,587 + 1,587 + 0,826)
+  const cts = typeof S !== 'undefined' ? vcClrTools(p) : [], ct = cts[cts.length - 1] || null, rc = ct ? ct.dia / 2 : 0;
+  const o = commonOpts(p, tool), fix = l => o.climb ? l : l.slice().reverse();
+  const fstepG = g.rho > 0 ? coneFlatStep(g) : Math.max(0.1, 0.2 * th);
+  /* 1.574 : réglages de l'outil (bibliothèque) : pas de la dernière passe pour le fond plat final, pas latéral pour les fonds des paliers intermédiaires */
+  const stTool = stepBase(tool) * Math.max(0.05, 1 - (+tool.over || 0) / 100), stF = Math.max(0.005, +tool.stepF > 0 ? +tool.stepF : stepFDef(tool));
+  if (p.vChamfer) { return buildVcarveChamfer({ Del, M, ct, fix, fstepG, g, h, maxD, o, p, pass, rc, shapes, th }); }
+  const base = baseLoops(shapes); if (!base.length) throw new Error('Sélectionnez au moins une forme fermée.');
+  const mb = new MB(M); let box_nCh = { v: 0 }, box_deepest = { v: 0 }, box_flat = { v: false }; const airRegs = [];
+  const fstep = Math.max(0.1, 0.2 * th);
+  for (const cp of orderNN(comps(base), c => centroid(c.outer))) { buildVcarveComp({ Del, M, S0, airRegs, box_deepest, box_flat, box_nCh, cp, ct, fix, fstep, fstepG, g, h, lv, maxD, mb, narrow, o, p, pass, rc, stF, stTool, th, tool }); }
+  if (!box_nCh.v && !mb.m.some(m => m.z < -1e-6)) throw new Error('Formes trop petites pour cette précision : réduisez la valeur.'); // une forme ronde n'a pas d'axe médian (pas de coins) : seulement des anneaux
   if (narrow.length) warns.push(trf('{n} zone(s) plus étroite(s) que le bout de la fraise (Ø {w} mm) : non usinée(s), en rouge dans la vue 2D.', { n: narrow.length, w: fr(2 * g.rho, 2) }));
-  if (flat) warns.push(ct ? trf('Fonds plats vidés à la fraise « {n} » (parcours de dégagement).', { n: ct.name }) : maxD < flute - 1e-9 ? 'Fond plat à ' + maxD.toFixed(2).replace('.', ',') + ' mm (profondeur max demandée).' : 'Fond plat imposé par la taille de la fraise (' + flute.toFixed(1).replace('.', ',') + ' mm max).');
+  if (box_flat.v) warns.push(ct ? trf('Fonds plats vidés à la fraise « {n} » (parcours de dégagement).', { n: ct.name }) : maxD < flute - 1e-9 ? 'Fond plat à ' + maxD.toFixed(2).replace('.', ',') + ' mm (profondeur max demandée).' : 'Fond plat imposé par la taille de la fraise (' + flute.toFixed(1).replace('.', ',') + ' mm max).');
   mb.up(M.safeZ);
   /* 1.692 : descentes dans le vide (point 3, Gecko) : le parcours de dégagement, placé AVANT celui-ci dans la liste (vérifié par le programme, sinon rien ne change), a vidé le fond plat jusqu'à la profondeur maximale.
      Une plongée qui commence au-dessus du brut, à un endroit où tout le cône de la fraise reste dans cette zone vidée, descend à la vitesse d'avance jusqu'à 0,5 mm du fond, puis plonge à la vitesse de plongée.
@@ -776,7 +782,7 @@ function buildVcarve(p, tool, shapes, M) {
       else out.push(m);
       px = nx; py = ny; pz = nz; }
     mb.m = out; if (nAir) warns.push(trf('{n} descentes à la vitesse d’avance dans les zones déjà vidées par le dégagement (plongée lente sur les 0,5 derniers mm) : usinez le dégagement avant ce parcours.', { n: nAir })); }
-  return { narrow, moves: mb.m, warns, info: 'axe médian' + (lv.length > 1 ? ' · ' + lv.length + ' paliers' : '') + (S0 > 0 ? ' · départ ' + S0.toFixed(2).replace('.', ',') + ' mm' : '') + ' · prof. max ' + (-deepest).toFixed(2).replace('.', ',') + ' mm' };
+  return { narrow, moves: mb.m, warns, info: 'axe médian' + (lv.length > 1 ? ' · ' + lv.length + ' paliers' : '') + (S0 > 0 ? ' · départ ' + S0.toFixed(2).replace('.', ',') + ' mm' : '') + ' · prof. max ' + (-box_deepest.v).toFixed(2).replace('.', ',') + ' mm' };
 }
 // parcours de dégagement lié à un V-carve : poche à la fraise droite dans les zones où le V atteint sa profondeur maximale
 function vcClrIds(p) { return (p.clrTools && p.clrTools.length ? p.clrTools.slice() : p.clrTool ? [p.clrTool] : []); }
@@ -1016,6 +1022,261 @@ function buildRot3d(p, tool, M) {
   if (fin && p.rlFStrat && p.rlFStrat !== 'raster') warns.push(tr('Autour de l’axe : la finition se fait en lignes le long de l’axe (stratégie choisie ignorée).'));
   return { moves: mb.m, warns, info, stats: { min: rmin - Rs } };
 }
+/* buildReliefEbauche : partie de buildRelief (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildReliefEbauche(K) {
+  const { Bm, D, Lmax, M, N, bound, box_nl, box_nlev, box_nlift, c, cx, cy, feed, floor, hc, inB, isoSmooth, lines, link, mb, nx, ny, p, rampL, sample, simp, tool, zAt } = K;
+    const allow = Math.max(0, +p.rlAllow || 0), pass = Math.max(0.05, +p.pass > 0 ? +p.pass : (+tool.pass || D / 2)), L = lines(+p.rlAng || 0);
+    /* 1.673 (ébauche de l'œuf) : lignes gardées ligne par ligne (k = rang de la ligne), points dans le sens croissant de t, pour l'ordre par zones ci-dessous */
+    const rowsK = L.map(ln => ln.sp.map(([t0, t1]) => sample(ln, Math.min(t0, t1), Math.max(t0, t1)).map(q => [q[0], q[1], Math.min(0, q[2] + allow)])));
+    let zmin = 0; for (const r of rowsK) for (const P of r) for (const q of P) if (q[2] < zmin) zmin = q[2];
+    const tOf = (k, q) => (q[0] - L[k].A[0]) * L[k].u[0] + (q[1] - L[k].A[1]) * L[k].u[1];
+    /* ordre par zones (balayage en « boustrophédon ») : les tronçons des lignes voisines qui se recouvrent un à un forment une zone (au-dessus de l'œuf, à gauche,
+       à droite, en dessous…) ; chaque zone est faite en entier en zigzag, ligne après ligne, avant la suivante (la plus proche). Chaque passe longe la précédente :
+       la fraise ne prend que le pas latéral, sauf à la première passe d'une zone. Avant : tronçon le plus proche à chaque fois, la fraise sautait d'une zone à
+       l'autre, taillait en pleine largeur en laissant une bande, et revenait la prendre. */
+    const zoneOrder = (perK, from) => { const cells = []; let prev = [];
+      perK.forEach((runs, k) => { const cur = runs.map(P => ({ P, k, a: tOf(k, P[0]), b: tOf(k, P[P.length - 1]), cell: null })); const ov = (x, y) => Math.min(x.b, y.b) - Math.max(x.a, y.a) > -1e-6;
+        for (const r of cur) { const up = prev.filter(q => ov(q, r)); if (up.length === 1 && cur.filter(q => ov(q, up[0])).length === 1 && prev.length && up[0].cell.last === k - 1) { r.cell = up[0].cell; r.cell.runs.push(r); r.cell.last = k; } else { r.cell = { runs: [r], last: k }; cells.push(r.cell); } }
+        prev = cur; });
+      const out = []; let at = from; const left = new Set(cells);
+      while (left.size) { let best = null;
+        for (const C of left) for (const rev of [false, true]) { const R0 = rev ? C.runs[C.runs.length - 1] : C.runs[0]; for (const fl of [false, true]) { const q = fl ? R0.P[R0.P.length - 1] : R0.P[0], d = at ? Math.hypot(q[0] - at[0], q[1] - at[1]) : (rev || fl ? 1 : 0) + R0.k * 1e-3; if (!best || d < best.d) best = { d, C, rev, fl }; } }
+        left.delete(best.C); const seq = best.rev ? best.C.runs.slice().reverse() : best.C.runs;
+        seq.forEach((r, i) => { let P = r.P; if (i === 0 ? best.fl : Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]) < Math.hypot(P[0][0] - at[0], P[0][1] - at[1])) P = P.slice().reverse(); out.push(P); at = P[P.length - 1]; }); }
+      return out; };
+    /* 1.639 : contour à chaque niveau, au ras de la matière (relief plus surépaisseur), après les lignes parallèles. Les lignes seules ratent une bande libre plus étroite
+       que le pas latéral là où elles la longent : au pied d'une sphère (bande de 0,5 mm autour d'elle), sur les côtés parallèles aux lignes, la fraise ne descendait
+       pas et laissait 7 à 12 mm de matière au-dessus du joint (là où il n'y a pas de pont) */
+    const outerC = bound !== 'stock', inBn = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); const VL = new Float32Array(N), tolC = Math.max(0.02, allow * 0.5); { const lowV = zmin - 1e3; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; VL[q] = Bm[q] ? Math.min(0, Math.max(floor, hc(i, j)) + allow) : outerC ? 0 : lowV; } } /* 1.683 : hors de la limite, brut entier (0) : le contour de chaque niveau longe aussi le bord de la limite (détourage extérieur) */
+    const zMat = (x, y) => Math.min(0, Math.max(floor, zAt(x, y)) + allow);
+    const levelLoops = zk => { const out = [], ds = Math.max(0.05, Math.min(0.5, c)), climb = p.rlDir !== 'conv';
+      for (const pl0 of isoLines(VL, Bm, nx, ny, cx, cy, zk)) { if (pl0.length < 3) continue; const closed = Math.hypot(pl0[0][0] - pl0[pl0.length - 1][0], pl0[0][1] - pl0[pl0.length - 1][1]) < 1e-6;
+        const sm = isoSmooth(pl0, closed), P = []; for (let k = 0; k + 1 < sm.length; k++) { const A = sm[k], B = sm[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } if (sm.length) P.push(sm[sm.length - 1].slice(0, 2));
+        // points gardés : dans la limite, et la fraise au niveau ne mord pas la matière (au-delà de la tolérance) ; sinon le contour est coupé là
+        const ok = P.map(q => (outerC ? inBn(q[0], q[1]) : inB(q[0], q[1])) && zMat(q[0], q[1]) <= zk + tolC); let st0 = 0; if (closed) { const k = ok.indexOf(false); if (k > 0) st0 = k; }
+        const Q = closed && st0 ? [...P.slice(st0, P.length - 1), ...P.slice(0, st0 + 1)] : P, okQ = closed && st0 ? [...ok.slice(st0, ok.length - 1), ...ok.slice(0, st0 + 1)] : ok;
+        let cur = []; const flush = () => { let L = 0; for (let k = 1; k < cur.length; k++) L += Math.hypot(cur[k][0] - cur[k - 1][0], cur[k][1] - cur[k - 1][1]); if (cur.length >= 2 && L > Math.max(1, D * 0.5)) out.push(cur); cur = []; };
+        for (let k = 0; k < Q.length; k++) { if (okQ[k]) cur.push([Q[k][0], Q[k][1], zk]); else flush(); } flush(); }
+      // sens : avalant = matière à droite de l'outil (comme la finition en niveaux Z)
+      return out.map(pl => { let m = 0; while (m + 1 < pl.length && Math.hypot(pl[m + 1][0] - pl[m][0], pl[m + 1][1] - pl[m][1]) < 1e-6) m++; const A = pl[m], B = pl[Math.min(pl.length - 1, m + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = Math.max(cx, 0.1);
+        const left = zMat((A[0] + B[0]) / 2 - (B[1] - A[1]) / L * e, (A[1] + B[1]) / 2 + (B[0] - A[0]) / L * e) > zk; return left === climb ? pl.slice().reverse() : pl; }); };
+    // contours d'un niveau enchaînés au plus proche ; une boucle fermée commence au point le plus proche de la fraise
+    const eachLoop = (zk, from, go) => { const Ls = levelLoops(zk); let at = from;
+      while (Ls.length) { let bi = 0, bd = Infinity; Ls.forEach((pl, k) => { const d = at ? Math.hypot(pl[0][0] - at[0], pl[0][1] - at[1]) : 0; if (d < bd) { bd = d; bi = k; } }); let pl = Ls.splice(bi, 1)[0];
+        const cl = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < Math.max(0.6, c * 1.5); if (cl && at) { let bj = 0, bd2 = Infinity; for (let k = 0; k < pl.length - 1; k++) { const d = Math.hypot(pl[k][0] - at[0], pl[k][1] - at[1]); if (d < bd2) { bd2 = d; bj = k; } } if (bj) pl = [...pl.slice(bj, pl.length - 1), ...pl.slice(0, bj + 1)]; }
+        go(simp(pl)); at = pl[pl.length - 1]; box_nl.v++; } return at; };
+    for (let z = -pass; z > zmin - pass + 1e-6; z -= pass) {
+      const zk = Math.max(z, zmin), zPrev = zk + pass; box_nlev.v++;
+      if (p.rlRStrat === 'raster') { // balayage 3D : chaque ligne suit la surface (plus surépaisseur) sans descendre sous le niveau
+        const zr = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let last = null;
+        for (const P of zoneOrder(rowsK.map(r => r.filter(P => P.some(q => q[2] < zk - 1e-6))), null)) { box_nl.v++; const f0 = [P[0][0], P[0][1], Math.max(zk, P[0][2])]; link(last, f0, zr, Math.min(0, zPrev), rampL > 0 ? P.map(q => [q[0], q[1], Math.max(zk, q[2])]) : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], Math.max(zk, P[i][2]), feed); last = [P[P.length - 1][0], P[P.length - 1][1], Math.max(zk, P[P.length - 1][2])]; }
+        last = eachLoop(zk, last, P => { link(last, P[0], zr, Math.min(0, zPrev), rampL > 0 ? P : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; });
+        mb.up(M.clearZ);
+        if (zk <= zmin) break; continue;
+      }
+      // niveaux Z : la fraise reste à plat au niveau ; là où le relief (plus surépaisseur) dépasse, elle s'arrête, remonte juste au-dessus de la matière et redescend plus loin
+      const zrz = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let lastR = null;
+      const topAt = (x, y) => { if (!inB(x, y)) return 0; /* 1.682 : hors de la limite, le brut n'est pas entamé (avant : passage au-dessus du niveau précédent seulement, en plein brut) */ const s2 = Math.min(0, zAt(x, y) + allow); if (s2 < zk - 1e-6) return zPrev; return Math.min(0, Math.max(zPrev, -pass * Math.floor(-s2 / pass + 1e-9))); }; // haut de la matière restante (déjà vidé jusqu'au niveau précédent)
+      const zlink = (from, to, run) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(1, Math.ceil(L / c)); let ok = L <= Lmax, hm = Math.max(zPrev, from[2]);
+        for (let i = 1; i < n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; if (ok && (!inB(x, y) || zAt(x, y) + allow > zk + Math.max(0.02, allow * 0.5))) ok = false; hm = Math.max(hm, topAt(x, y)); }
+        if (ok) { mb.g1(to[0], to[1], to[2], feed); return; } const h = Math.min(M.clearZ, hm + 1); mb.up(h); mb.lift = () => h; link(null, to, zrz, Math.min(0, zPrev), run); mb.lift = null; box_nlift.v++; };
+      // tronçons où la surface (plus surépaisseur) est sous le niveau, coupés dès qu'elle dépasse ; puis enchaînés au plus proche (zigzag sur le même niveau, sans remonter)
+      const perK = rowsK.map(r => { const out = []; for (const P of r) { let run = null; for (const q of P) { if (q[2] < zk - 1e-6) (run = run || []).push([q[0], q[1], zk]); else { if (run && run.length >= 2) out.push(run); run = null; } } if (run && run.length >= 2) out.push(run); } return out; });
+      const tolZ = Math.max(0.02, allow * 0.5), direct = (a, b) => { const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 > Lmax) return false; const n = Math.max(1, Math.ceil(L2 / c)); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (!inB(x, y) || zAt(x, y) + allow > zk + tolZ) return false; } return true; };
+      /* passage à la ligne voisine sans remonter : en biais si possible, sinon en escalier (le long d'une des deux lignes puis à travers), qui reste dans la limite au bord */
+      const uu = L.length ? L[0].u : [1, 0], step2 = (E, S) => { if (direct(E, S)) return [S]; const dt = (S[0] - E[0]) * uu[0] + (S[1] - E[1]) * uu[1];
+        const V1 = [S[0] - uu[0] * dt, S[1] - uu[1] * dt, zk], V2 = [E[0] + uu[0] * dt, E[1] + uu[1] * dt, zk];
+        for (const V of [V1, V2]) if (inB(V[0], V[1]) && zAt(V[0], V[1]) + allow <= zk + tolZ && direct(E, V) && direct(V, S)) return [V, S]; return null; }; /* 1.682 : le coin de l'escalier est vérifié lui aussi */
+      for (const run of zoneOrder(perK, lastR)) { box_nl.v++; const st = lastR && step2(lastR, run[0]);
+        if (st) for (const q of st) mb.g1(q[0], q[1], q[2], feed); else if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
+        for (let i = 1; i < run.length; i++) mb.g1(run[i][0], run[i][1], run[i][2], feed); lastR = run[run.length - 1];
+      }
+      lastR = eachLoop(zk, lastR, P => { if (lastR) zlink(lastR, P[0], P); else link(null, P[0], zrz, Math.min(0, zPrev), P); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); lastR = P[P.length - 1]; });
+      if (zk <= zmin) break;
+    }
+  }
+/* buildReliefAlong : partie de buildRelief (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildReliefAlong(K) {
+  const { D, bound, box_nl, c, fc, feed, floor, inB, its, link, mb, p, simp, step, under, zAt, zSurf } = K;
+    // balayage le long du relief (extrusion, lissage) : chaque passe garde la même place sur le profil et suit le rail ; écart entre passes = pas mesuré sur la surface
+    const exA = bound === 'model' ? (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0) : null; /* limite « modèle » : bornes des passes calculées exactement sur le profil (pas de coupure en escalier par la grille) */
+    const PL = relAlongPasses(its.filter(i => relFace(i) === fc), fc === 2, (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), step, D, exA);
+    if (!PL.length) throw new Error(tr('« Le long du relief » : aucun relief fait par extrusion ou lissage parmi les reliefs usinés. Choisissez « Angle ».'));
+    const runs = [];
+    const runPi = []; for (let pi = 0; pi < PL.length; pi++) { const pl = PL[pi]; let cur = []; const put = () => { if (cur.length >= 2) { runs.push(simp(cur)); runPi.push(pi); } cur = []; };
+      for (let k = 0; k + 1 < pl.length; k++) { const A = pl[k], B = pl[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / c)); for (let s2 = k ? 1 : 0; s2 <= n; s2++) { const x = A[0] + (B[0] - A[0]) * s2 / n, y = A[1] + (B[1] - A[1]) * s2 / n; if (exA !== null || inB(x, y)) cur.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); else put(); } } put(); }
+    /* 1.708 (issue 8) : ordre des passes par hauteur, de la plus haute à la plus basse (comme des niveaux Z), et au plus proche entre passes de même hauteur.
+       Avant : au plus proche de l'origine, la 1re passe pouvait être au fond (chanfrein en V : au fond du V) et creuser toute la profondeur d'un coup, la fraise risquait de casser.
+       Maintenant chaque passe n'enlève que la tranche sous les passes voisines déjà faites. */
+    const zMean = runs.map(P => P.reduce((a, q) => a + q[2], 0) / P.length), tolZ = Math.max(0.05, Math.min(0.3, step * 0.2)), zPL = PL.map(() => -Infinity), doneP = new Uint8Array(PL.length);
+    { const sm = PL.map(() => [0, 0]); runs.forEach((P, k) => { sm[runPi[k]][0] += zMean[k] * P.length; sm[runPi[k]][1] += P.length; }); sm.forEach((a, i) => { if (a[1]) zPL[i] = a[0] / a[1]; }); }
+    /* une passe est prête si sa voisine plus haute sur le profil est faite (ou si c'est un sommet du profil) : un V se fait bord puis fond, un côté après l'autre ; un jonc, le haut puis chaque flanc */
+    /* 1.729 (issue 8) : prête aussi si une voisine est faite, même plus basse : on remonte l'autre flanc d'un creux sans repartir du haut */
+    const ready = pi => { const a = pi > 0 ? zPL[pi - 1] : -Infinity, b = pi + 1 < PL.length ? zPL[pi + 1] : -Infinity, z = zPL[pi]; return (a <= z + tolZ && b <= z + tolZ) || (pi > 0 && doneP[pi - 1]) || (pi + 1 < PL.length && doneP[pi + 1]); };
+    const used = new Uint8Array(runs.length); let last = null;
+    for (let left = runs.length; left > 0; left--) { let bi = -1, bd = Infinity, rv = false; const at = last || [0, 0]; const lastPi = last ? runPi[used.lastK] : -9; let cand = []; for (let k = 0; k < runs.length; k++) if (!used[k] && ready(runPi[k])) cand.push(k); if (!cand.length) for (let k = 0; k < runs.length; k++) if (!used[k]) cand.push(k);
+      { const nb = cand.filter(k => Math.abs(runPi[k] - lastPi) <= 1); if (nb.length) cand = nb; else { let zt = -Infinity; for (const k of cand) if (zMean[k] > zt) zt = zMean[k]; cand = cand.filter(k => zMean[k] >= zt - tolZ); } }
+      for (const k of cand) { const P = runs[k], d0 = Math.hypot(P[0][0] - at[0], P[0][1] - at[1]), d1 = Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]); if (d0 < bd) { bd = d0; bi = k; rv = false; } if (d1 < bd) { bd = d1; bi = k; rv = true; } }
+      used[bi] = 1; used.lastK = bi; doneP[runPi[bi]] = 1; const P = rv ? runs[bi].slice().reverse() : runs[bi]; box_nl.v++; if (last && exA !== null && bd <= Math.max(3 * step, D) && (() => { const lo = Math.min(last[2], P[0][2]) - 0.05, n = Math.max(1, Math.ceil(bd / c)); for (let i = 1; i < n; i++) if (zSurf(last[0] + (P[0][0] - last[0]) * i / n, last[1] + (P[0][1] - last[1]) * i / n) < lo) return false; return true; })()) { /* 1.708 : on ne glisse pas à travers un creux pas encore usiné (fond du V) : on remonte */ const n = Math.max(1, Math.ceil(bd / c)); for (let i = 1; i <= n; i++) { const x = last[0] + (P[0][0] - last[0]) * i / n, y = last[1] + (P[0][1] - last[1]) * i / n; mb.g1(x, y, i === n ? P[0][2] : zSurf(x, y), feed); } } /* passe voisine au bout de la moulure : on y glisse sur la surface, sans remonter */ else link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
+  }
+/* buildReliefWaterline : partie de buildRelief (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildReliefWaterline(K) {
+  const { Bm, D, M, N, TR, box_nl, box_nlev, c, cx, cy, feed, floor, hc, inB, mb, nx, ny, p, plunge, simp, step, warns, zAt } = K;
+    // finition à niveau Z constant (waterline) : courbes de niveau de la hauteur de l'outil posé (hc), de haut en bas ; la fraise tourne à Z fixe
+    // et ne descend jamais sous la surface (Z relevé au point exact si besoin) ; liaisons : remontée juste au-dessus du relief
+    const V = new Float32Array(N).fill(floor); let vmax = floor; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; V[q] = Math.max(floor, Math.min(0, hc(i, j))); if (V[q] > vmax) vmax = V[q]; }
+    // niveaux adaptés : écart vertical = pas latéral, resserré là où deux courbes voisines s'écartent trop à plat (dessus arrondi, pentes douces)
+    const zConst = p.rlZMode === 'const', dz = zConst && +p.rlZStep > 0 ? Math.max(0.02, +p.rlZStep) : step, isoAt = new Map(), iso = z => { if (!isoAt.has(z)) isoAt.set(z, isoLines(V, Bm, nx, ny, cx, cy, z)); return isoAt.get(z); };
+    const smp = (pl, z) => { const o = []; for (const l of pl) { const st2 = Math.max(1, Math.floor(l.length / 60)); for (let k = 0; k < l.length; k += st2) o.push([l[k][0], l[k][1], z]); } return o; };
+    const gap = (A, pl, z0) => { if (!A.length || !pl.length) return 0; let mx = 0; for (const a of A) { let mn = Infinity; for (const l of pl) for (let k = 1; k < l.length; k++) { const p = l[k - 1], q = l[k], ux = q[0] - p[0], uy = q[1] - p[1], L2 = ux * ux + uy * uy; let t = L2 > 1e-12 ? ((a[0] - p[0]) * ux + (a[1] - p[1]) * uy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = (p[0] + t * ux - a[0]) ** 2 + (p[1] + t * uy - a[1]) ** 2; if (d < mn) mn = d; } if (mn < (2 * D) ** 2 && mn > mx) mx = mn; } return Math.sqrt(mx + (A[0][2] - z0) ** 2); }; // les formes qui apparaissent (sans voisine) ne comptent pas
+    let zcGap = 0; const levs = []; { let z = vmax - Math.min(dz / 2, 0.05), prev = null; const zEnd = floor + 0.02; const nMax = Math.ceil((z - zEnd) / dz * 6) + 2; while (z > zEnd - 1e-9 && levs.length < nMax) { levs.push(z); let nz = Math.max(zEnd, z - dz); const P0 = iso(z);
+        { const ok = t => { const S1 = smp(iso(t), t); return !S1.length || gap(S1, P0, z) <= step * 1.1; };
+          if (zConst) { const S1 = smp(iso(nz), nz), g0 = S1.length ? gap(S1, P0, z) : 0; if (g0 > zcGap) zcGap = g0; } /* 1.640 : pas en Z constant : pas de resserrement, on mesure seulement le plus grand écart */
+          else if (!ok(nz)) { let a = z - dz / 32, b = nz; for (let it = 0; it < 6; it++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } nz = a; } }
+        if (nz >= z - 1e-6) break; if (z <= zEnd + 1e-9) break; z = nz; } if (levs[levs.length - 1] > zEnd + 1e-6) levs.push(zEnd); }
+    if (zConst) { warns.push(trf('Niveaux Z à pas constant ({d} mm).', { d: fr(dz, 2) })); if (zcGap > step * 1.15) warns.push(trf('Pas constant : sur les zones plates, deux tours voisins sont jusqu’à {g} mm l’un de l’autre (pas latéral {s} mm) : finition moins bonne à plat.', { g: fr(zcGap, 2), s: fr(step, 2) })); }
+    const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, inB(x, y) ? Math.min(0, zc(x, y)) : 0); } return m; }; /* 1.682 : hors de la limite, brut entier (0) */
+    let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = [], levLi = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
+    const inBt = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); // dans la limite (à une maille près)
+    for (const lev of levs) {
+      let polys = iso(lev).slice(); if (!polys.length) continue; box_nlev.v++; levLi.push([lev, box_nlev.v]);
+      polys = polys.filter(pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L > Math.max(0.3, D * 0.15); });
+      while (polys.length) { const cur = last || [0, 0]; let bi = 0, bd = Infinity, rev = false;
+        polys.forEach((pl, k) => { const d0 = Math.hypot(pl[0][0] - cur[0], pl[0][1] - cur[1]), d1 = Math.hypot(pl[pl.length - 1][0] - cur[0], pl[pl.length - 1][1] - cur[1]); if (d0 < bd) { bd = d0; bi = k; rev = false; } if (d1 < bd) { bd = d1; bi = k; rev = true; } });
+        let pl = polys.splice(bi, 1)[0]; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < 1e-6;
+        { // sens : avalant = matière à droite de l'outil
+          let m = 0; while (m + 1 < pl.length && Math.hypot(pl[m + 1][0] - pl[m][0], pl[m + 1][1] - pl[m][1]) < 1e-6) m++; const A = pl[m], B = pl[Math.min(pl.length - 1, m + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = Math.max(cx, 0.1);
+          const left = zc((A[0] + B[0]) / 2 - (B[1] - A[1]) / L * e, (A[1] + B[1]) / 2 + (B[0] - A[0]) / L * e) > lev; if (left === (p.rlDir !== 'conv')) pl = pl.slice().reverse(); else if (!closed && rev) { /* sens imposé : on garde */ } }
+        if (closed && last) { let bj = 0, bd2 = Infinity; for (let k = 0; k < pl.length - 1; k++) { const dd = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (dd < bd2) { bd2 = dd; bj = k; } } pl = [...pl.slice(bj, pl.length - 1), ...pl.slice(0, bj + 1)]; }
+        // le contour vient de la grille grossière : on le recale à plat sur la surface fine, en déplaçant chaque point le long de la pente (vers le bas)
+        // jusqu'à ce que la fraise ne touche plus au-dessus du niveau ; la fraise reste ainsi toujours au même Z (pas de montée ni de descente)
+        const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), tolZ = 0.005, levC = Math.max(lev, floor) /* sous le fond (fraise qui déborde) : on compare au fond */, slide = q => { const r = slide0(q); return r && inBt(r[0], r[1]) ? r : null; } /* un point poussé hors de la limite coupe le contour */, slide0 = q => { const x = q[0], y = q[1], z0 = zF(x, y); if (z0 <= levC + tolZ) return [x, y, lev];
+            const e = Math.max(cx, cy); let gx = zc(x + e, y) - zc(x - e, y), gy = zc(x, y + e) - zc(x, y - e), gl = Math.hypot(gx, gy); if (gl < 1e-6) { gx = zF(x + e, y) - zF(x - e, y); gy = zF(x, y + e) - zF(x, y - e); gl = Math.hypot(gx, gy); } /* grille grossière à plat (pied du relief) : pente lue sur la surface fine */ if (gl < 1e-9) return null;
+            const ux = -gx / gl, uy = -gy / gl, sl = Math.max(0.05, gl / (2 * e)), tMax = D * 1.5; let lo = 0, flo = z0 - levC, hi = 0, t = Math.min(tMax, Math.max(0.01, flo / sl * 1.2));
+            for (let k = 0; k < 8 && t <= tMax; k++) { const f = zF(x + ux * t, y + uy * t) - levC; if (f <= tolZ) { hi = t; break; } lo = t; flo = f; t = Math.min(tMax * 1.0001, t * 1.8 + 0.02); }
+            if (!hi) return null; for (let it = 0; it < 5 && hi - lo > 0.004; it++) { const m = (lo + hi) / 2; if (zF(x + ux * m, y + uy * m) - levC <= tolZ) hi = m; else lo = m; } return [x + ux * hi, y + uy * hi, lev]; };
+        // contour simplifié d'abord (à plat), puis chaque point recalé ; un point impossible à recaler (creux) coupe le contour : la fraise se dégage et reprend après
+        const pcs = []; { const Q0 = simp(pl.map(q => [q[0], q[1], lev])).map(slide), Q = []; if (closed && Q0.length > 2 && Q0[0] && Q0[Q0.length - 1] && Math.hypot(Q0[0][0] - Q0[Q0.length - 1][0], Q0[0][1] - Q0[Q0.length - 1][1]) > 1e-6) Q0.push(Q0[0]); /* boucle : on la referme (la corde de fermeture est vérifiée comme les autres) */ /* entre deux points recalés, la corde peut mordre (contour bombé) : point milieu recalé ajouté si besoin */
+          const sub = (a, b, d) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) return; const ns = Math.max(2, Math.ceil(L / 0.05)); let wt = -1, wv = levC + 0.015; for (let k = 1; k < ns; k++) { const t = k / ns, v = zF(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (v > wv) { wv = v; wt = t; } } if (wt < 0) return; /* le point le plus haut de la corde touche : on le recale ; s'il ne peut pas l'être, le contour est coupé là (la fraise se dégage) */ const r = d > 6 ? null : slide([a[0] + (b[0] - a[0]) * wt, a[1] + (b[1] - a[1]) * wt]); if (!r) { Q.push(null); return; } sub(a, r, d + 1); Q.push(r); sub(r, b, d + 1); };
+          for (let k = 0; k < Q0.length; k++) { if (k && Q0[k] && Q0[k - 1]) sub(Q0[k - 1], Q0[k], 0); Q.push(Q0[k]); } let cur = []; for (const r of Q) { if (r) cur.push(r); else { if (cur.length >= 2) pcs.push(cur); cur = []; } } if (cur.length >= 2) pcs.push(cur);
+          if (closed && pcs.length > 1 && Q[0] && Q[Q.length - 1]) { const A = pcs[0], B = pcs[pcs.length - 1], e2 = B[B.length - 1], s2 = A[0]; if (Math.hypot(e2[0] - s2[0], e2[1] - s2[1]) < 1e-6) { pcs.pop(); pcs[0] = B.concat(A.slice(1)); } } } /* boucle coupée : on ne rejoint la fin au début que s'ils se touchent (sinon la fraise traverserait le relief) */
+        for (const P of pcs) { let L = 0; for (let k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (L < D * 0.5) continue; /* bouts trop courts (face verticale, coin) : rien à finir */
+          items.push({ lev, li: box_nlev.v, P, cl: closed && pcs.length === 1 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6 }); } }
+    }
+    /* 1.701 : finir les zones plates (option, cochée par défaut). Un replat (fond de case, plateau, dessus) n'a qu'une hauteur : sa courbe de niveau n'est que son tour, le milieu restait à la surépaisseur de l'ébauche.
+       On repère les replats sur la hauteur de l'outil posé (V : écart < 0,01 mm d'une maille à l'autre, et < 0,02 mm sur tout le replat), puis on les remplit de tours concentriques au pas latéral,
+       du bord (un pas à l'intérieur : le bord est déjà fait par les niveaux) vers le centre, à la hauteur la plus haute du replat (l'outil ne descend jamais sous la surface). */
+    let nFlat = 0, aFlat = 0;
+    if (p.rlFlat !== false) { const tF = 0.01, tA = 0.02, lab = new Int32Array(N).fill(-1), flat = new Uint8Array(N);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; let ok = 1; for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1 && ok; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (Bm[r] && Math.abs(V[r] - V[q]) > tF) ok = 0; } flat[q] = ok; }
+      const minA = Math.max(4 * step * step, D * D / 4), regs = [];
+      for (let q0 = 0; q0 < N; q0++) { if (!flat[q0] || lab[q0] >= 0) continue; const id = regs.length, h0 = V[q0], st3 = [q0], cells = []; lab[q0] = id; let hmax = -Infinity;
+        while (st3.length) { const q = st3.pop(); cells.push(q); if (V[q] > hmax) hmax = V[q]; const i = q % nx, j = (q - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (flat[r] && lab[r] < 0 && Math.abs(V[r] - h0) <= tA) { lab[r] = id; st3.push(r); } } }
+        regs.push({ cells, hmax }); }
+      for (const R0 of regs) { if (R0.cells.length * cx * cy < minA || R0.hmax >= -0.01) continue; /* replat au ras du brut (relief rogné par le brut) : rien à usiner */ const g = new Float32Array(N); for (const q of R0.cells) g[q] = 1;
+        let L; try { L = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true).map(l => l.map(q => [(q[0] - 0.5) * cx, (q[1] - 0.5) * cy])).filter(l => l.length > 2); } catch { L = []; } if (!L.length) continue;
+        L = L.map(l => { const d = L.filter(o => o !== l && Math.abs(area(o)) > Math.abs(area(l)) && pip(l[0], o)).length; return (d % 2 === 0) === (area(l) > 0) ? l : l.slice().reverse(); }); // trous du replat (cases sous un dessus) : sens inverse du contour, sinon l'offset les remplit
+        const z = Math.min(0, R0.hmax), li = (levLi.find(e => e[0] <= z + 1e-9) || levLi[levLi.length - 1] || [0, 1])[1]; let any = 0;
+        for (let k = 1; k < 5000; k++) { const ring = offLoops(L, -k * step); if (!ring.length) break; for (const l of ring) { if (l.length < 3) continue; const P = l.map(q => [q[0], q[1], z]); P.push(P[0].slice()); if (p.rlDir === 'conv') P.reverse(); items.push({ lev: z, li, P, cl: true }); any = 1; } }
+        if (any) { nFlat++; aFlat += R0.cells.length * cx * cy; } } }
+    if (items.length) { // par zone : on descend sur la même zone (morceau voisin du niveau suivant) ; zone finie : on reprend au plus haut. Par niveau : tout un niveau, puis le suivant
+      const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), thr = Math.max(D, 4 * step), used = new Uint8Array(items.length);
+      const free = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(L / 0.05)); for (let k = 1; k < n; k++) { const t = k / n, z = a[2] + (b[2] - a[2]) * t, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!inBt(x, y) || zF(x, y) > Math.max(z, floor) + 0.015) return false; } return true; };
+      const near = (it, E) => { const P = it.P; if (it.cl) { let bj = 0, bd = Infinity; for (let k = 0; k < P.length - 1; k++) { const d = Math.hypot(P[k][0] - E[0], P[k][1] - E[1]); if (d < bd) { bd = d; bj = k; } } return { d: bd, pts: () => [...P.slice(bj, P.length - 1), ...P.slice(0, bj + 1)] }; }
+        const d0 = Math.hypot(P[0][0] - E[0], P[0][1] - E[1]), d1 = Math.hypot(P[P.length - 1][0] - E[0], P[P.length - 1][1] - E[1]); return bothW && d1 < d0 ? { d: d1, pts: () => P.slice().reverse() } : { d: d0, pts: () => P }; };
+      let cur = null;
+      for (let left = items.length; left > 0; left--) {
+        let pick = -1, how = null;
+        if (cur && zoneO) { for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li < cur.li || it.li > cur.li + 2) continue; const r = near(it, last), sc = r.d + (it.li - cur.li === 1 ? 0 : step); if (r.d <= thr && (!how || sc < how.d)) { pick = k; how = { d: sc, pts: r.pts }; } } }
+        if (pick < 0) { let bl = Infinity, bd = Infinity; for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li > bl) continue; const d = last ? near(it, last).d : 0; if (it.li < bl || d < bd) { bl = it.li; bd = d; pick = k; } } how = last ? near(items[pick], last) : { pts: () => items[pick].P }; }
+        used[pick] = 1; const it = items[pick], P = how.pts(); cur = it;
+        if (last && Math.hypot(P[0][0] - last[0], P[0][1] - last[1]) <= thr && free(last, P[0])) mb.g1(P[0][0], P[0][1], P[0][2], feed);
+        else { if (last) { const h = Math.min(M.clearZ, Math.max(segMax(last, P[0]), last[2], P[0][2]) + 1); mb.lift = () => h; } mb.approach(P[0][0], P[0][1], P[0][2], plunge); mb.lift = null; }
+        for (let k = 1; k < P.length; k++) mb.g1(P[k][0], P[k][1], P[k][2], feed); last = P[P.length - 1]; box_nl.v++; nloop++;
+      }
+    }
+    if (!nloop) throw new Error(tr('Aucune courbe de niveau dans la limite choisie.'));
+    if (p.rlFlat === false) warns.push(tr('Niveaux Z : les replats horizontaux (fond, plateaux) ne sont pas usinés. Complétez par une finition en balayage si besoin.'));
+    else if (nFlat) warns.push(trf('Zones plates finies : {n} replat(s), {a} cm², en tours concentriques.', { n: nFlat, a: fr(aFlat / 100, 1) }));
+  }
+/* buildReliefOffset : partie de buildRelief (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function buildReliefOffset(K) {
+  const { Bm0, N, bound, box_nl, cx, cy, fc, feed, floor, isoSmooth, its, link, mb, nx, ny, off, p, shapes, simp, st, step, under, zAt, zSmooth, zSurf } = K;
+    // courbes de niveau de la distance au bord de la limite (pas = pas latéral), suivies sur la surface
+    const f = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; f[q] = Bm0[q] && i > 0 && j > 0 && i < nx - 1 && j < ny - 1 ? Infinity : 0; } relEDT(f, nx, ny);
+    { // distance signée (aussi à l'extérieur) puis floutée : le bord en marches de la grille ne laisse plus de festons sur les contours
+      const g2 = new Float64Array(N); for (let q = 0; q < N; q++) g2[q] = f[q] > 0 ? 0 : Infinity; relEDT(g2, nx, ny); for (let q = 0; q < N; q++) f[q] = f[q] > 0 ? f[q] : 1 - g2[q];
+      const tmp = new Float64Array(N), R2 = 2; for (let it = 0; it < 2; it++) { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const ii = i + k; if (ii < 0 || ii >= nx) continue; sm += f[j * nx + ii]; c2++; } tmp[j * nx + i] = sm / c2; }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const jj = j + k; if (jj < 0 || jj >= ny) continue; sm += tmp[jj * nx + i]; c2++; } f[j * nx + i] = sm / c2; } }
+      const so = off / cx; if (so) for (let q = 0; q < N; q++) f[q] += so; // bord de l'outil : décalage de la distance
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) f[j * nx + i] = Math.min(f[j * nx + i], 0); }
+    let dmax = 0; for (let i = 0; i < N; i++) if (f[i] !== Infinity && f[i] > dmax) dmax = f[i];
+    const lv = []; for (let v = 0.5; v < dmax; v += step / cx) lv.push(v);
+    const v0 = 0.5, dv = step / cx, buckets = lv.map(() => []); // segments par niveau, en une passe sur la grille
+    const Pt = (e, v) => { const [t, i, j] = e; const a = f[j * nx + i], b = t === 'h' ? f[j * nx + i + 1] : f[(j + 1) * nx + i], u = (v - a) / ((b - a) || 1e-9); return t === 'h' ? [(i + u) * cx, j * cy] : [i * cx, (j + u) * cy]; };
+    for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+      const a = f[j * nx + i], b = f[j * nx + i + 1], c2 = f[(j + 1) * nx + i + 1], d = f[(j + 1) * nx + i], lo = Math.min(a, b, c2, d), hi = Math.max(a, b, c2, d); if (hi < v0) continue;
+      for (let k = Math.max(0, Math.ceil((lo - v0) / dv)); k < lv.length && v0 + k * dv <= hi; k++) { const v = lv[k], cs = (a > v ? 1 : 0) | (b > v ? 2 : 0) | (c2 > v ? 4 : 0) | (d > v ? 8 : 0); if (cs === 0 || cs === 15) continue;
+        const ctr = (a + b + c2 + d) / 4 > v, tab = { 1: ['LB'], 2: ['BR'], 3: ['LR'], 4: ['RT'], 5: ctr ? ['LT', 'BR'] : ['LB', 'RT'], 6: ['BT'], 7: ['LT'], 8: ['TL'], 9: ['BT'], 10: ctr ? ['BL', 'TR'] : ['BR', 'TL'], 11: ['RT'], 12: ['LR'], 13: ['BR'], 14: ['LB'] }[cs];
+        for (const pr of tab) { const E = c => c === 'B' ? ['h', i, j] : c === 'R' ? ['v', i + 1, j] : c === 'T' ? ['h', i, j + 1] : ['v', i, j]; buckets[k].push([E(pr[0]), E(pr[1])]); } }
+    }
+    const iso = k => { const v = lv[k], segs = buckets[k].map(([e1, e2]) => [e1.join(','), e2.join(','), e1, e2]), key = new Map();
+      segs.forEach((sg, id) => { for (const kk of [sg[0], sg[1]]) { if (!key.has(kk)) key.set(kk, []); key.get(kk).push(id); } });
+      const used = new Uint8Array(segs.length), out = [];
+      for (let s0 = 0; s0 < segs.length; s0++) { if (used[s0]) continue; used[s0] = 1; const ch = [segs[s0][2], segs[s0][3]], ks = [segs[s0][0], segs[s0][1]];
+        for (const dir of [1, 0]) { let kk = dir ? ks[1] : ks[0]; while (true) { const nxt = (key.get(kk) || []).find(id => !used[id]); if (nxt === undefined) break; used[nxt] = 1; const sg = segs[nxt], fwd = sg[0] === kk; const e = fwd ? sg[3] : sg[2]; kk = fwd ? sg[1] : sg[0]; if (dir) ch.push(e); else ch.unshift(e); } }
+        out.push(ch.map(e => Pt(e, v))); }
+      return out; };
+    // contour exact connu (vecteurs, brut, relief généré) : décalages géométriques (cercle = cercles parfaits), sinon courbes de niveau de la grille
+    const EXP = bound === 'sel' ? shapes.filter(sh => sh.closed && sh.pts.length > 2).map(sh => sh.pts) : bound === 'stock' ? [[[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]]] : relOutlines(its.filter(i => relFace(i) === fc), fc === 2);
+    let exact = null; if (EXP && window.ClipperLib) { try { const base = cUnion(EXP.map(toCP)), ds = Math.max(0.05, Math.min(0.3, cx)); exact = [];
+      const offAt = d => { const co = new ClipperLib.ClipperOffset(2, 0.002 * SC); co.AddPaths(base, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon); const sol = []; co.Execute(sol, -d * SC); return sol.map(fromCP).filter(l => l.length > 2); };
+      const rs = L => L.map(l => { const o = []; const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds)); for (let t = 0; t < n; t++) o.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } o.push(o[0].slice()); return o; });
+      // pas latéral mesuré sur la surface (en 3D) : sur les flancs raides (bas d'un dôme, d'une sphère), les contours se resserrent, sinon la fraise y laisse de grosses crêtes (pièce trop grosse)
+      const smp = L => { const o = []; for (const l of L) { let per = 0; for (let q = 1; q < l.length; q++) per += Math.hypot(l[q][0] - l[q - 1][0], l[q][1] - l[q - 1][1]); const m = Math.max(8, Math.min(40, Math.ceil(per / Math.max(step, 1)))); for (let q = 0; q < m; q++) { const P = l[Math.floor(q * l.length / m)]; o.push([P[0], P[1], Math.max(floor, Math.min(0, zAt(P[0], P[1])))]); } } return o; };
+      const gap = (A, B) => { let mx = 0; for (const a of A) { let mn = Infinity; for (const b of B) { const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < mn) mn = d; } if (mn > mx) mx = mn; } return mx; };
+      // contour précédent échantillonné finement (pas/4) : l'écart se mesure jusqu'à la courbe, pas jusqu'à quelques points espacés
+      // (avant : au plus 40 points par contour, l'écart paraissait toujours trop grand sur un grand contour → centaines de contours très serrés, calcul très long)
+      const smpD = L => { const o = [], ds2 = Math.max(0.05, step / 4); for (const l of L) { const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds2)); for (let t = 0; t < n; t++) { const x = A[0] + (B[0] - A[0]) * t / n, y = A[1] + (B[1] - A[1]) * t / n; o.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } } } return o; };
+      let d = -off - (under > 0 ? 0.05 : 0), L = offAt(d); /* contour exact : premier contour exactement au rayon de l'outil (avant : un demi-pas de grille en dedans, la fraise ne descendait pas au pied d'un flanc vertical : sphère trop grosse) */
+      /* 1.635 : écart mesuré sur tout le contour (points fins, grille de recherche) : avant, au plus 40 points par contour ne voyaient pas les pointes
+         des contours (bosses du bord, attaches) : là, deux contours voisins s'écartaient de bien plus qu'un pas et laissaient des crêtes jusqu'au sommet */
+      const gridOf = P => { const g = new Map(), h = step * 1.15; for (const q of P) { const k = Math.floor(q[0] / h) + ',' + Math.floor(q[1] / h); let a = g.get(k); if (!a) g.set(k, a = []); a.push(q); } return { g, h, P }; };
+      const over = (A, G) => { const h = G.h, h2 = h * h; for (const a of A) { const i0 = Math.floor(a[0] / h), j0 = Math.floor(a[1] / h); let ok = false;
+          for (let di = -1; di <= 1 && !ok; di++) for (let dj = -1; dj <= 1 && !ok; dj++) { const c = G.g.get((i0 + di) + ',' + (j0 + dj)); if (c) for (const b of c) { const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; if (dx * dx + dy * dy + dz * dz <= h2) { ok = true; break; } } }
+          if (!ok) return true; } return false; };
+      if (L.length) { exact.push(rs(L)); let prev = gridOf(smpD(L));
+        for (let k = 0; k < 4000; k++) { let hi = d + step, Lh = offAt(hi); if (!Lh.length) break; let Sh = smpD(Lh);
+          if (over(Sh, prev)) { let lo = d; const dmin = Math.max(0.01, step / 40); for (let it = 0; it < 8 && hi - lo > dmin; it++) { const md = (lo + hi) / 2, Lm = offAt(md), Sm = Lm.length ? smpD(Lm) : null; if (Sm && !over(Sm, prev)) { lo = md; } else { hi = md; Lh = Lm; Sh = Sm; } }
+            if (lo - d >= dmin) { hi = lo; Lh = offAt(lo); Sh = smpD(Lh); } else { hi = d + dmin; Lh = offAt(hi); if (!Lh.length) break; Sh = smpD(Lh); } }
+          d = hi; exact.push(rs(Lh)); prev = gridOf(Sh); } } } catch (e) { exact = null; } }
+    let last = null; const nK = exact ? exact.length : lv.length;
+    for (let kk = 0; kk < nK; kk++) { const k = p.rlFrom === 'in' ? nK - 1 - kk : kk, loops = exact ? exact[k] : iso(k); // départ du centre : contours du plus petit (le haut) au plus grand
+      for (let pl of loops) { if (pl.length < 2) continue; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < cx * 1.5; let ar = 0; for (let k = 0; k + 1 < pl.length; k++) ar += pl[k][0] * pl[k + 1][1] - pl[k + 1][0] * pl[k][1];
+        if (closed && ((p.rlDir !== 'conv') === (ar > 0))) pl = pl.reverse(); // avalant : sens horaire
+        if (closed && last) { let bi = 0, bd = Infinity; for (let k = 0; k < pl.length; k++) { const d = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (d < bd) { bd = d; bi = k; } } pl = [...pl.slice(bi), ...pl.slice(1, bi + 1)]; }
+        if (!exact) pl = isoSmooth(pl, closed); // courbe de niveau lissée (sinon marches de la grille : micro-vagues, fraise freinée)
+        const Pz = simp(zSmooth(pl.map(q => [q[0], q[1], Math.max(floor, Math.min(0, zAt(q[0], q[1])))]))); box_nl.v++;
+        link(last, Pz[0], zSurf); for (let k = 1; k < Pz.length; k++) mb.g1(Pz[k][0], Pz[k][1], Pz[k][2], feed); last = Pz[Pz.length - 1]; }
+    }
+  }
+/* buildRelief : fonctions internes sorties au premier niveau (1.739, audit du code) — elles n’utilisent aucune variable de buildRelief. */
+const buildReliefSimp = P => { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st2 = [[0, P.length - 1]]; while (st2.length) { const [a, b] = st2.pop(); let md = 0, mi = -1; const A = P[a], B = P[b], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-12; for (let i = a + 1; i < b; i++) { const q = P[i], t = Math.max(0, Math.min(1, ((q[0] - A[0]) * d[0] + (q[1] - A[1]) * d[1] + (q[2] - A[2]) * d[2]) / dd)), e = Math.hypot(q[0] - A[0] - d[0] * t, q[1] - A[1] - d[1] * t, q[2] - A[2] - d[2] * t); if (e > md) { md = e; mi = i; } } if (md > 0.005) { keep[mi] = 1; st2.push([a, mi], [mi, b]); } } return P.filter((q, i) => keep[i]); };
+const buildReliefChainOrder = L => { const used = L.map(ln => ln.sp.map(() => false)), out = [];
+    for (let k0 = 0; k0 < L.length; k0++) for (let j0 = 0; j0 < L[k0].sp.length; j0++) { if (used[k0][j0]) continue; let k = k0, j = j0, fwd = true;
+      while (true) { used[k][j] = true; const [a, b] = L[k].sp[j]; out.push(fwd ? [L[k], a, b] : [L[k], b, a]); if (k + 1 >= L.length) break; let bj = -1, bo = 0;
+        L[k + 1].sp.forEach(([c0, c1], jj) => { if (used[k + 1][jj]) return; const o = Math.min(b, c1) - Math.max(a, c0); if (o > bo) { bo = o; bj = jj; } }); if (bj < 0) break; k++; j = bj; fwd = !fwd; } }
+    return out; };
+const buildReliefZSmooth = P => { const n = P.length; if (n < 5) return P; const s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const mean = s[n - 1] / (n - 1) || 1, k = Math.max(1, Math.min(12, Math.round(1.5 / mean)));
+    // fenêtre arrêtée aux coins du contour (virage > 30°) : de part et d'autre d'un coin, la pente n'est plus la même
+    const brk = new Uint8Array(n); for (let i = 1; i + 1 < n; i++) { const ax = P[i][0] - P[i - 1][0], ay = P[i][1] - P[i - 1][1], bx = P[i + 1][0] - P[i][0], by = P[i + 1][1] - P[i][1], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by); if (la > 1e-9 && lb > 1e-9 && (ax * bx + ay * by) / (la * lb) < 0.866) brk[i] = 1; }
+    return P.map((q, i) => { let a = i, b = i; while (a > Math.max(0, i - k) && !brk[a]) a--; while (b < Math.min(n - 1, i + k) && !brk[b]) b++; let S0 = 0, S1 = 0, S2 = 0, Z0 = 0, Z1 = 0; for (let j = a; j <= b; j++) { const u = s[j] - s[i]; S0++; S1 += u; S2 += u * u; Z0 += P[j][2]; Z1 += u * P[j][2]; }
+      const den = S0 * S2 - S1 * S1, m = Math.abs(den) > 1e-12 ? (S0 * Z1 - S1 * Z0) / den : 0, c = (Z0 - m * S1) / S0; let e = -Infinity; for (let j = a; j <= b; j++) { const r = P[j][2] - (c + m * (s[j] - s[i])); if (r > e) e = r; }
+      return [q[0], q[1], Math.max(q[2], Math.min(0, c + e))]; }); };
+const buildReliefIsoSmooth = (pl, closed) => { const n = pl.length; if (n < 5) return pl; let P = pl.map(q => [q[0], q[1]]); if (closed && Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 1e-9) P.pop();
+    const m = P.length, it = 6;
+    for (let r = 0; r < it; r++) { const Q = P.map(q => q.slice()); for (let i = 0; i < m; i++) { if (!closed && (i === 0 || i === m - 1)) continue; const a = P[(i - 1 + m) % m], b = P[(i + 1) % m]; Q[i][0] = (a[0] + 2 * P[i][0] + b[0]) / 4; Q[i][1] = (a[1] + 2 * P[i][1] + b[1]) / 4; } P = Q; }
+    if (closed) P.push(P[0].slice()); return P; };
 function buildRelief(p, tool, shapes, M) {
   if (S.stock.rotary && S.stock.rotary.on && p.rlAround) return buildRot3d(p, tool, M);
   let warnsF = [];
@@ -1099,8 +1360,8 @@ function buildRelief(p, tool, shapes, M) {
   // échantillonnage d'un intervalle (pas c) -> points [x, y, zSurface]
   const sampleR = (ln, t0, t1) => { const n = Math.max(1, Math.ceil(Math.abs(t1 - t0) / c)), P = []; for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n, x = ln.A[0] + ln.u[0] * t, y = ln.A[1] + ln.u[1] * t; P.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } return P; }, sample = sampleR;
   // simplification (Douglas-Peucker en 3D, tolérance 0,005 mm)
-  const simp = P => { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st2 = [[0, P.length - 1]]; while (st2.length) { const [a, b] = st2.pop(); let md = 0, mi = -1; const A = P[a], B = P[b], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-12; for (let i = a + 1; i < b; i++) { const q = P[i], t = Math.max(0, Math.min(1, ((q[0] - A[0]) * d[0] + (q[1] - A[1]) * d[1] + (q[2] - A[2]) * d[2]) / dd)), e = Math.hypot(q[0] - A[0] - d[0] * t, q[1] - A[1] - d[1] * t, q[2] - A[2] - d[2] * t); if (e > md) { md = e; mi = i; } } if (md > 0.005) { keep[mi] = 1; st2.push([a, mi], [mi, b]); } } return P.filter((q, i) => keep[i]); };
-  const mb = new MB(M), feed = tool.feed, plunge = tool.plunge; let nl = 0, nlev = 0, nlift = 0;
+  
+  const mb = new MB(M), feed = tool.feed, plunge = tool.plunge; let box_nl = { v: 0 }, box_nlev = { v: 0 }, box_nlift = { v: 0 };
   // liaison entre deux passes : si le trajet direct reste dans la limite et n'est pas trop long, on suit la surface (zf) ; sinon on remonte
   const inB = (x, y) => { const i = Math.round(x / cx), j = Math.round(y / cy); return i >= 0 && j >= 0 && i < nx && j < ny && Bm[j * nx + i] === 1; };
   const Lmax = Math.max(4 * D, 12 * step, 8);
@@ -1128,263 +1389,25 @@ function buildRelief(p, tool, shapes, M) {
       for (let k = 1; k <= 6; k++) for (const sg of [1, -1]) { const d = k * 0.25 * step, M2 = [mx2 + sg * nx2 * d, my2 + sg * ny2 * d]; if (!inB(M2[0], M2[1]) || !inside(from, M2) || !inside(M2, to)) continue;
         for (const [P, Q, last] of [[from, M2, false], [M2, to, true]]) { const m = Math.max(1, Math.ceil(Math.hypot(Q[0] - P[0], Q[1] - P[1]) / c)); for (let i = 1; i <= m; i++) { const x = P[0] + (Q[0] - P[0]) * i / m, y = P[1] + (Q[1] - P[1]) * i / m; mb.g1(x, y, last && i === m ? to[2] : zf(x, y), feed); } } return; } } }
     if (zStart !== undefined && zStart < to[2]) zStart = to[2]; // jamais de descente sous le début de la passe (passe remontée sur le relief : trou sinon)
-    if (from) { mb.up(M.clearZ); nlift++; } if (rampL > 0 && zStart !== undefined && zStart > to[2] + 1e-6 && path && path.length > 1 && ((rlEnt === 'helix' && helixIn(path, zStart, zf)) || rampIn(path, zStart))) return; mb.approach(to[0], to[1], zStart ?? to[2], plunge); if (zStart !== undefined && zStart !== to[2]) mb.g1(to[0], to[1], to[2], plunge); };
+    if (from) { mb.up(M.clearZ); box_nlift.v++; } if (rampL > 0 && zStart !== undefined && zStart > to[2] + 1e-6 && path && path.length > 1 && ((rlEnt === 'helix' && helixIn(path, zStart, zf)) || rampIn(path, zStart))) return; mb.approach(to[0], to[1], zStart ?? to[2], plunge); if (zStart !== undefined && zStart !== to[2]) mb.g1(to[0], to[1], to[2], plunge); };
   const zSurf = (x, y) => Math.max(floor, Math.min(0, zAt(x, y)));
   // ordre des tronçons de balayage : chaînes en zigzag qui restent dans une même zone (comme Aspire), au lieu de traverser toute la ligne
-  const chainOrder = L => { const used = L.map(ln => ln.sp.map(() => false)), out = [];
-    for (let k0 = 0; k0 < L.length; k0++) for (let j0 = 0; j0 < L[k0].sp.length; j0++) { if (used[k0][j0]) continue; let k = k0, j = j0, fwd = true;
-      while (true) { used[k][j] = true; const [a, b] = L[k].sp[j]; out.push(fwd ? [L[k], a, b] : [L[k], b, a]); if (k + 1 >= L.length) break; let bj = -1, bo = 0;
-        L[k + 1].sp.forEach(([c0, c1], jj) => { if (used[k + 1][jj]) return; const o = Math.min(b, c1) - Math.max(a, c0); if (o > bo) { bo = o; bj = jj; } }); if (bj < 0) break; k++; j = bj; fwd = !fwd; } }
-    return out; };
+  
   // finition en contours décalés : Z lissé le long de la passe sans jamais descendre sous la surface (maximum glissant puis moyenne glissante, ~1 mm) :
   // la fraise ne suit plus les petites marches de la grille (vagues, machine qui freine) ; au pire elle laisse quelques centièmes
   /* Z lissé sans descendre sous la surface : enveloppe haute des écarts à la droite de régression locale (±1,5 mm).
      1.635 : avant, enveloppe haute de Z lui-même : là où un contour monte ou descend la pente (contours déformés par une bosse du bord, des attaches),
      Z était relevé jusqu'au point le plus haut à 1,5 mm devant, jusqu'à plus d'1 mm au-dessus de la surface (crêtes de matière jusqu'au sommet) */
-  const zSmooth = P => { const n = P.length; if (n < 5) return P; const s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const mean = s[n - 1] / (n - 1) || 1, k = Math.max(1, Math.min(12, Math.round(1.5 / mean)));
-    // fenêtre arrêtée aux coins du contour (virage > 30°) : de part et d'autre d'un coin, la pente n'est plus la même
-    const brk = new Uint8Array(n); for (let i = 1; i + 1 < n; i++) { const ax = P[i][0] - P[i - 1][0], ay = P[i][1] - P[i - 1][1], bx = P[i + 1][0] - P[i][0], by = P[i + 1][1] - P[i][1], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by); if (la > 1e-9 && lb > 1e-9 && (ax * bx + ay * by) / (la * lb) < 0.866) brk[i] = 1; }
-    return P.map((q, i) => { let a = i, b = i; while (a > Math.max(0, i - k) && !brk[a]) a--; while (b < Math.min(n - 1, i + k) && !brk[b]) b++; let S0 = 0, S1 = 0, S2 = 0, Z0 = 0, Z1 = 0; for (let j = a; j <= b; j++) { const u = s[j] - s[i]; S0++; S1 += u; S2 += u * u; Z0 += P[j][2]; Z1 += u * P[j][2]; }
-      const den = S0 * S2 - S1 * S1, m = Math.abs(den) > 1e-12 ? (S0 * Z1 - S1 * Z0) / den : 0, c = (Z0 - m * S1) / S0; let e = -Infinity; for (let j = a; j <= b; j++) { const r = P[j][2] - (c + m * (s[j] - s[i])); if (r > e) e = r; }
-      return [q[0], q[1], Math.max(q[2], Math.min(0, c + e))]; }); };
+  
   // lissage d'une courbe de niveau : moyenne glissante (fenêtre ~4 mailles), plusieurs fois, puis points espacés régulièrement
-  const isoSmooth = (pl, closed) => { const n = pl.length; if (n < 5) return pl; let P = pl.map(q => [q[0], q[1]]); if (closed && Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 1e-9) P.pop();
-    const m = P.length, it = 6;
-    for (let r = 0; r < it; r++) { const Q = P.map(q => q.slice()); for (let i = 0; i < m; i++) { if (!closed && (i === 0 || i === m - 1)) continue; const a = P[(i - 1 + m) % m], b = P[(i + 1) % m]; Q[i][0] = (a[0] + 2 * P[i][0] + b[0]) / 4; Q[i][1] = (a[1] + 2 * P[i][1] + b[1]) / 4; } P = Q; }
-    if (closed) P.push(P[0].slice()); return P; };
-  if (fin && p.rlFStrat === 'offset') {
-    // courbes de niveau de la distance au bord de la limite (pas = pas latéral), suivies sur la surface
-    const f = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; f[q] = Bm0[q] && i > 0 && j > 0 && i < nx - 1 && j < ny - 1 ? Infinity : 0; } relEDT(f, nx, ny);
-    { // distance signée (aussi à l'extérieur) puis floutée : le bord en marches de la grille ne laisse plus de festons sur les contours
-      const g2 = new Float64Array(N); for (let q = 0; q < N; q++) g2[q] = f[q] > 0 ? 0 : Infinity; relEDT(g2, nx, ny); for (let q = 0; q < N; q++) f[q] = f[q] > 0 ? f[q] : 1 - g2[q];
-      const tmp = new Float64Array(N), R2 = 2; for (let it = 0; it < 2; it++) { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const ii = i + k; if (ii < 0 || ii >= nx) continue; sm += f[j * nx + ii]; c2++; } tmp[j * nx + i] = sm / c2; }
-        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sm = 0, c2 = 0; for (let k = -R2; k <= R2; k++) { const jj = j + k; if (jj < 0 || jj >= ny) continue; sm += tmp[jj * nx + i]; c2++; } f[j * nx + i] = sm / c2; } }
-      const so = off / cx; if (so) for (let q = 0; q < N; q++) f[q] += so; // bord de l'outil : décalage de la distance
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) f[j * nx + i] = Math.min(f[j * nx + i], 0); }
-    let dmax = 0; for (let i = 0; i < N; i++) if (f[i] !== Infinity && f[i] > dmax) dmax = f[i];
-    const lv = []; for (let v = 0.5; v < dmax; v += step / cx) lv.push(v);
-    const v0 = 0.5, dv = step / cx, buckets = lv.map(() => []); // segments par niveau, en une passe sur la grille
-    const Pt = (e, v) => { const [t, i, j] = e; const a = f[j * nx + i], b = t === 'h' ? f[j * nx + i + 1] : f[(j + 1) * nx + i], u = (v - a) / ((b - a) || 1e-9); return t === 'h' ? [(i + u) * cx, j * cy] : [i * cx, (j + u) * cy]; };
-    for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
-      const a = f[j * nx + i], b = f[j * nx + i + 1], c2 = f[(j + 1) * nx + i + 1], d = f[(j + 1) * nx + i], lo = Math.min(a, b, c2, d), hi = Math.max(a, b, c2, d); if (hi < v0) continue;
-      for (let k = Math.max(0, Math.ceil((lo - v0) / dv)); k < lv.length && v0 + k * dv <= hi; k++) { const v = lv[k], cs = (a > v ? 1 : 0) | (b > v ? 2 : 0) | (c2 > v ? 4 : 0) | (d > v ? 8 : 0); if (cs === 0 || cs === 15) continue;
-        const ctr = (a + b + c2 + d) / 4 > v, tab = { 1: ['LB'], 2: ['BR'], 3: ['LR'], 4: ['RT'], 5: ctr ? ['LT', 'BR'] : ['LB', 'RT'], 6: ['BT'], 7: ['LT'], 8: ['TL'], 9: ['BT'], 10: ctr ? ['BL', 'TR'] : ['BR', 'TL'], 11: ['RT'], 12: ['LR'], 13: ['BR'], 14: ['LB'] }[cs];
-        for (const pr of tab) { const E = c => c === 'B' ? ['h', i, j] : c === 'R' ? ['v', i + 1, j] : c === 'T' ? ['h', i, j + 1] : ['v', i, j]; buckets[k].push([E(pr[0]), E(pr[1])]); } }
-    }
-    const iso = k => { const v = lv[k], segs = buckets[k].map(([e1, e2]) => [e1.join(','), e2.join(','), e1, e2]), key = new Map();
-      segs.forEach((sg, id) => { for (const kk of [sg[0], sg[1]]) { if (!key.has(kk)) key.set(kk, []); key.get(kk).push(id); } });
-      const used = new Uint8Array(segs.length), out = [];
-      for (let s0 = 0; s0 < segs.length; s0++) { if (used[s0]) continue; used[s0] = 1; const ch = [segs[s0][2], segs[s0][3]], ks = [segs[s0][0], segs[s0][1]];
-        for (const dir of [1, 0]) { let kk = dir ? ks[1] : ks[0]; while (true) { const nxt = (key.get(kk) || []).find(id => !used[id]); if (nxt === undefined) break; used[nxt] = 1; const sg = segs[nxt], fwd = sg[0] === kk; const e = fwd ? sg[3] : sg[2]; kk = fwd ? sg[1] : sg[0]; if (dir) ch.push(e); else ch.unshift(e); } }
-        out.push(ch.map(e => Pt(e, v))); }
-      return out; };
-    // contour exact connu (vecteurs, brut, relief généré) : décalages géométriques (cercle = cercles parfaits), sinon courbes de niveau de la grille
-    const EXP = bound === 'sel' ? shapes.filter(sh => sh.closed && sh.pts.length > 2).map(sh => sh.pts) : bound === 'stock' ? [[[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]]] : relOutlines(its.filter(i => relFace(i) === fc), fc === 2);
-    let exact = null; if (EXP && window.ClipperLib) { try { const base = cUnion(EXP.map(toCP)), ds = Math.max(0.05, Math.min(0.3, cx)); exact = [];
-      const offAt = d => { const co = new ClipperLib.ClipperOffset(2, 0.002 * SC); co.AddPaths(base, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon); const sol = []; co.Execute(sol, -d * SC); return sol.map(fromCP).filter(l => l.length > 2); };
-      const rs = L => L.map(l => { const o = []; const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds)); for (let t = 0; t < n; t++) o.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } o.push(o[0].slice()); return o; });
-      // pas latéral mesuré sur la surface (en 3D) : sur les flancs raides (bas d'un dôme, d'une sphère), les contours se resserrent, sinon la fraise y laisse de grosses crêtes (pièce trop grosse)
-      const smp = L => { const o = []; for (const l of L) { let per = 0; for (let q = 1; q < l.length; q++) per += Math.hypot(l[q][0] - l[q - 1][0], l[q][1] - l[q - 1][1]); const m = Math.max(8, Math.min(40, Math.ceil(per / Math.max(step, 1)))); for (let q = 0; q < m; q++) { const P = l[Math.floor(q * l.length / m)]; o.push([P[0], P[1], Math.max(floor, Math.min(0, zAt(P[0], P[1])))]); } } return o; };
-      const gap = (A, B) => { let mx = 0; for (const a of A) { let mn = Infinity; for (const b of B) { const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < mn) mn = d; } if (mn > mx) mx = mn; } return mx; };
-      // contour précédent échantillonné finement (pas/4) : l'écart se mesure jusqu'à la courbe, pas jusqu'à quelques points espacés
-      // (avant : au plus 40 points par contour, l'écart paraissait toujours trop grand sur un grand contour → centaines de contours très serrés, calcul très long)
-      const smpD = L => { const o = [], ds2 = Math.max(0.05, step / 4); for (const l of L) { const a2 = [...l, l[0]]; for (let q = 0; q + 1 < a2.length; q++) { const A = a2[q], B = a2[q + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds2)); for (let t = 0; t < n; t++) { const x = A[0] + (B[0] - A[0]) * t / n, y = A[1] + (B[1] - A[1]) * t / n; o.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); } } } return o; };
-      let d = -off - (under > 0 ? 0.05 : 0), L = offAt(d); /* contour exact : premier contour exactement au rayon de l'outil (avant : un demi-pas de grille en dedans, la fraise ne descendait pas au pied d'un flanc vertical : sphère trop grosse) */
-      /* 1.635 : écart mesuré sur tout le contour (points fins, grille de recherche) : avant, au plus 40 points par contour ne voyaient pas les pointes
-         des contours (bosses du bord, attaches) : là, deux contours voisins s'écartaient de bien plus qu'un pas et laissaient des crêtes jusqu'au sommet */
-      const gridOf = P => { const g = new Map(), h = step * 1.15; for (const q of P) { const k = Math.floor(q[0] / h) + ',' + Math.floor(q[1] / h); let a = g.get(k); if (!a) g.set(k, a = []); a.push(q); } return { g, h, P }; };
-      const over = (A, G) => { const h = G.h, h2 = h * h; for (const a of A) { const i0 = Math.floor(a[0] / h), j0 = Math.floor(a[1] / h); let ok = false;
-          for (let di = -1; di <= 1 && !ok; di++) for (let dj = -1; dj <= 1 && !ok; dj++) { const c = G.g.get((i0 + di) + ',' + (j0 + dj)); if (c) for (const b of c) { const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; if (dx * dx + dy * dy + dz * dz <= h2) { ok = true; break; } } }
-          if (!ok) return true; } return false; };
-      if (L.length) { exact.push(rs(L)); let prev = gridOf(smpD(L));
-        for (let k = 0; k < 4000; k++) { let hi = d + step, Lh = offAt(hi); if (!Lh.length) break; let Sh = smpD(Lh);
-          if (over(Sh, prev)) { let lo = d; const dmin = Math.max(0.01, step / 40); for (let it = 0; it < 8 && hi - lo > dmin; it++) { const md = (lo + hi) / 2, Lm = offAt(md), Sm = Lm.length ? smpD(Lm) : null; if (Sm && !over(Sm, prev)) { lo = md; } else { hi = md; Lh = Lm; Sh = Sm; } }
-            if (lo - d >= dmin) { hi = lo; Lh = offAt(lo); Sh = smpD(Lh); } else { hi = d + dmin; Lh = offAt(hi); if (!Lh.length) break; Sh = smpD(Lh); } }
-          d = hi; exact.push(rs(Lh)); prev = gridOf(Sh); } } } catch (e) { exact = null; } }
-    let last = null; const nK = exact ? exact.length : lv.length;
-    for (let kk = 0; kk < nK; kk++) { const k = p.rlFrom === 'in' ? nK - 1 - kk : kk, loops = exact ? exact[k] : iso(k); // départ du centre : contours du plus petit (le haut) au plus grand
-      for (let pl of loops) { if (pl.length < 2) continue; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < cx * 1.5; let ar = 0; for (let k = 0; k + 1 < pl.length; k++) ar += pl[k][0] * pl[k + 1][1] - pl[k + 1][0] * pl[k][1];
-        if (closed && ((p.rlDir !== 'conv') === (ar > 0))) pl = pl.reverse(); // avalant : sens horaire
-        if (closed && last) { let bi = 0, bd = Infinity; for (let k = 0; k < pl.length; k++) { const d = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (d < bd) { bd = d; bi = k; } } pl = [...pl.slice(bi), ...pl.slice(1, bi + 1)]; }
-        if (!exact) pl = isoSmooth(pl, closed); // courbe de niveau lissée (sinon marches de la grille : micro-vagues, fraise freinée)
-        const Pz = simp(zSmooth(pl.map(q => [q[0], q[1], Math.max(floor, Math.min(0, zAt(q[0], q[1])))]))); nl++;
-        link(last, Pz[0], zSurf); for (let k = 1; k < Pz.length; k++) mb.g1(Pz[k][0], Pz[k][1], Pz[k][2], feed); last = Pz[Pz.length - 1]; }
-    }
-  } else if (fin && p.rlFStrat === 'waterline') {
-    // finition à niveau Z constant (waterline) : courbes de niveau de la hauteur de l'outil posé (hc), de haut en bas ; la fraise tourne à Z fixe
-    // et ne descend jamais sous la surface (Z relevé au point exact si besoin) ; liaisons : remontée juste au-dessus du relief
-    const V = new Float32Array(N).fill(floor); let vmax = floor; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; V[q] = Math.max(floor, Math.min(0, hc(i, j))); if (V[q] > vmax) vmax = V[q]; }
-    // niveaux adaptés : écart vertical = pas latéral, resserré là où deux courbes voisines s'écartent trop à plat (dessus arrondi, pentes douces)
-    const zConst = p.rlZMode === 'const', dz = zConst && +p.rlZStep > 0 ? Math.max(0.02, +p.rlZStep) : step, isoAt = new Map(), iso = z => { if (!isoAt.has(z)) isoAt.set(z, isoLines(V, Bm, nx, ny, cx, cy, z)); return isoAt.get(z); };
-    const smp = (pl, z) => { const o = []; for (const l of pl) { const st2 = Math.max(1, Math.floor(l.length / 60)); for (let k = 0; k < l.length; k += st2) o.push([l[k][0], l[k][1], z]); } return o; };
-    const gap = (A, pl, z0) => { if (!A.length || !pl.length) return 0; let mx = 0; for (const a of A) { let mn = Infinity; for (const l of pl) for (let k = 1; k < l.length; k++) { const p = l[k - 1], q = l[k], ux = q[0] - p[0], uy = q[1] - p[1], L2 = ux * ux + uy * uy; let t = L2 > 1e-12 ? ((a[0] - p[0]) * ux + (a[1] - p[1]) * uy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = (p[0] + t * ux - a[0]) ** 2 + (p[1] + t * uy - a[1]) ** 2; if (d < mn) mn = d; } if (mn < (2 * D) ** 2 && mn > mx) mx = mn; } return Math.sqrt(mx + (A[0][2] - z0) ** 2); }; // les formes qui apparaissent (sans voisine) ne comptent pas
-    let zcGap = 0; const levs = []; { let z = vmax - Math.min(dz / 2, 0.05), prev = null; const zEnd = floor + 0.02; const nMax = Math.ceil((z - zEnd) / dz * 6) + 2; while (z > zEnd - 1e-9 && levs.length < nMax) { levs.push(z); let nz = Math.max(zEnd, z - dz); const P0 = iso(z);
-        { const ok = t => { const S1 = smp(iso(t), t); return !S1.length || gap(S1, P0, z) <= step * 1.1; };
-          if (zConst) { const S1 = smp(iso(nz), nz), g0 = S1.length ? gap(S1, P0, z) : 0; if (g0 > zcGap) zcGap = g0; } /* 1.640 : pas en Z constant : pas de resserrement, on mesure seulement le plus grand écart */
-          else if (!ok(nz)) { let a = z - dz / 32, b = nz; for (let it = 0; it < 6; it++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } nz = a; } }
-        if (nz >= z - 1e-6) break; if (z <= zEnd + 1e-9) break; z = nz; } if (levs[levs.length - 1] > zEnd + 1e-6) levs.push(zEnd); }
-    if (zConst) { warns.push(trf('Niveaux Z à pas constant ({d} mm).', { d: fr(dz, 2) })); if (zcGap > step * 1.15) warns.push(trf('Pas constant : sur les zones plates, deux tours voisins sont jusqu’à {g} mm l’un de l’autre (pas latéral {s} mm) : finition moins bonne à plat.', { g: fr(zcGap, 2), s: fr(step, 2) })); }
-    const zc = TR.zAt, segMax = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / Math.max(c, 0.5))); let m = -Infinity; for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; m = Math.max(m, inB(x, y) ? Math.min(0, zc(x, y)) : 0); } return m; }; /* 1.682 : hors de la limite, brut entier (0) */
-    let last = null, nloop = 0; const zoneO = p.rlOrder !== 'level', bothW = p.rlDir === 'zz', items = [], levLi = []; /* les morceaux sont d'abord tous calculés, puis enchaînés : par zone (pente par pente, par défaut) ou niveau par niveau */
-    const inBt = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); // dans la limite (à une maille près)
-    for (const lev of levs) {
-      let polys = iso(lev).slice(); if (!polys.length) continue; nlev++; levLi.push([lev, nlev]);
-      polys = polys.filter(pl => { let L = 0; for (let k = 1; k < pl.length; k++) L += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1]); return L > Math.max(0.3, D * 0.15); });
-      while (polys.length) { const cur = last || [0, 0]; let bi = 0, bd = Infinity, rev = false;
-        polys.forEach((pl, k) => { const d0 = Math.hypot(pl[0][0] - cur[0], pl[0][1] - cur[1]), d1 = Math.hypot(pl[pl.length - 1][0] - cur[0], pl[pl.length - 1][1] - cur[1]); if (d0 < bd) { bd = d0; bi = k; rev = false; } if (d1 < bd) { bd = d1; bi = k; rev = true; } });
-        let pl = polys.splice(bi, 1)[0]; const closed = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < 1e-6;
-        { // sens : avalant = matière à droite de l'outil
-          let m = 0; while (m + 1 < pl.length && Math.hypot(pl[m + 1][0] - pl[m][0], pl[m + 1][1] - pl[m][1]) < 1e-6) m++; const A = pl[m], B = pl[Math.min(pl.length - 1, m + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = Math.max(cx, 0.1);
-          const left = zc((A[0] + B[0]) / 2 - (B[1] - A[1]) / L * e, (A[1] + B[1]) / 2 + (B[0] - A[0]) / L * e) > lev; if (left === (p.rlDir !== 'conv')) pl = pl.slice().reverse(); else if (!closed && rev) { /* sens imposé : on garde */ } }
-        if (closed && last) { let bj = 0, bd2 = Infinity; for (let k = 0; k < pl.length - 1; k++) { const dd = Math.hypot(pl[k][0] - last[0], pl[k][1] - last[1]); if (dd < bd2) { bd2 = dd; bj = k; } } pl = [...pl.slice(bj, pl.length - 1), ...pl.slice(0, bj + 1)]; }
-        // le contour vient de la grille grossière : on le recale à plat sur la surface fine, en déplaçant chaque point le long de la pente (vers le bas)
-        // jusqu'à ce que la fraise ne touche plus au-dessus du niveau ; la fraise reste ainsi toujours au même Z (pas de montée ni de descente)
-        const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), tolZ = 0.005, levC = Math.max(lev, floor) /* sous le fond (fraise qui déborde) : on compare au fond */, slide = q => { const r = slide0(q); return r && inBt(r[0], r[1]) ? r : null; } /* un point poussé hors de la limite coupe le contour */, slide0 = q => { const x = q[0], y = q[1], z0 = zF(x, y); if (z0 <= levC + tolZ) return [x, y, lev];
-            const e = Math.max(cx, cy); let gx = zc(x + e, y) - zc(x - e, y), gy = zc(x, y + e) - zc(x, y - e), gl = Math.hypot(gx, gy); if (gl < 1e-6) { gx = zF(x + e, y) - zF(x - e, y); gy = zF(x, y + e) - zF(x, y - e); gl = Math.hypot(gx, gy); } /* grille grossière à plat (pied du relief) : pente lue sur la surface fine */ if (gl < 1e-9) return null;
-            const ux = -gx / gl, uy = -gy / gl, sl = Math.max(0.05, gl / (2 * e)), tMax = D * 1.5; let lo = 0, flo = z0 - levC, hi = 0, t = Math.min(tMax, Math.max(0.01, flo / sl * 1.2));
-            for (let k = 0; k < 8 && t <= tMax; k++) { const f = zF(x + ux * t, y + uy * t) - levC; if (f <= tolZ) { hi = t; break; } lo = t; flo = f; t = Math.min(tMax * 1.0001, t * 1.8 + 0.02); }
-            if (!hi) return null; for (let it = 0; it < 5 && hi - lo > 0.004; it++) { const m = (lo + hi) / 2; if (zF(x + ux * m, y + uy * m) - levC <= tolZ) hi = m; else lo = m; } return [x + ux * hi, y + uy * hi, lev]; };
-        // contour simplifié d'abord (à plat), puis chaque point recalé ; un point impossible à recaler (creux) coupe le contour : la fraise se dégage et reprend après
-        const pcs = []; { const Q0 = simp(pl.map(q => [q[0], q[1], lev])).map(slide), Q = []; if (closed && Q0.length > 2 && Q0[0] && Q0[Q0.length - 1] && Math.hypot(Q0[0][0] - Q0[Q0.length - 1][0], Q0[0][1] - Q0[Q0.length - 1][1]) > 1e-6) Q0.push(Q0[0]); /* boucle : on la referme (la corde de fermeture est vérifiée comme les autres) */ /* entre deux points recalés, la corde peut mordre (contour bombé) : point milieu recalé ajouté si besoin */
-          const sub = (a, b, d) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) return; const ns = Math.max(2, Math.ceil(L / 0.05)); let wt = -1, wv = levC + 0.015; for (let k = 1; k < ns; k++) { const t = k / ns, v = zF(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (v > wv) { wv = v; wt = t; } } if (wt < 0) return; /* le point le plus haut de la corde touche : on le recale ; s'il ne peut pas l'être, le contour est coupé là (la fraise se dégage) */ const r = d > 6 ? null : slide([a[0] + (b[0] - a[0]) * wt, a[1] + (b[1] - a[1]) * wt]); if (!r) { Q.push(null); return; } sub(a, r, d + 1); Q.push(r); sub(r, b, d + 1); };
-          for (let k = 0; k < Q0.length; k++) { if (k && Q0[k] && Q0[k - 1]) sub(Q0[k - 1], Q0[k], 0); Q.push(Q0[k]); } let cur = []; for (const r of Q) { if (r) cur.push(r); else { if (cur.length >= 2) pcs.push(cur); cur = []; } } if (cur.length >= 2) pcs.push(cur);
-          if (closed && pcs.length > 1 && Q[0] && Q[Q.length - 1]) { const A = pcs[0], B = pcs[pcs.length - 1], e2 = B[B.length - 1], s2 = A[0]; if (Math.hypot(e2[0] - s2[0], e2[1] - s2[1]) < 1e-6) { pcs.pop(); pcs[0] = B.concat(A.slice(1)); } } } /* boucle coupée : on ne rejoint la fin au début que s'ils se touchent (sinon la fraise traverserait le relief) */
-        for (const P of pcs) { let L = 0; for (let k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (L < D * 0.5) continue; /* bouts trop courts (face verticale, coin) : rien à finir */
-          items.push({ lev, li: nlev, P, cl: closed && pcs.length === 1 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6 }); } }
-    }
-    /* 1.701 : finir les zones plates (option, cochée par défaut). Un replat (fond de case, plateau, dessus) n'a qu'une hauteur : sa courbe de niveau n'est que son tour, le milieu restait à la surépaisseur de l'ébauche.
-       On repère les replats sur la hauteur de l'outil posé (V : écart < 0,01 mm d'une maille à l'autre, et < 0,02 mm sur tout le replat), puis on les remplit de tours concentriques au pas latéral,
-       du bord (un pas à l'intérieur : le bord est déjà fait par les niveaux) vers le centre, à la hauteur la plus haute du replat (l'outil ne descend jamais sous la surface). */
-    let nFlat = 0, aFlat = 0;
-    if (p.rlFlat !== false) { const tF = 0.01, tA = 0.02, lab = new Int32Array(N).fill(-1), flat = new Uint8Array(N);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!Bm[q]) continue; let ok = 1; for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1 && ok; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (Bm[r] && Math.abs(V[r] - V[q]) > tF) ok = 0; } flat[q] = ok; }
-      const minA = Math.max(4 * step * step, D * D / 4), regs = [];
-      for (let q0 = 0; q0 < N; q0++) { if (!flat[q0] || lab[q0] >= 0) continue; const id = regs.length, h0 = V[q0], st3 = [q0], cells = []; lab[q0] = id; let hmax = -Infinity;
-        while (st3.length) { const q = st3.pop(); cells.push(q); if (V[q] > hmax) hmax = V[q]; const i = q % nx, j = (q - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const r = jj * nx + ii; if (flat[r] && lab[r] < 0 && Math.abs(V[r] - h0) <= tA) { lab[r] = id; st3.push(r); } } }
-        regs.push({ cells, hmax }); }
-      for (const R0 of regs) { if (R0.cells.length * cx * cy < minA || R0.hmax >= -0.01) continue; /* replat au ras du brut (relief rogné par le brut) : rien à usiner */ const g = new Float32Array(N); for (const q of R0.cells) g[q] = 1;
-        let L; try { L = vzTrace({ W: nx, H: ny, g, blur: new Map() }, 0.5, true, 2, true).map(l => l.map(q => [(q[0] - 0.5) * cx, (q[1] - 0.5) * cy])).filter(l => l.length > 2); } catch { L = []; } if (!L.length) continue;
-        L = L.map(l => { const d = L.filter(o => o !== l && Math.abs(area(o)) > Math.abs(area(l)) && pip(l[0], o)).length; return (d % 2 === 0) === (area(l) > 0) ? l : l.slice().reverse(); }); // trous du replat (cases sous un dessus) : sens inverse du contour, sinon l'offset les remplit
-        const z = Math.min(0, R0.hmax), li = (levLi.find(e => e[0] <= z + 1e-9) || levLi[levLi.length - 1] || [0, 1])[1]; let any = 0;
-        for (let k = 1; k < 5000; k++) { const ring = offLoops(L, -k * step); if (!ring.length) break; for (const l of ring) { if (l.length < 3) continue; const P = l.map(q => [q[0], q[1], z]); P.push(P[0].slice()); if (p.rlDir === 'conv') P.reverse(); items.push({ lev: z, li, P, cl: true }); any = 1; } }
-        if (any) { nFlat++; aFlat += R0.cells.length * cx * cy; } } }
-    if (items.length) { // par zone : on descend sur la même zone (morceau voisin du niveau suivant) ; zone finie : on reprend au plus haut. Par niveau : tout un niveau, puis le suivant
-      const zF = (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), thr = Math.max(D, 4 * step), used = new Uint8Array(items.length);
-      const free = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(L / 0.05)); for (let k = 1; k < n; k++) { const t = k / n, z = a[2] + (b[2] - a[2]) * t, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!inBt(x, y) || zF(x, y) > Math.max(z, floor) + 0.015) return false; } return true; };
-      const near = (it, E) => { const P = it.P; if (it.cl) { let bj = 0, bd = Infinity; for (let k = 0; k < P.length - 1; k++) { const d = Math.hypot(P[k][0] - E[0], P[k][1] - E[1]); if (d < bd) { bd = d; bj = k; } } return { d: bd, pts: () => [...P.slice(bj, P.length - 1), ...P.slice(0, bj + 1)] }; }
-        const d0 = Math.hypot(P[0][0] - E[0], P[0][1] - E[1]), d1 = Math.hypot(P[P.length - 1][0] - E[0], P[P.length - 1][1] - E[1]); return bothW && d1 < d0 ? { d: d1, pts: () => P.slice().reverse() } : { d: d0, pts: () => P }; };
-      let cur = null;
-      for (let left = items.length; left > 0; left--) {
-        let pick = -1, how = null;
-        if (cur && zoneO) { for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li < cur.li || it.li > cur.li + 2) continue; const r = near(it, last), sc = r.d + (it.li - cur.li === 1 ? 0 : step); if (r.d <= thr && (!how || sc < how.d)) { pick = k; how = { d: sc, pts: r.pts }; } } }
-        if (pick < 0) { let bl = Infinity, bd = Infinity; for (let k = 0; k < items.length; k++) { if (used[k]) continue; const it = items[k]; if (it.li > bl) continue; const d = last ? near(it, last).d : 0; if (it.li < bl || d < bd) { bl = it.li; bd = d; pick = k; } } how = last ? near(items[pick], last) : { pts: () => items[pick].P }; }
-        used[pick] = 1; const it = items[pick], P = how.pts(); cur = it;
-        if (last && Math.hypot(P[0][0] - last[0], P[0][1] - last[1]) <= thr && free(last, P[0])) mb.g1(P[0][0], P[0][1], P[0][2], feed);
-        else { if (last) { const h = Math.min(M.clearZ, Math.max(segMax(last, P[0]), last[2], P[0][2]) + 1); mb.lift = () => h; } mb.approach(P[0][0], P[0][1], P[0][2], plunge); mb.lift = null; }
-        for (let k = 1; k < P.length; k++) mb.g1(P[k][0], P[k][1], P[k][2], feed); last = P[P.length - 1]; nl++; nloop++;
-      }
-    }
-    if (!nloop) throw new Error(tr('Aucune courbe de niveau dans la limite choisie.'));
-    if (p.rlFlat === false) warns.push(tr('Niveaux Z : les replats horizontaux (fond, plateaux) ne sont pas usinés. Complétez par une finition en balayage si besoin.'));
-    else if (nFlat) warns.push(trf('Zones plates finies : {n} replat(s), {a} cm², en tours concentriques.', { n: nFlat, a: fr(aFlat / 100, 1) }));
-  } else if (fin && p.rlAlong) {
-    // balayage le long du relief (extrusion, lissage) : chaque passe garde la même place sur le profil et suit le rail ; écart entre passes = pas mesuré sur la surface
-    const exA = bound === 'model' ? (+p.rlOff || 0) + (under > 0 || p.rlEdge === 'outside' ? D / 2 : p.rlEdge === 'inside' ? -D / 2 : 0) : null; /* limite « modèle » : bornes des passes calculées exactement sur le profil (pas de coupure en escalier par la grille) */
-    const PL = relAlongPasses(its.filter(i => relFace(i) === fc), fc === 2, (x, y) => Math.max(floor, Math.min(0, zAt(x, y))), step, D, exA);
-    if (!PL.length) throw new Error(tr('« Le long du relief » : aucun relief fait par extrusion ou lissage parmi les reliefs usinés. Choisissez « Angle ».'));
-    const runs = [];
-    const runPi = []; for (let pi = 0; pi < PL.length; pi++) { const pl = PL[pi]; let cur = []; const put = () => { if (cur.length >= 2) { runs.push(simp(cur)); runPi.push(pi); } cur = []; };
-      for (let k = 0; k + 1 < pl.length; k++) { const A = pl[k], B = pl[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / c)); for (let s2 = k ? 1 : 0; s2 <= n; s2++) { const x = A[0] + (B[0] - A[0]) * s2 / n, y = A[1] + (B[1] - A[1]) * s2 / n; if (exA !== null || inB(x, y)) cur.push([x, y, Math.max(floor, Math.min(0, zAt(x, y)))]); else put(); } } put(); }
-    /* 1.708 (issue 8) : ordre des passes par hauteur, de la plus haute à la plus basse (comme des niveaux Z), et au plus proche entre passes de même hauteur.
-       Avant : au plus proche de l'origine, la 1re passe pouvait être au fond (chanfrein en V : au fond du V) et creuser toute la profondeur d'un coup, la fraise risquait de casser.
-       Maintenant chaque passe n'enlève que la tranche sous les passes voisines déjà faites. */
-    const zMean = runs.map(P => P.reduce((a, q) => a + q[2], 0) / P.length), tolZ = Math.max(0.05, Math.min(0.3, step * 0.2)), zPL = PL.map(() => -Infinity), doneP = new Uint8Array(PL.length);
-    { const sm = PL.map(() => [0, 0]); runs.forEach((P, k) => { sm[runPi[k]][0] += zMean[k] * P.length; sm[runPi[k]][1] += P.length; }); sm.forEach((a, i) => { if (a[1]) zPL[i] = a[0] / a[1]; }); }
-    /* une passe est prête si sa voisine plus haute sur le profil est faite (ou si c'est un sommet du profil) : un V se fait bord puis fond, un côté après l'autre ; un jonc, le haut puis chaque flanc */
-    /* 1.729 (issue 8) : prête aussi si une voisine est faite, même plus basse : on remonte l'autre flanc d'un creux sans repartir du haut */
-    const ready = pi => { const a = pi > 0 ? zPL[pi - 1] : -Infinity, b = pi + 1 < PL.length ? zPL[pi + 1] : -Infinity, z = zPL[pi]; return (a <= z + tolZ && b <= z + tolZ) || (pi > 0 && doneP[pi - 1]) || (pi + 1 < PL.length && doneP[pi + 1]); };
-    const used = new Uint8Array(runs.length); let last = null;
-    for (let left = runs.length; left > 0; left--) { let bi = -1, bd = Infinity, rv = false; const at = last || [0, 0]; const lastPi = last ? runPi[used.lastK] : -9; let cand = []; for (let k = 0; k < runs.length; k++) if (!used[k] && ready(runPi[k])) cand.push(k); if (!cand.length) for (let k = 0; k < runs.length; k++) if (!used[k]) cand.push(k);
-      { const nb = cand.filter(k => Math.abs(runPi[k] - lastPi) <= 1); if (nb.length) cand = nb; else { let zt = -Infinity; for (const k of cand) if (zMean[k] > zt) zt = zMean[k]; cand = cand.filter(k => zMean[k] >= zt - tolZ); } }
-      for (const k of cand) { const P = runs[k], d0 = Math.hypot(P[0][0] - at[0], P[0][1] - at[1]), d1 = Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]); if (d0 < bd) { bd = d0; bi = k; rv = false; } if (d1 < bd) { bd = d1; bi = k; rv = true; } }
-      used[bi] = 1; used.lastK = bi; doneP[runPi[bi]] = 1; const P = rv ? runs[bi].slice().reverse() : runs[bi]; nl++; if (last && exA !== null && bd <= Math.max(3 * step, D) && (() => { const lo = Math.min(last[2], P[0][2]) - 0.05, n = Math.max(1, Math.ceil(bd / c)); for (let i = 1; i < n; i++) if (zSurf(last[0] + (P[0][0] - last[0]) * i / n, last[1] + (P[0][1] - last[1]) * i / n) < lo) return false; return true; })()) { /* 1.708 : on ne glisse pas à travers un creux pas encore usiné (fond du V) : on remonte */ const n = Math.max(1, Math.ceil(bd / c)); for (let i = 1; i <= n; i++) { const x = last[0] + (P[0][0] - last[0]) * i / n, y = last[1] + (P[0][1] - last[1]) * i / n; mb.g1(x, y, i === n ? P[0][2] : zSurf(x, y), feed); } } /* passe voisine au bout de la moulure : on y glisse sur la surface, sans remonter */ else link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
-  } else if (fin) {
+  
+  if (fin && p.rlFStrat === 'offset') { buildReliefOffset({ Bm0, N, bound, box_nl, cx, cy, fc, feed, floor, isoSmooth: buildReliefIsoSmooth, its, link, mb, nx, ny, off, p, shapes, simp: buildReliefSimp, st, step, under, zAt, zSmooth: buildReliefZSmooth, zSurf }); } else if (fin && p.rlFStrat === 'waterline') { buildReliefWaterline({ Bm, D, M, N, TR, box_nl, box_nlev, c, cx, cy, feed, floor, hc, inB, mb, nx, ny, p, plunge, simp: buildReliefSimp, step, warns, zAt }); } else if (fin && p.rlAlong) { buildReliefAlong({ D, bound, box_nl, c, fc, feed, floor, inB, its, link, mb, p, simp: buildReliefSimp, step, under, zAt, zSurf }); } else if (fin) {
     for (const ang of p.rlCross ? [+p.rlAng || 0, (+p.rlAng || 0) + 90] : [+p.rlAng || 0]) {
       const L = lines(ang); let last = null;
-      for (const [ln, t0, t1] of chainOrder(L)) { const P = simp(sample(ln, t0, t1)); nl++; link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
+      for (const [ln, t0, t1] of buildReliefChainOrder(L)) { const P = buildReliefSimp(sample(ln, t0, t1)); box_nl.v++; link(last, P[0], zSurf); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; }
       if (p.rlCross) { mb.up(M.clearZ); last = null; }
     }
-  } else {
-    const allow = Math.max(0, +p.rlAllow || 0), pass = Math.max(0.05, +p.pass > 0 ? +p.pass : (+tool.pass || D / 2)), L = lines(+p.rlAng || 0);
-    /* 1.673 (ébauche de l'œuf) : lignes gardées ligne par ligne (k = rang de la ligne), points dans le sens croissant de t, pour l'ordre par zones ci-dessous */
-    const rowsK = L.map(ln => ln.sp.map(([t0, t1]) => sample(ln, Math.min(t0, t1), Math.max(t0, t1)).map(q => [q[0], q[1], Math.min(0, q[2] + allow)])));
-    let zmin = 0; for (const r of rowsK) for (const P of r) for (const q of P) if (q[2] < zmin) zmin = q[2];
-    const tOf = (k, q) => (q[0] - L[k].A[0]) * L[k].u[0] + (q[1] - L[k].A[1]) * L[k].u[1];
-    /* ordre par zones (balayage en « boustrophédon ») : les tronçons des lignes voisines qui se recouvrent un à un forment une zone (au-dessus de l'œuf, à gauche,
-       à droite, en dessous…) ; chaque zone est faite en entier en zigzag, ligne après ligne, avant la suivante (la plus proche). Chaque passe longe la précédente :
-       la fraise ne prend que le pas latéral, sauf à la première passe d'une zone. Avant : tronçon le plus proche à chaque fois, la fraise sautait d'une zone à
-       l'autre, taillait en pleine largeur en laissant une bande, et revenait la prendre. */
-    const zoneOrder = (perK, from) => { const cells = []; let prev = [];
-      perK.forEach((runs, k) => { const cur = runs.map(P => ({ P, k, a: tOf(k, P[0]), b: tOf(k, P[P.length - 1]), cell: null })); const ov = (x, y) => Math.min(x.b, y.b) - Math.max(x.a, y.a) > -1e-6;
-        for (const r of cur) { const up = prev.filter(q => ov(q, r)); if (up.length === 1 && cur.filter(q => ov(q, up[0])).length === 1 && prev.length && up[0].cell.last === k - 1) { r.cell = up[0].cell; r.cell.runs.push(r); r.cell.last = k; } else { r.cell = { runs: [r], last: k }; cells.push(r.cell); } }
-        prev = cur; });
-      const out = []; let at = from; const left = new Set(cells);
-      while (left.size) { let best = null;
-        for (const C of left) for (const rev of [false, true]) { const R0 = rev ? C.runs[C.runs.length - 1] : C.runs[0]; for (const fl of [false, true]) { const q = fl ? R0.P[R0.P.length - 1] : R0.P[0], d = at ? Math.hypot(q[0] - at[0], q[1] - at[1]) : (rev || fl ? 1 : 0) + R0.k * 1e-3; if (!best || d < best.d) best = { d, C, rev, fl }; } }
-        left.delete(best.C); const seq = best.rev ? best.C.runs.slice().reverse() : best.C.runs;
-        seq.forEach((r, i) => { let P = r.P; if (i === 0 ? best.fl : Math.hypot(P[P.length - 1][0] - at[0], P[P.length - 1][1] - at[1]) < Math.hypot(P[0][0] - at[0], P[0][1] - at[1])) P = P.slice().reverse(); out.push(P); at = P[P.length - 1]; }); }
-      return out; };
-    /* 1.639 : contour à chaque niveau, au ras de la matière (relief plus surépaisseur), après les lignes parallèles. Les lignes seules ratent une bande libre plus étroite
-       que le pas latéral là où elles la longent : au pied d'une sphère (bande de 0,5 mm autour d'elle), sur les côtés parallèles aux lignes, la fraise ne descendait
-       pas et laissait 7 à 12 mm de matière au-dessus du joint (là où il n'y a pas de pont) */
-    const outerC = bound !== 'stock', inBn = (x, y) => inB(x, y) || inB(x + cx, y) || inB(x - cx, y) || inB(x, y + cy) || inB(x, y - cy); const VL = new Float32Array(N), tolC = Math.max(0.02, allow * 0.5); { const lowV = zmin - 1e3; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; VL[q] = Bm[q] ? Math.min(0, Math.max(floor, hc(i, j)) + allow) : outerC ? 0 : lowV; } } /* 1.683 : hors de la limite, brut entier (0) : le contour de chaque niveau longe aussi le bord de la limite (détourage extérieur) */
-    const zMat = (x, y) => Math.min(0, Math.max(floor, zAt(x, y)) + allow);
-    const levelLoops = zk => { const out = [], ds = Math.max(0.05, Math.min(0.5, c)), climb = p.rlDir !== 'conv';
-      for (const pl0 of isoLines(VL, Bm, nx, ny, cx, cy, zk)) { if (pl0.length < 3) continue; const closed = Math.hypot(pl0[0][0] - pl0[pl0.length - 1][0], pl0[0][1] - pl0[pl0.length - 1][1]) < 1e-6;
-        const sm = isoSmooth(pl0, closed), P = []; for (let k = 0; k + 1 < sm.length; k++) { const A = sm[k], B = sm[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } if (sm.length) P.push(sm[sm.length - 1].slice(0, 2));
-        // points gardés : dans la limite, et la fraise au niveau ne mord pas la matière (au-delà de la tolérance) ; sinon le contour est coupé là
-        const ok = P.map(q => (outerC ? inBn(q[0], q[1]) : inB(q[0], q[1])) && zMat(q[0], q[1]) <= zk + tolC); let st0 = 0; if (closed) { const k = ok.indexOf(false); if (k > 0) st0 = k; }
-        const Q = closed && st0 ? [...P.slice(st0, P.length - 1), ...P.slice(0, st0 + 1)] : P, okQ = closed && st0 ? [...ok.slice(st0, ok.length - 1), ...ok.slice(0, st0 + 1)] : ok;
-        let cur = []; const flush = () => { let L = 0; for (let k = 1; k < cur.length; k++) L += Math.hypot(cur[k][0] - cur[k - 1][0], cur[k][1] - cur[k - 1][1]); if (cur.length >= 2 && L > Math.max(1, D * 0.5)) out.push(cur); cur = []; };
-        for (let k = 0; k < Q.length; k++) { if (okQ[k]) cur.push([Q[k][0], Q[k][1], zk]); else flush(); } flush(); }
-      // sens : avalant = matière à droite de l'outil (comme la finition en niveaux Z)
-      return out.map(pl => { let m = 0; while (m + 1 < pl.length && Math.hypot(pl[m + 1][0] - pl[m][0], pl[m + 1][1] - pl[m][1]) < 1e-6) m++; const A = pl[m], B = pl[Math.min(pl.length - 1, m + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = Math.max(cx, 0.1);
-        const left = zMat((A[0] + B[0]) / 2 - (B[1] - A[1]) / L * e, (A[1] + B[1]) / 2 + (B[0] - A[0]) / L * e) > zk; return left === climb ? pl.slice().reverse() : pl; }); };
-    // contours d'un niveau enchaînés au plus proche ; une boucle fermée commence au point le plus proche de la fraise
-    const eachLoop = (zk, from, go) => { const Ls = levelLoops(zk); let at = from;
-      while (Ls.length) { let bi = 0, bd = Infinity; Ls.forEach((pl, k) => { const d = at ? Math.hypot(pl[0][0] - at[0], pl[0][1] - at[1]) : 0; if (d < bd) { bd = d; bi = k; } }); let pl = Ls.splice(bi, 1)[0];
-        const cl = Math.hypot(pl[0][0] - pl[pl.length - 1][0], pl[0][1] - pl[pl.length - 1][1]) < Math.max(0.6, c * 1.5); if (cl && at) { let bj = 0, bd2 = Infinity; for (let k = 0; k < pl.length - 1; k++) { const d = Math.hypot(pl[k][0] - at[0], pl[k][1] - at[1]); if (d < bd2) { bd2 = d; bj = k; } } if (bj) pl = [...pl.slice(bj, pl.length - 1), ...pl.slice(0, bj + 1)]; }
-        go(simp(pl)); at = pl[pl.length - 1]; nl++; } return at; };
-    for (let z = -pass; z > zmin - pass + 1e-6; z -= pass) {
-      const zk = Math.max(z, zmin), zPrev = zk + pass; nlev++;
-      if (p.rlRStrat === 'raster') { // balayage 3D : chaque ligne suit la surface (plus surépaisseur) sans descendre sous le niveau
-        const zr = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let last = null;
-        for (const P of zoneOrder(rowsK.map(r => r.filter(P => P.some(q => q[2] < zk - 1e-6))), null)) { nl++; const f0 = [P[0][0], P[0][1], Math.max(zk, P[0][2])]; link(last, f0, zr, Math.min(0, zPrev), rampL > 0 ? P.map(q => [q[0], q[1], Math.max(zk, q[2])]) : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], Math.max(zk, P[i][2]), feed); last = [P[P.length - 1][0], P[P.length - 1][1], Math.max(zk, P[P.length - 1][2])]; }
-        last = eachLoop(zk, last, P => { link(last, P[0], zr, Math.min(0, zPrev), rampL > 0 ? P : null); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); last = P[P.length - 1]; });
-        mb.up(M.clearZ);
-        if (zk <= zmin) break; continue;
-      }
-      // niveaux Z : la fraise reste à plat au niveau ; là où le relief (plus surépaisseur) dépasse, elle s'arrête, remonte juste au-dessus de la matière et redescend plus loin
-      const zrz = (x, y) => Math.max(zk, Math.min(0, zAt(x, y) + allow)); let lastR = null;
-      const topAt = (x, y) => { if (!inB(x, y)) return 0; /* 1.682 : hors de la limite, le brut n'est pas entamé (avant : passage au-dessus du niveau précédent seulement, en plein brut) */ const s2 = Math.min(0, zAt(x, y) + allow); if (s2 < zk - 1e-6) return zPrev; return Math.min(0, Math.max(zPrev, -pass * Math.floor(-s2 / pass + 1e-9))); }; // haut de la matière restante (déjà vidé jusqu'au niveau précédent)
-      const zlink = (from, to, run) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(1, Math.ceil(L / c)); let ok = L <= Lmax, hm = Math.max(zPrev, from[2]);
-        for (let i = 1; i < n; i++) { const x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n; if (ok && (!inB(x, y) || zAt(x, y) + allow > zk + Math.max(0.02, allow * 0.5))) ok = false; hm = Math.max(hm, topAt(x, y)); }
-        if (ok) { mb.g1(to[0], to[1], to[2], feed); return; } const h = Math.min(M.clearZ, hm + 1); mb.up(h); mb.lift = () => h; link(null, to, zrz, Math.min(0, zPrev), run); mb.lift = null; nlift++; };
-      // tronçons où la surface (plus surépaisseur) est sous le niveau, coupés dès qu'elle dépasse ; puis enchaînés au plus proche (zigzag sur le même niveau, sans remonter)
-      const perK = rowsK.map(r => { const out = []; for (const P of r) { let run = null; for (const q of P) { if (q[2] < zk - 1e-6) (run = run || []).push([q[0], q[1], zk]); else { if (run && run.length >= 2) out.push(run); run = null; } } if (run && run.length >= 2) out.push(run); } return out; });
-      const tolZ = Math.max(0.02, allow * 0.5), direct = (a, b) => { const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 > Lmax) return false; const n = Math.max(1, Math.ceil(L2 / c)); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (!inB(x, y) || zAt(x, y) + allow > zk + tolZ) return false; } return true; };
-      /* passage à la ligne voisine sans remonter : en biais si possible, sinon en escalier (le long d'une des deux lignes puis à travers), qui reste dans la limite au bord */
-      const uu = L.length ? L[0].u : [1, 0], step2 = (E, S) => { if (direct(E, S)) return [S]; const dt = (S[0] - E[0]) * uu[0] + (S[1] - E[1]) * uu[1];
-        const V1 = [S[0] - uu[0] * dt, S[1] - uu[1] * dt, zk], V2 = [E[0] + uu[0] * dt, E[1] + uu[1] * dt, zk];
-        for (const V of [V1, V2]) if (inB(V[0], V[1]) && zAt(V[0], V[1]) + allow <= zk + tolZ && direct(E, V) && direct(V, S)) return [V, S]; return null; }; /* 1.682 : le coin de l'escalier est vérifié lui aussi */
-      for (const run of zoneOrder(perK, lastR)) { nl++; const st = lastR && step2(lastR, run[0]);
-        if (st) for (const q of st) mb.g1(q[0], q[1], q[2], feed); else if (lastR) zlink(lastR, run[0], run); else link(null, run[0], zrz, Math.min(0, zPrev), run);
-        for (let i = 1; i < run.length; i++) mb.g1(run[i][0], run[i][1], run[i][2], feed); lastR = run[run.length - 1];
-      }
-      lastR = eachLoop(zk, lastR, P => { if (lastR) zlink(lastR, P[0], P); else link(null, P[0], zrz, Math.min(0, zPrev), P); for (let i = 1; i < P.length; i++) mb.g1(P[i][0], P[i][1], P[i][2], feed); lastR = P[P.length - 1]; });
-      if (zk <= zmin) break;
-    }
-  }
+  } else { buildReliefEbauche({ Bm, D, Lmax, M, N, bound, box_nl, box_nlev, box_nlift, c, cx, cy, feed, floor, hc, inB, isoSmooth: buildReliefIsoSmooth, lines, link, mb, nx, ny, p, rampL, sample, simp: buildReliefSimp, tool, zAt }); }
   mb.up(M.safeZ);
   { const { tabs, tabZ } = relTabsZ(its, fc, D / 2); if (tabs.length) { const k0 = mb.m.length; mb.m = relTabLift(mb.m, tabZ, c, plunge); warns.push(trf('{n} pont(s) d’attache épargné(s) : la fraise passe au-dessus.', { n: tabs.length })); } } /* 1.633 : ébauche et finition passent au-dessus des ponts d'attache (avant : seul le détourage les gardait) */
   if (avo.length) { /* reliefs évités : zone interdite (empreinte, plus la marge), la fraise remonte et passe au-dessus en rapide */
@@ -1396,7 +1419,7 @@ function buildRelief(p, tool, shapes, M) {
   if (-R.min > st.t + 1e-6) warns.push(tr('Le relief dépasse l’épaisseur du brut : il est coupé au fond. Augmentez l’épaisseur du brut ou réduisez la hauteur du relief.'));
   if (R.max > 1e-6) warns.push(tr('Une partie du relief dépasse le dessus du brut : elle n’est pas usinée. Abaissez le relief ou augmentez l’épaisseur du brut.'));
   if (fin && tool.type === 'flat') warns.push(tr('Finition avec une fraise droite : la surface sortira en marches. Préférez une fraise hémisphérique ou conique à bout sphérique.'));
-  return { moves: mb.m, warns, info: (fin ? tr('finition') + ' · ' + (p.rlFStrat === 'waterline' ? nlev + ' ' + tr('niveaux Z') + ' · ' + nl + ' ' + tr('contours') : p.rlFStrat === 'offset' ? nl + ' ' + tr('contours décalés') : nl + ' ' + tr('lignes') + (p.rlCross ? ' ' + tr('croisées') : '')) : tr('ébauche') + ' · ' + (p.rlRStrat === 'raster' ? tr('balayage 3D') + ' · ' : '') + nlev + ' ' + tr('niveaux')) + ' · ' + tr('pas latéral') + ' ' + fr(step, 2) + ' mm' };
+  return { moves: mb.m, warns, info: (fin ? tr('finition') + ' · ' + (p.rlFStrat === 'waterline' ? box_nlev.v + ' ' + tr('niveaux Z') + ' · ' + box_nl.v + ' ' + tr('contours') : p.rlFStrat === 'offset' ? box_nl.v + ' ' + tr('contours décalés') : box_nl.v + ' ' + tr('lignes') + (p.rlCross ? ' ' + tr('croisées') : '')) : tr('ébauche') + ' · ' + (p.rlRStrat === 'raster' ? tr('balayage 3D') + ' · ' : '') + box_nlev.v + ' ' + tr('niveaux')) + ' · ' + tr('pas latéral') + ' ' + fr(step, 2) + ' mm' };
 }
 
 /* ponts d'attache des reliefs usinés, dans le repère de la face fc : rectangle élargi de rT (rayon de l'outil) et hauteur du dessus ; tabZ(x, y) : dessus du pont sous ce point (−∞ hors des ponts) */
@@ -1744,6 +1767,27 @@ function tpResultFor(t) {
   const r = { moves: fc.moves, dmoves: fc.dmoves, err: fc.err }; TP_MEMO.delete(t.id); TP_MEMO.set(t.id, { sig, r }); if (TP_MEMO.size > 4) TP_MEMO.delete(TP_MEMO.keys().next().value); return r;
 }
 var IL_RSTEP = 0.4, IL_RINGS = true; // pas du dégagement du mâle sur relief, en fraction du diamètre
+/* ilRelMaleWall : partie de ilRelMale (1.739, audit du code : fonction découpée en étapes ; même calcul, mêmes variables, reçues dans K). */
+function ilRelMaleWall(K) {
+  const { D, E, IJ, M, c, feed, g, hR, hc, lineMax, mb, mb0, plunge, ps, th } = K;
+    /* tours décalés du contour du motif, de l'intérieur (haut de la paroi) vers l'extérieur (pied), écartés d'une profondeur de passe (écart = passe × tan du demi-angle) ;
+       la pointe suit la cible hc le long du tour : la paroi a la pente du flanc de la fraise, chaque tour la finit d'un coup. Seulement là où il reste de la matière
+       (sans dégagement : partout dans la bande). Liaison d'un tour au suivant (ou d'un morceau au suivant) juste au-dessus de la matière, sinon remontée. */
+    const rIn = g.r(D) + 0.6, rOut = g.r(E) + 0.6, dr = Math.max(c, Math.min(ps * th, 0.25)), nR = Math.max(1, Math.ceil((rIn + rOut) / dr)), ds = Math.max(c, 0.2);
+    const zAt3 = q => { const [i, j] = IJ(q); return Math.min(0, hc(i, j)); }, mat = q => { const [i, j] = IJ(q); return !hR || hR(i, j) > hc(i, j) + 0.03; };
+    const fLink = (i, j) => Math.max(hc(i, j), hR ? hR(i, j) : 0), wlink = (a, b) => (hR ? lineMax(a, b, fLink) : 0) + 0.3;
+    // un groupe par motif (boucles extérieures du motif, trous compris) : tours de ce motif du haut vers le bas, puis le motif suivant le plus proche
+    const groups = mb0.map(l => ({ l, bb: bbox([{ pts: l }]) })).filter(G => { let ar = 0; for (let k = 0; k < G.l.length; k++) { const P0 = G.l[k], P1 = G.l[(k + 1) % G.l.length]; ar += P0[0] * P1[1] - P1[0] * P0[1]; } return ar > 0; });
+    const tours = groups.map(() => []); for (let k = 0; k <= nR; k++) { const r = -rIn + k * dr; for (const lp of offLoops(mb0, r)) { const bl = bbox([{ pts: lp }]), cxl = (bl.x0 + bl.x1) / 2, cyl = (bl.y0 + bl.y1) / 2; let gi = 0, gd = Infinity; groups.forEach((G, k2) => { const dx = Math.max(G.bb.x0 - cxl, 0, cxl - G.bb.x1), dy = Math.max(G.bb.y0 - cyl, 0, cyl - G.bb.y1), d = Math.hypot(dx, dy); if (d < gd) { gd = d; gi = k2; } });
+        const P = []; for (let m = 0; m < lp.length; m++) { const A = lp[m], B = lp[(m + 1) % lp.length], n = Math.max(1, Math.ceil(hyp(A, B) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } P.push(P[0]); if (tours[gi]) tours[gi].push(P); } } /* trous du motif compris : décalages de tout le motif, chaque tour rangé avec le motif le plus proche */
+    const done = new Uint8Array(groups.length); let cur = mb.x === null ? [0, 0] : [mb.x, mb.y];
+    if (!groups.length) groups.push({ l: mb0[0], bb: bbox([{ pts: mb0.flat() }]) }), tours.push([]);
+    for (let gk = 0; gk < groups.length; gk++) { let bi = -1, bd = Infinity; groups.forEach((G, k) => { if (done[k]) return; const d = Math.hypot((G.bb.x0 + G.bb.x1) / 2 - cur[0], (G.bb.y0 + G.bb.y1) / 2 - cur[1]); if (d < bd) { bd = d; bi = k; } }); done[bi] = 1;
+      for (const P of tours[bi]) { let seg = []; const emitW = () => { if (seg.length < 2) { seg = []; return; } const p0 = seg[0];
+          if (mb.x !== null && mb.z < 0 && Math.hypot(p0[0] - mb.x, p0[1] - mb.y) <= 25) { const zt = wlink([mb.x, mb.y], p0); /* 1.602 : jusqu'à 25 mm (hermine voisine) : passage juste au-dessus de la matière au lieu de remonter */ if (zt < 0) { const zu = Math.max(mb.z, zt); if (zu > mb.z) mb.g1(mb.x, mb.y, zu, plunge); mb.g1(p0[0], p0[1], zu, feed); mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; return; } }
+          mb.up(M.clearZ); const [i0, j0] = IJ(p0), zs = Math.max(p0[2], Math.min(0, (hR ? hR(i0, j0) : 0))); mb.approach(p0[0], p0[1], zs, plunge); if (p0[2] < zs) mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; };
+        for (const q of P) { if (mat(q)) seg.push([q[0], q[1], zAt3(q)]); else emitW(); } emitW(); cur = mb.x === null ? cur : [mb.x, mb.y]; } }
+  }
 function ilRelMale(tp, tool, M) {
   const P = tp.p, warns = [];
   const fem = S.tps.find(x => x !== tp && x.type === 'vcarve' && x.p && x.p.ilId === P.ilId && x.p.ilRole === 'fem');
@@ -1863,25 +1907,7 @@ function ilRelMale(tp, tool, M) {
      que la fraise en V finit de toute façon ; avant, elle balayait tout le cadre au pas fin (temps doublé) */
   const tolSkF = Math.max(0.08, 0.5 * E), roughNeed = p => { const [i, j] = IJ(p), q = j * nx + i; if (KEEP[q]) return false; const z = p[2]; let top = 0; for (const zl of lv) if (zl > z + 1e-3 && zl < top) top = zl; top = Math.min(top, p[3]); return top - z > (inMot[q] ? tolM : tolSkF); };
   for (const R2 of rows) for (const L of R2) { let seg = []; const flush = () => { if (seg.length) run(seg, p => p[2], true, q => { const [i, j] = IJ(q); return (lv.length ? Math.min(hR ? hR(i, j) : 0, q[2] + ps) : (hR ? hR(i, j) : 0)) + 0.2; }); seg = []; }; let gap = [], gl = 0; for (const p of L) { if ((rough ? roughNeed(p) : p[4]) && !(wallW && band[IJ(p)[1] * nx + IJ(p)[0]])) { if (gap.length && seg.length) seg.push(...gap); gap = []; gl = 0; seg.push(p); } else if (rough && seg.length && !(wallW && band[IJ(p)[1] * nx + IJ(p)[0]]) && (gl += gap.length ? hyp(p, gap[gap.length - 1]) : 0) < 10) gap.push(p); else { gap = []; gl = 0; flush(); } } flush(); } /* dégagement : trous de moins de 10 mm traversés sur la cible plutôt que remonter */
-  if (wallW) {
-    /* tours décalés du contour du motif, de l'intérieur (haut de la paroi) vers l'extérieur (pied), écartés d'une profondeur de passe (écart = passe × tan du demi-angle) ;
-       la pointe suit la cible hc le long du tour : la paroi a la pente du flanc de la fraise, chaque tour la finit d'un coup. Seulement là où il reste de la matière
-       (sans dégagement : partout dans la bande). Liaison d'un tour au suivant (ou d'un morceau au suivant) juste au-dessus de la matière, sinon remontée. */
-    const rIn = g.r(D) + 0.6, rOut = g.r(E) + 0.6, dr = Math.max(c, Math.min(ps * th, 0.25)), nR = Math.max(1, Math.ceil((rIn + rOut) / dr)), ds = Math.max(c, 0.2);
-    const zAt3 = q => { const [i, j] = IJ(q); return Math.min(0, hc(i, j)); }, mat = q => { const [i, j] = IJ(q); return !hR || hR(i, j) > hc(i, j) + 0.03; };
-    const fLink = (i, j) => Math.max(hc(i, j), hR ? hR(i, j) : 0), wlink = (a, b) => (hR ? lineMax(a, b, fLink) : 0) + 0.3;
-    // un groupe par motif (boucles extérieures du motif, trous compris) : tours de ce motif du haut vers le bas, puis le motif suivant le plus proche
-    const groups = mb0.map(l => ({ l, bb: bbox([{ pts: l }]) })).filter(G => { let ar = 0; for (let k = 0; k < G.l.length; k++) { const P0 = G.l[k], P1 = G.l[(k + 1) % G.l.length]; ar += P0[0] * P1[1] - P1[0] * P0[1]; } return ar > 0; });
-    const tours = groups.map(() => []); for (let k = 0; k <= nR; k++) { const r = -rIn + k * dr; for (const lp of offLoops(mb0, r)) { const bl = bbox([{ pts: lp }]), cxl = (bl.x0 + bl.x1) / 2, cyl = (bl.y0 + bl.y1) / 2; let gi = 0, gd = Infinity; groups.forEach((G, k2) => { const dx = Math.max(G.bb.x0 - cxl, 0, cxl - G.bb.x1), dy = Math.max(G.bb.y0 - cyl, 0, cyl - G.bb.y1), d = Math.hypot(dx, dy); if (d < gd) { gd = d; gi = k2; } });
-        const P = []; for (let m = 0; m < lp.length; m++) { const A = lp[m], B = lp[(m + 1) % lp.length], n = Math.max(1, Math.ceil(hyp(A, B) / ds)); for (let t = 0; t < n; t++) P.push([A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n]); } P.push(P[0]); if (tours[gi]) tours[gi].push(P); } } /* trous du motif compris : décalages de tout le motif, chaque tour rangé avec le motif le plus proche */
-    const done = new Uint8Array(groups.length); let cur = mb.x === null ? [0, 0] : [mb.x, mb.y];
-    if (!groups.length) groups.push({ l: mb0[0], bb: bbox([{ pts: mb0.flat() }]) }), tours.push([]);
-    for (let gk = 0; gk < groups.length; gk++) { let bi = -1, bd = Infinity; groups.forEach((G, k) => { if (done[k]) return; const d = Math.hypot((G.bb.x0 + G.bb.x1) / 2 - cur[0], (G.bb.y0 + G.bb.y1) / 2 - cur[1]); if (d < bd) { bd = d; bi = k; } }); done[bi] = 1;
-      for (const P of tours[bi]) { let seg = []; const emitW = () => { if (seg.length < 2) { seg = []; return; } const p0 = seg[0];
-          if (mb.x !== null && mb.z < 0 && Math.hypot(p0[0] - mb.x, p0[1] - mb.y) <= 25) { const zt = wlink([mb.x, mb.y], p0); /* 1.602 : jusqu'à 25 mm (hermine voisine) : passage juste au-dessus de la matière au lieu de remonter */ if (zt < 0) { const zu = Math.max(mb.z, zt); if (zu > mb.z) mb.g1(mb.x, mb.y, zu, plunge); mb.g1(p0[0], p0[1], zu, feed); mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; return; } }
-          mb.up(M.clearZ); const [i0, j0] = IJ(p0), zs = Math.max(p0[2], Math.min(0, (hR ? hR(i0, j0) : 0))); mb.approach(p0[0], p0[1], zs, plunge); if (p0[2] < zs) mb.g1(p0[0], p0[1], p0[2], plunge); for (const q of seg.slice(1)) mb.g1(q[0], q[1], q[2], feed); seg = []; };
-        for (const q of P) { if (mat(q)) seg.push([q[0], q[1], zAt3(q)]); else emitW(); } emitW(); cur = mb.x === null ? cur : [mb.x, mb.y]; } }
-  }
+  if (wallW) { ilRelMaleWall({ D, E, IJ, M, c, feed, g, hR, hc, lineMax, mb, mb0, plunge, ps, th }); }
   mb.up(M.safeZ);
   // contrôles : pente du relief sous le contour, épaisseur de planche
   const half = Math.atan(th) * 180 / Math.PI; let smax = 0; const fl = baseLoops(mot);

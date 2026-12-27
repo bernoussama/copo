@@ -7,7 +7,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const R = path.resolve(__dirname, '..'), acorn = require(path.join(R, 'lib/acorn.min.js'));
 const html = fs.readFileSync(path.join(R, 'index.html'), 'utf8');
-const FILES = [...html.matchAll(/<script src="((?:js|lang)\/[^"?]+)/g)].map(m => m[1]);
+const FILES = [...html.matchAll(/<script src="((?:js|lang|data)\/[^"?]+)/g)].map(m => m[1]);
 const PLAN = FILES.map(f => [f]);
 let src = '', starts = []; for (const f of FILES) { starts.push(src.split('\n').length); src += fs.readFileSync(path.join(R, f), 'utf8') + '\n;\n'; }
 const fileOfLine = ln => { let k = 0; for (let i = 0; i < starts.length; i++) if (ln >= starts[i]) k = i; return k; };

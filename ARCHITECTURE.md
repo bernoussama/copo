@@ -12,6 +12,8 @@ rien à construire.
 | `css/machine.css` | styles de l'onglet Usiner |
 | `css/copo.css` | styles de l'application (thème sombre et clair, panneaux, fenêtres) |
 | `lib/` | bibliothèques externes : Clipper, opentype.js, d3-delaunay, pdf.js, jsPDF, acorn |
+| `js/demarrage.js`, `js/langues.js` | tout premier script (thème clair, compteur de visites) ; liste des langues et chargement du dictionnaire choisi |
+| `data/` | données sorties du code : post-processeurs fournis, bibliothèque d'outils par défaut, projets d'exemple, icônes des options de relief, catalogue des machines (déclarations `const` seulement, chargées avant `js/`) |
 | `lang/en.js`, `lang/zh.js` | traductions (dictionnaire : texte français de l'interface → traduction), voir `lang/README.md` |
 | `js/core.js` | champs numériques, langue (`tr`, `trf`), unités d'affichage |
 | `js/geometry.js` | géométrie de base, décalages (Clipper), constructeur de mouvements |
@@ -45,6 +47,13 @@ rien à construire.
 - **Calcul en tâche de fond.** La tâche de fond relit tous les fichiers `js/` et `lang/` et n'en garde que les
   fonctions utiles au calcul des parcours (`wkBoot`, dans `js/app.js`) : rien à faire de plus quand on ajoute une
   fonction de calcul.
+- **Aucun script dans la page.** `index.html` a une règle de sécurité (Content-Security-Policy) : un script écrit dans
+  la page (`<script>…</script>`, `onclick="…"`) ou venant d'un autre site ne s'exécute pas. Tout script va dans un fichier de `js/`.
+- **Actions des boutons.** Un bouton `data-act="nom"` appelle `ACTS.nom(a, btn, ss, ne, nes)` (table dans `js/ui.js`, avant `act()`).
+- **Grosses fonctions découpées.** `buildRelief`, `buildVcarve`, `ilRelMale` et `renderForm` appellent des étapes
+  (`buildReliefOffset`, `buildReliefWaterline`, `buildReliefAlong`, `buildReliefEbauche`, `buildVcarveComp`, `buildVcarveChamfer`,
+  `ilRelMaleWall`, `renderFormInfo`) qui reçoivent leurs variables dans un objet. Un compteur modifié par une étape est
+  rangé dans une boîte (`box_nl.v` au lieu de `nl`) pour que l'étape et la fonction voient la même valeur.
 - **Version.** `node tools/version.js 1.xxx` change le numéro partout : `COPO_VERSION`, fenêtre À propos, mode
   d'emploi, et le `?v=` des fichiers appelés par `index.html` (le navigateur recharge alors les fichiers modifiés).
 - **Historique.** Après le commit d'une version : `node tools/historique.js && git add historique.js && git commit --amend --no-edit`
@@ -58,7 +67,9 @@ rien à construire.
 ## Vérifications avant de publier
 
 ```
-node tools/check-order.js            # ordre de chargement
+node tools/check-order.js            # ordre de chargement, noms en double
+node tools/lint.js                   # erreurs certaines dans le code
+node tests/verifier-geometrie.js     # géométrie de base
 node tests/verifier-gcode.js         # G-code (y compris calculé en tâche de fond)
 node tests/verifier-parcours.js      # parcours et simulation
 node tests/verifier-affichage.js     # affichage identique au dernier commit (pour un changement qui ne doit rien changer à l'écran)

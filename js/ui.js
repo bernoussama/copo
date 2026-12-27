@@ -1214,221 +1214,605 @@ function placeCtx() {
   bar.style.left = X + 'px'; bar.style.top = Y + 'px';
 }
 let newArm = 0;
-function act(a, btn) {
-  if ((a.startsWith('img') || a.startsWith('rel')) && imgAct(a)) return;
-  const ss = selShapes(), ne = S.ne, nes = ne && shapeById(ne.sid);
-  switch (a) {
-    case 'new': {
+/* 1.739 (audit du code) : les actions des boutons (data-act) sont rangées dans une table au lieu d’un seul switch de 350 lignes.
+   Chaque action reçoit (a, btn, ss, ne, nes) : son nom, le bouton, les formes choisies, le nœud en cours et sa forme. */
+const ACTS = Object.create(null);
+ACTS["new"] = function (a, btn, ss, ne, nes) {
+  {
       const b = $('#btnNew'); if (Date.now() - newArm > 3000) { newArm = Date.now(); b.textContent = 'Tout effacer ?'; b.classList.add('armed'); setTimeout(() => { b.textContent = 'Nouveau'; b.classList.remove('armed'); }, 3000); return; }
       newArm = 0; b.textContent = 'Nouveau'; b.classList.remove('armed'); closeMenus(); projKeep(null); setCurFile(''); S.shapes = []; S.tps = []; S.dims = []; S.images = []; S.imgSel = null; S.relief = { items: [], show: true, res: 0.3 }; S.relSel = null; relGrid = {}; relMesh = {}; relSm.clear(); relDirty = true; relCache = null; if (typeof RXF !== 'undefined') RXF = false; S.guides = { x: [], y: [] }; S.layers = DEFAULT_LAYERS(); S.layerActive = 'l1'; S.sel.clear(); S.editTp = null; S.activeTp = null; S.ne = null; S.form = newForm(); S.meta = {}; commit(); renderSel(); renderForm(); renderLayers(); renderGuides(); fit(); if (typeof RV !== 'undefined') { RV.fitted = false; RV.touched = false; } setTab('projet'); { const dk = typeof tplDefKey === 'function' ? tplDefKey() : ''; if (dk) { tplGet(dk).then(e => { if (e) tplStart(e.text, e.name); else { LS.set('copo.tplDef', ''); toast('Projet vide.'); } }); return; } } toast('Projet vide.'); return; /* modèle par défaut : « Nouveau » part de lui */
     }
-    case 'v3d': tpEnsure(() => busyRun(tr('Calcul de la simulation…'), v3Open), tr('la simulation')); return;
-    case 'fpOpen': fpOpen(); return;
-    case 'txEdit': txEdit(); return;
-    case 'dlibOpen': dlibOpen(); return;
-    case 'dlibClose': $('#dlib').hidden = true; return;
-    case 'dlibCfg': cfgOpen('dlib'); return;
-    case 'dlibGrant': dlRoot(true).then(h => { if (!h) toast(tr('Accès refusé par le navigateur.')); else { DLB.cur = ''; DLB.sel = null; } dlibCfgSync(); dlibRender(); }); return;
-    case 'dlibIdb': LS.set('copo.dlibMode', 'idb'); DLB.cur = ''; DLB.sel = null; dlibCfgSync(); dlibRender(); return;
-    case 'dlibPickDir': dlibPickDir().then(() => { dlibCfgSync(); if (!$('#dlib').hidden) dlibRender(); }); return;
-    case 'dlibMkdir': dlibMkdir(); return;
-    case 'dlibAddFiles': $('#dlibFiles').click(); return;
-    case 'dlibAddDir': $('#dlibDirIn').click(); return;
-    case 'dlibImport': $('#dlibLibIn').click(); return;
-    case 'cfgExport': cfgExport(); return;
-    case 'cfgImport': $('#cfgConfIn').click(); return;
-    case 'cfgReset': cfgReset(); return;
-    case 'dlibExport': dlibExport(); return;
-    case 'dlibSaveCur': dlibSaveAsk(); return;
-    case 'dlibSaveCurMenu': dlibOpen().then(() => dlibSaveAsk()); return;
-    case 'dlibSaveOk': dlibSaveCur(); return;
-    case 'dlibSaveNo': $('#dlibName').hidden = true; return;
-    case 'dlibUse': dlibUse(DLB.sel); return;
-    case 'dlibCopy': dlibCopy(); return;
-    case 'fpGoto': { setTab('dessin'); if (S.ui.tool !== 'text') { S.ui.dsec = 'text'; setTool('select'); S.ui.dsec = 'text'; dRefresh(); } const d = document.querySelector('[data-sec="text"]'); d.scrollIntoView({ block: 'nearest' }); if ($('#fpPop').hidden) fpOpen(); return; }
-    case 'tabEdit': { const tp = S.editTp && S.tps.find(x => x.id === S.editTp); if (!tp) return toast('Calculez d’abord le parcours.'); if (tp.type !== 'profile') return toast('Les ponts concernent les parcours de profil.'); if (!tp.p.tabs) { tp.p.tabs = true; if (S.form) S.form.tabs = true; computeTP(tp); } if (!tp.loops || !tp.loops.length) return toast('Ce parcours n’a pas de contour fermé.'); S.tabTp = tp.id; S.activeTp = tp.id; setTool('tabedit'); renderTpList(); return; }
-    case 'tabAuto': { const tp = S.editTp && S.tps.find(x => x.id === S.editTp); if (!tp) return; tp.p.tabMode = 'auto'; tp.p.tabPts = null; if (S.form) { S.form.tabMode = 'auto'; S.form.tabPts = null; } computeTP(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); draw(); toast('Ponts répartis automatiquement.'); return; }
-    case 'tabDone': setTool('select'); return;
-    case 'svgAll': exportSVG(false); return;
-    case 'svgSel': exportSVG(true); return;
-    case 'ciAdd': ciAdd(); return;
-    case 'ciClose': if (pen.length > 2) finishPen(true); else toast('Il faut au moins trois points pour fermer.'); return;
-    case 'ciUndo': ciUndo(); return;
-    case 'ciEnd': if (pen.length > 1) finishPen(false); else toast('Il faut au moins deux points.'); return;
-    case 'tgl': { const id = btn && btn.dataset.tgl, cb = id && $('#' + id); if (id === 'showDims') { S.dimsOff = !S.dimsOff; if (S.dimsOff) S.selDim = null; refreshToggles(); draw(); return; } if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } else if (id) S.ui[id] = !S.ui[id]; if (SNAP_PREF.includes(id)) { snapVer++; snapSave(); if (!$('#cfg').hidden) snapFill(); } refreshToggles(); draw(); return; }
-    case 'selAll': S.shapes.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); return;
-    case 'tpRecalc': { const st = S.tps.some(t => t.stale); if (!st) for (const c of TPC.values()) c.list = []; recomputeAll.now = 1; try { recomputeAll(!st); } finally { recomputeAll.now = 0; } return; }
-    case 'gcExport': tpEnsure(() => { setTab('gcode'); renderGcode(); saveFile(gcName(), $('#gcOut').value, 'G-code'); }, tr('le G-code exporté')); return;
-    case 'tabParcours': setTab('parcours'); if (!S.editTp) { S.form = S.form || newForm(); const os = selShapes(); if (os.length && os.every(x => !x.closed)) { S.form.type = 'profile'; S.form.side = 'on'; } renderForm(); } fwOpen('tpWin'); return;
-    case 'tabOutils': case 'libOpen': libOpen(); return;
-    case 'libClose': libClose(); return;
-    case 'tpToolPick': libOpen({ ftype: (S.form || {}).type, toolId: (S.form || {}).toolId }); return;
-    case 'libProfPick': libProfPick(); return;
-    case 'libUse': { const t = libTool(libSel); if (!t || !libPick || !libFits(libPick.ftype, t)) return; const pt = libToProject(t, projMat()); if (libPick.cb) { const cb = libPick.cb; libClose(); cb(pt); commit(false); return; } S.form.toolId = pt.id; S.form.pass = pt.pass; commit(false); libClose(); renderForm(); toast(trf('Outil « {n} » choisi ; profondeur de passe {p} mm.', { n: t.name, p: fr(pt.pass) })); return; }
-    case 'libAdd': { const g = libCurGroup(), t = { id: 'u' + uid(), group: g, order: LIB.tools.length, type: 'flat', units: 'mm', dia: 6, angle: 0, flat: 0, flutes: 2, num: null, notes: '', cut: {} }; t.name = libToolName(t); LIB.tools.push(t); if (g) libOpenG.add(g); libSel = t.id; libSave(); libRender(); return; }
-    case 'libFolder': { const t = libTool(libSel), parent = t ? (t.group || null) : (LIB.groups.some(g => g.id === libSel) ? libSel : null), g = { id: 'g' + uid(), name: tr('Nouveau dossier'), parent, order: LIB.groups.length }; LIB.groups.push(g); if (parent) libOpenG.add(parent); libSel = g.id; libSave(); libRender(); return; }
-    case 'libDup': { const t = libTool(libSel), gg = !t && LIB.groups.find(x => x.id === libSel); if (gg) { libDupGroup(gg); return; } if (!t) return toast(tr('Choisissez un outil ou un dossier.')); const n = { ...JSON.parse(JSON.stringify(t)), id: 'u' + uid(), name: t.name + ' ' + tr('(copie)'), order: (t.order || 0) + 0.5 }; LIB.tools.push(n); libSel = n.id; libSave(); libRender(); return; }
-    case 'libDel': { const t = libTool(libSel); if (t) { if (S.tools.some(x => x.libId === t.id && S.tps.some(tp => tp.toolId === x.id))) return toast(tr('Cet outil sert à un parcours du projet : changez d’outil dans ces parcours d’abord.')); LIB.tools = LIB.tools.filter(x => x !== t); libForget(t); S.tools = S.tools.filter(x => x.libId !== t.id || S.tps.some(tp => tp.toolId === x.id)); S.tools.forEach(x => { if (x.libId === t.id) delete x.libId; }); /* 1.726 (issue 99) : retirée du projet aussi (si aucun parcours ne s'en sert), et plus jamais rajoutée depuis un projet */ libSel = null; libSave(); libRender(); return; } const g = LIB.groups.find(x => x.id === libSel); if (!g) return toast(tr('Choisissez un outil ou un dossier.')); { const ids = new Set(libSub(g.id)), ts = LIB.tools.filter(x => ids.has(x.group)); if (ts.some(t => S.tools.some(x => x.libId === t.id && S.tps.some(tp => tp.toolId === x.id)))) return toast(tr('Un outil de ce dossier sert à un parcours du projet : changez d’outil dans ces parcours d’abord.'));
+};
+ACTS["v3d"] = function (a, btn, ss, ne, nes) {
+  tpEnsure(() => busyRun(tr('Calcul de la simulation…'), v3Open), tr('la simulation')); return;
+};
+ACTS["fpOpen"] = function (a, btn, ss, ne, nes) {
+  fpOpen(); return;
+};
+ACTS["txEdit"] = function (a, btn, ss, ne, nes) {
+  txEdit(); return;
+};
+ACTS["dlibOpen"] = function (a, btn, ss, ne, nes) {
+  dlibOpen(); return;
+};
+ACTS["dlibClose"] = function (a, btn, ss, ne, nes) {
+  $('#dlib').hidden = true; return;
+};
+ACTS["dlibCfg"] = function (a, btn, ss, ne, nes) {
+  cfgOpen('dlib'); return;
+};
+ACTS["dlibGrant"] = function (a, btn, ss, ne, nes) {
+  dlRoot(true).then(h => { if (!h) toast(tr('Accès refusé par le navigateur.')); else { DLB.cur = ''; DLB.sel = null; } dlibCfgSync(); dlibRender(); }); return;
+};
+ACTS["dlibIdb"] = function (a, btn, ss, ne, nes) {
+  LS.set('copo.dlibMode', 'idb'); DLB.cur = ''; DLB.sel = null; dlibCfgSync(); dlibRender(); return;
+};
+ACTS["dlibPickDir"] = function (a, btn, ss, ne, nes) {
+  dlibPickDir().then(() => { dlibCfgSync(); if (!$('#dlib').hidden) dlibRender(); }); return;
+};
+ACTS["dlibMkdir"] = function (a, btn, ss, ne, nes) {
+  dlibMkdir(); return;
+};
+ACTS["dlibAddFiles"] = function (a, btn, ss, ne, nes) {
+  $('#dlibFiles').click(); return;
+};
+ACTS["dlibAddDir"] = function (a, btn, ss, ne, nes) {
+  $('#dlibDirIn').click(); return;
+};
+ACTS["dlibImport"] = function (a, btn, ss, ne, nes) {
+  $('#dlibLibIn').click(); return;
+};
+ACTS["cfgExport"] = function (a, btn, ss, ne, nes) {
+  cfgExport(); return;
+};
+ACTS["cfgImport"] = function (a, btn, ss, ne, nes) {
+  $('#cfgConfIn').click(); return;
+};
+ACTS["cfgReset"] = function (a, btn, ss, ne, nes) {
+  cfgReset(); return;
+};
+ACTS["dlibExport"] = function (a, btn, ss, ne, nes) {
+  dlibExport(); return;
+};
+ACTS["dlibSaveCur"] = function (a, btn, ss, ne, nes) {
+  dlibSaveAsk(); return;
+};
+ACTS["dlibSaveCurMenu"] = function (a, btn, ss, ne, nes) {
+  dlibOpen().then(() => dlibSaveAsk()); return;
+};
+ACTS["dlibSaveOk"] = function (a, btn, ss, ne, nes) {
+  dlibSaveCur(); return;
+};
+ACTS["dlibSaveNo"] = function (a, btn, ss, ne, nes) {
+  $('#dlibName').hidden = true; return;
+};
+ACTS["dlibUse"] = function (a, btn, ss, ne, nes) {
+  dlibUse(DLB.sel); return;
+};
+ACTS["dlibCopy"] = function (a, btn, ss, ne, nes) {
+  dlibCopy(); return;
+};
+ACTS["fpGoto"] = function (a, btn, ss, ne, nes) {
+  { setTab('dessin'); if (S.ui.tool !== 'text') { S.ui.dsec = 'text'; setTool('select'); S.ui.dsec = 'text'; dRefresh(); } const d = document.querySelector('[data-sec="text"]'); d.scrollIntoView({ block: 'nearest' }); if ($('#fpPop').hidden) fpOpen(); return; }
+};
+ACTS["tabEdit"] = function (a, btn, ss, ne, nes) {
+  { const tp = S.editTp && S.tps.find(x => x.id === S.editTp); if (!tp) return toast('Calculez d’abord le parcours.'); if (tp.type !== 'profile') return toast('Les ponts concernent les parcours de profil.'); if (!tp.p.tabs) { tp.p.tabs = true; if (S.form) S.form.tabs = true; computeTP(tp); } if (!tp.loops || !tp.loops.length) return toast('Ce parcours n’a pas de contour fermé.'); S.tabTp = tp.id; S.activeTp = tp.id; setTool('tabedit'); renderTpList(); return; }
+};
+ACTS["tabAuto"] = function (a, btn, ss, ne, nes) {
+  { const tp = S.editTp && S.tps.find(x => x.id === S.editTp); if (!tp) return; tp.p.tabMode = 'auto'; tp.p.tabPts = null; if (S.form) { S.form.tabMode = 'auto'; S.form.tabPts = null; } computeTP(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); draw(); toast('Ponts répartis automatiquement.'); return; }
+};
+ACTS["tabDone"] = function (a, btn, ss, ne, nes) {
+  setTool('select'); return;
+};
+ACTS["svgAll"] = function (a, btn, ss, ne, nes) {
+  exportSVG(false); return;
+};
+ACTS["svgSel"] = function (a, btn, ss, ne, nes) {
+  exportSVG(true); return;
+};
+ACTS["ciAdd"] = function (a, btn, ss, ne, nes) {
+  ciAdd(); return;
+};
+ACTS["ciClose"] = function (a, btn, ss, ne, nes) {
+  if (pen.length > 2) finishPen(true); else toast('Il faut au moins trois points pour fermer.'); return;
+};
+ACTS["ciUndo"] = function (a, btn, ss, ne, nes) {
+  ciUndo(); return;
+};
+ACTS["ciEnd"] = function (a, btn, ss, ne, nes) {
+  if (pen.length > 1) finishPen(false); else toast('Il faut au moins deux points.'); return;
+};
+ACTS["tgl"] = function (a, btn, ss, ne, nes) {
+  { const id = btn && btn.dataset.tgl, cb = id && $('#' + id); if (id === 'showDims') { S.dimsOff = !S.dimsOff; if (S.dimsOff) S.selDim = null; refreshToggles(); draw(); return; } if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } else if (id) S.ui[id] = !S.ui[id]; if (SNAP_PREF.includes(id)) { snapVer++; snapSave(); if (!$('#cfg').hidden) snapFill(); } refreshToggles(); draw(); return; }
+};
+ACTS["selAll"] = function (a, btn, ss, ne, nes) {
+  S.shapes.forEach(s => { if (editable(s)) S.sel.add(s.id); }); renderSel(); draw(); return;
+};
+ACTS["tpRecalc"] = function (a, btn, ss, ne, nes) {
+  { const st = S.tps.some(t => t.stale); if (!st) for (const c of TPC.values()) c.list = []; recomputeAll.now = 1; try { recomputeAll(!st); } finally { recomputeAll.now = 0; } return; }
+};
+ACTS["gcExport"] = function (a, btn, ss, ne, nes) {
+  tpEnsure(() => { setTab('gcode'); renderGcode(); saveFile(gcName(), $('#gcOut').value, 'G-code'); }, tr('le G-code exporté')); return;
+};
+ACTS["tabParcours"] = function (a, btn, ss, ne, nes) {
+  setTab('parcours'); if (!S.editTp) { S.form = S.form || newForm(); const os = selShapes(); if (os.length && os.every(x => !x.closed)) { S.form.type = 'profile'; S.form.side = 'on'; } renderForm(); } fwOpen('tpWin'); return;
+};
+ACTS["tabOutils"] = ACTS["libOpen"] = function (a, btn, ss, ne, nes) {
+  libOpen(); return;
+};
+ACTS["libClose"] = function (a, btn, ss, ne, nes) {
+  libClose(); return;
+};
+ACTS["tpToolPick"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: (S.form || {}).type, toolId: (S.form || {}).toolId }); return;
+};
+ACTS["libProfPick"] = function (a, btn, ss, ne, nes) {
+  libProfPick(); return;
+};
+ACTS["libUse"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel); if (!t || !libPick || !libFits(libPick.ftype, t)) return; const pt = libToProject(t, projMat()); if (libPick.cb) { const cb = libPick.cb; libClose(); cb(pt); commit(false); return; } S.form.toolId = pt.id; S.form.pass = pt.pass; commit(false); libClose(); renderForm(); toast(trf('Outil « {n} » choisi ; profondeur de passe {p} mm.', { n: t.name, p: fr(pt.pass) })); return; }
+};
+ACTS["libAdd"] = function (a, btn, ss, ne, nes) {
+  { const g = libCurGroup(), t = { id: 'u' + uid(), group: g, order: LIB.tools.length, type: 'flat', units: 'mm', dia: 6, angle: 0, flat: 0, flutes: 2, num: null, notes: '', cut: {} }; t.name = libToolName(t); LIB.tools.push(t); if (g) libOpenG.add(g); libSel = t.id; libSave(); libRender(); return; }
+};
+ACTS["libFolder"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel), parent = t ? (t.group || null) : (LIB.groups.some(g => g.id === libSel) ? libSel : null), g = { id: 'g' + uid(), name: tr('Nouveau dossier'), parent, order: LIB.groups.length }; LIB.groups.push(g); if (parent) libOpenG.add(parent); libSel = g.id; libSave(); libRender(); return; }
+};
+ACTS["libDup"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel), gg = !t && LIB.groups.find(x => x.id === libSel); if (gg) { libDupGroup(gg); return; } if (!t) return toast(tr('Choisissez un outil ou un dossier.')); const n = { ...JSON.parse(JSON.stringify(t)), id: 'u' + uid(), name: t.name + ' ' + tr('(copie)'), order: (t.order || 0) + 0.5 }; LIB.tools.push(n); libSel = n.id; libSave(); libRender(); return; }
+};
+ACTS["libDel"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel); if (t) { if (S.tools.some(x => x.libId === t.id && S.tps.some(tp => tp.toolId === x.id))) return toast(tr('Cet outil sert à un parcours du projet : changez d’outil dans ces parcours d’abord.')); LIB.tools = LIB.tools.filter(x => x !== t); libForget(t); S.tools = S.tools.filter(x => x.libId !== t.id || S.tps.some(tp => tp.toolId === x.id)); S.tools.forEach(x => { if (x.libId === t.id) delete x.libId; }); /* 1.726 (issue 99) : retirée du projet aussi (si aucun parcours ne s'en sert), et plus jamais rajoutée depuis un projet */ libSel = null; libSave(); libRender(); return; } const g = LIB.groups.find(x => x.id === libSel); if (!g) return toast(tr('Choisissez un outil ou un dossier.')); { const ids = new Set(libSub(g.id)), ts = LIB.tools.filter(x => ids.has(x.group)); if (ts.some(t => S.tools.some(x => x.libId === t.id && S.tps.some(tp => tp.toolId === x.id)))) return toast(tr('Un outil de ce dossier sert à un parcours du projet : changez d’outil dans ces parcours d’abord.'));
       if (ts.length || ids.size > 1) { if (Date.now() - (libDel.arm || 0) > 3000) { libDel.arm = Date.now(); return toast(trf('Le dossier « {g} » contient {n} outil(s) : cliquez encore une fois sur Supprimer pour tout effacer.', { g: tr(g.name), n: ts.length })); } libDel.arm = 0; }
       const tids = new Set(ts.map(t => t.id)); ts.forEach(libForget); S.tools = S.tools.filter(x => !tids.has(x.libId) || S.tps.some(tp => tp.toolId === x.id)); /* 1.734 (issue 99) : un dossier supprimé = chacun de ses outils supprimé (retenu, retiré du projet s'il ne sert pas) ; avant, ils revenaient au démarrage dans « Outils des projets » */
       LIB.tools = LIB.tools.filter(x => !ids.has(x.group)); LIB.groups = LIB.groups.filter(x => !ids.has(x.id)); S.tools.forEach(x => { if (x.libId && !libTool(x.libId)) delete x.libId; }); } libSel = null; libSave(); libRender(); return; }
-    case 'libPropose': { const t = libTool(libSel); if (!t) return; const mat = projMat(), f = libFlat(t, mat), z = Math.max(1, +f.flutes || 2), rpm = +f.rpm > 0 ? +f.rpm : 18000, mx = (S.machine && +S.machine.maxFeed) || 2000; /* 1.574 : avance = milieu de la plage d'avance par dent × vitesse × dents, plafonnée à l'avance max de la machine */
+};
+ACTS["libPropose"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel); if (!t) return; const mat = projMat(), f = libFlat(t, mat), z = Math.max(1, +f.flutes || 2), rpm = +f.rpm > 0 ? +f.rpm : 18000, mx = (S.machine && +S.machine.maxFeed) || 2000; /* 1.574 : avance = milieu de la plage d'avance par dent × vitesse × dents, plafonnée à l'avance max de la machine */
       const fz = fzRow(mat, +t.dia || 3)[1], feed = Math.max(50, Math.round(Math.min(mx, fz * z * rpm) / 10) * 10), vt = ['v', 'engrave', 'engball', 'taper'].includes(t.type), plunge = Math.max(30, Math.round(feed / (vt ? 2 : 3) / 10) * 10);
       const c = t.cut[mat] = { ...libCut(t, mat) }; delete c.src; delete c.est; c.user = 1; c.rpm = rpm; c.feed = feed; c.plunge = plunge; libChanged(t); libRender();
       toast(trf('Proposé : avance {f} mm/min, descente {p} mm/min à {r} tr/min (avance par dent {z} mm). Adaptez à votre machine et suivez les données du fabricant de la fraise.', { f: feed, p: plunge, r: rpm, z: fr(feed / (z * rpm), 3) })); return; }
-    case 'libOrig': { const t = libTool(libSel); if (!t) return; const mat = projMat(), o = libOrigCut(t, mat); if (!o) return; if (o.est) delete t.cut[mat]; else t.cut[mat] = o; libChanged(t); libRender(); toast(trf('Réglages d’origine rétablis pour {m}.', { m: libMatName(mat) })); return; }
-    case 'libImport': $('#fLib').click(); return;
-    case 'libExport': libExportSel(); return;
-    case 'gcNumAuto': gcNumAuto(); break;
-    case 'libReset': { if (Date.now() - libResetArm > 3000) { libResetArm = Date.now(); toast(tr('Cliquez encore une fois pour revenir à la bibliothèque par défaut (vos modifications seront perdues).')); return; } libResetArm = 0; LIB = DEFAULT_LIB(); libSel = null; libSave(); libLinkProject(); libSyncProject(); libRender(); toast(tr('Bibliothèque par défaut rétablie.')); return; }
-    case 'libMatAdd': { const nm = (window.prompt && window.prompt(tr('Nom du nouveau matériau'), '')) || ''; if (!nm.trim()) return; const id = 'm_' + uid(); LIB.materials.push({ id, name: nm.trim() }); libSave(); libSetMat(id); return; }
-    case 'tabGcode': setTab('gcode'); return;
-    case 'sample': loadSample(); projKeep(null); setCurFile(tr('Exemple')); toast('Projet d’exemple chargé.'); return;
-    case 'sampleRot': loadSample(true); projKeep(null); setCurFile(tr('Exemple rotatif')); setTab('projet'); toast('Exemple rotatif chargé : cylindre Ø 90 mm, texte en V-carving et filet enroulés autour.'); return;
-    case 'open': projOpen(); return;
-    case 'import': $('#fSvg').click(); return;
-    case 'font': $('#fFont').click(); return;
-    case 'fontDir': $('#fFontDir').click(); return;
-    case 'ufClear': { const b = $('#ufClear'); if (Date.now() - ufArm > 3000) { ufArm = Date.now(); b.textContent = 'Vider ?'; b.classList.add('armed'); setTimeout(() => { b.textContent = 'Vider'; b.classList.remove('armed'); }, 3000); return; } ufArm = 0; b.textContent = 'Vider'; b.classList.remove('armed'); idbClear().catch(() => { }); UF = UF.filter(u => u.src !== 'idb'); updateUFCount(); if (!$('#fpPop').hidden) fpOpen(true); toast('Dossier de polices vidé (les fichiers sur votre ordinateur ne sont pas touchés).'); return; }
-    case 'save': projSave(false); return;
-    case 'quit': appQuit(); return;
-    case 'saveAs': projSave(true); return;
-    case 'undo': undo(); return;
-    case 'redo': redo(); return;
-    case 'fit': fit(); return;
-    case 'clipCopy': case 'clipCut': clipCopy(a === 'clipCut'); return;
-    case 'clipPaste': clipPaste(); return;
-    case 'del': if (!ss.length) return; { const ids = new Set(ss.map(s => s.id)); S.shapes = S.shapes.filter(s => !ids.has(s.id)); S.sel.clear(); S.ne = null; commit(); renderSel(); draw(); } return;
-    case 'dup': { if (!ss.length) return; if (drag && drag.mode === 'move') { copyShapes(ss, q => [q[0], q[1]], new Map()); commit(); draw(); toast(tr('Copie posée ici : continuez à glisser, Ctrl+D pour en poser une autre.')); return; } /* 1.645 (issue 91) : pendant un glissement, la copie reste sur place et on continue de déplacer la sélection */ S.sel.clear(); copyShapes(ss, q => [q[0], q[1]], new Map()).forEach(n => S.sel.add(n.id)); commit(); renderSel(); draw(); toast(tr('Copie créée sur place et sélectionnée : faites-la glisser ou utilisez les flèches pour la déplacer.')); return; } // sur place, comme dans la plupart des logiciels de dessin
-    case 'center': { if (!ss.length && relSelIds().length) { imgAct('relCenter'); return; } if (!ss.length) return; const b = bbox(ss), dx = S.stock.w / 2 - (b.x0 + b.w / 2), dy = S.stock.h / 2 - (b.y0 + b.h / 2); ss.forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); commit(); renderSel(); draw(); return; }
-    case 'rotate': case 'rot90': { if (!ss.length) return toast(tr('Sélectionnez un vecteur.')); rotateSel(+(btn && btn.dataset.q) || 90); commit(); renderSel(); draw(); return; }
-    case 'rotApply': rotApply(); return;
-    case 'fitApply': fitApply(); return;
-    case 'dsecClose': S.ui.dsec = null; dRefresh(); draw(); return;
-    case 'relSetClose': { RXF = false; S.relSel = null; S.ui.relGrp = null; relMulti.clear(); if (typeof RV !== 'undefined') RV.tool = null; relPanel(); draw(); return; }
-    case 'setClose': { if (pen.length) finishPen(false); arcSt = []; dimSt = []; if (!['select', 'pan'].includes(S.ui.tool)) setTool('select'); S.ui.dsec = null; dRefresh(); draw(); return; }
-    case 'mirH': case 'mirV': case 'mirT': case 'mirB': case 'mirL': case 'mirR': case 'mirLine': mirrorSel(a); return;
-    case 'traceOutline': {
+};
+ACTS["libOrig"] = function (a, btn, ss, ne, nes) {
+  { const t = libTool(libSel); if (!t) return; const mat = projMat(), o = libOrigCut(t, mat); if (!o) return; if (o.est) delete t.cut[mat]; else t.cut[mat] = o; libChanged(t); libRender(); toast(trf('Réglages d’origine rétablis pour {m}.', { m: libMatName(mat) })); return; }
+};
+ACTS["libImport"] = function (a, btn, ss, ne, nes) {
+  $('#fLib').click(); return;
+};
+ACTS["libExport"] = function (a, btn, ss, ne, nes) {
+  libExportSel(); return;
+};
+ACTS["gcNumAuto"] = function (a, btn, ss, ne, nes) {
+  gcNumAuto(); return;
+};
+ACTS["libReset"] = function (a, btn, ss, ne, nes) {
+  { if (Date.now() - libResetArm > 3000) { libResetArm = Date.now(); toast(tr('Cliquez encore une fois pour revenir à la bibliothèque par défaut (vos modifications seront perdues).')); return; } libResetArm = 0; LIB = DEFAULT_LIB(); libSel = null; libSave(); libLinkProject(); libSyncProject(); libRender(); toast(tr('Bibliothèque par défaut rétablie.')); return; }
+};
+ACTS["libMatAdd"] = function (a, btn, ss, ne, nes) {
+  { const nm = (window.prompt && window.prompt(tr('Nom du nouveau matériau'), '')) || ''; if (!nm.trim()) return; const id = 'm_' + uid(); LIB.materials.push({ id, name: nm.trim() }); libSave(); libSetMat(id); return; }
+};
+ACTS["tabGcode"] = function (a, btn, ss, ne, nes) {
+  setTab('gcode'); return;
+};
+ACTS["sample"] = function (a, btn, ss, ne, nes) {
+  loadSample(); projKeep(null); setCurFile(tr('Exemple')); toast('Projet d’exemple chargé.'); return;
+};
+ACTS["sampleRot"] = function (a, btn, ss, ne, nes) {
+  loadSample(true); projKeep(null); setCurFile(tr('Exemple rotatif')); setTab('projet'); toast('Exemple rotatif chargé : cylindre Ø 90 mm, texte en V-carving et filet enroulés autour.'); return;
+};
+ACTS["open"] = function (a, btn, ss, ne, nes) {
+  projOpen(); return;
+};
+ACTS["import"] = function (a, btn, ss, ne, nes) {
+  $('#fSvg').click(); return;
+};
+ACTS["font"] = function (a, btn, ss, ne, nes) {
+  $('#fFont').click(); return;
+};
+ACTS["fontDir"] = function (a, btn, ss, ne, nes) {
+  $('#fFontDir').click(); return;
+};
+ACTS["ufClear"] = function (a, btn, ss, ne, nes) {
+  { const b = $('#ufClear'); if (Date.now() - ufArm > 3000) { ufArm = Date.now(); b.textContent = 'Vider ?'; b.classList.add('armed'); setTimeout(() => { b.textContent = 'Vider'; b.classList.remove('armed'); }, 3000); return; } ufArm = 0; b.textContent = 'Vider'; b.classList.remove('armed'); idbClear().catch(() => { }); UF = UF.filter(u => u.src !== 'idb'); updateUFCount(); if (!$('#fpPop').hidden) fpOpen(true); toast('Dossier de polices vidé (les fichiers sur votre ordinateur ne sont pas touchés).'); return; }
+};
+ACTS["save"] = function (a, btn, ss, ne, nes) {
+  projSave(false); return;
+};
+ACTS["quit"] = function (a, btn, ss, ne, nes) {
+  appQuit(); return;
+};
+ACTS["saveAs"] = function (a, btn, ss, ne, nes) {
+  projSave(true); return;
+};
+ACTS["undo"] = function (a, btn, ss, ne, nes) {
+  undo(); return;
+};
+ACTS["redo"] = function (a, btn, ss, ne, nes) {
+  redo(); return;
+};
+ACTS["fit"] = function (a, btn, ss, ne, nes) {
+  fit(); return;
+};
+ACTS["clipCopy"] = ACTS["clipCut"] = function (a, btn, ss, ne, nes) {
+  clipCopy(a === 'clipCut'); return;
+};
+ACTS["clipPaste"] = function (a, btn, ss, ne, nes) {
+  clipPaste(); return;
+};
+ACTS["del"] = function (a, btn, ss, ne, nes) {
+  if (!ss.length) return; { const ids = new Set(ss.map(s => s.id)); S.shapes = S.shapes.filter(s => !ids.has(s.id)); S.sel.clear(); S.ne = null; commit(); renderSel(); draw(); } return;
+};
+ACTS["dup"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return; if (drag && drag.mode === 'move') { copyShapes(ss, q => [q[0], q[1]], new Map()); commit(); draw(); toast(tr('Copie posée ici : continuez à glisser, Ctrl+D pour en poser une autre.')); return; } /* 1.645 (issue 91) : pendant un glissement, la copie reste sur place et on continue de déplacer la sélection */ S.sel.clear(); copyShapes(ss, q => [q[0], q[1]], new Map()).forEach(n => S.sel.add(n.id)); commit(); renderSel(); draw(); toast(tr('Copie créée sur place et sélectionnée : faites-la glisser ou utilisez les flèches pour la déplacer.')); return; }
+};
+ACTS["center"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length && relSelIds().length) { imgAct('relCenter'); return; } if (!ss.length) return; const b = bbox(ss), dx = S.stock.w / 2 - (b.x0 + b.w / 2), dy = S.stock.h / 2 - (b.y0 + b.h / 2); ss.forEach(s => transformShape(s, q => [q[0] + dx, q[1] + dy])); commit(); renderSel(); draw(); return; }
+};
+ACTS["rotate"] = ACTS["rot90"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return toast(tr('Sélectionnez un vecteur.')); rotateSel(+(btn && btn.dataset.q) || 90); commit(); renderSel(); draw(); return; }
+};
+ACTS["rotApply"] = function (a, btn, ss, ne, nes) {
+  rotApply(); return;
+};
+ACTS["fitApply"] = function (a, btn, ss, ne, nes) {
+  fitApply(); return;
+};
+ACTS["dsecClose"] = function (a, btn, ss, ne, nes) {
+  S.ui.dsec = null; dRefresh(); draw(); return;
+};
+ACTS["relSetClose"] = function (a, btn, ss, ne, nes) {
+  { RXF = false; S.relSel = null; S.ui.relGrp = null; relMulti.clear(); if (typeof RV !== 'undefined') RV.tool = null; relPanel(); draw(); return; }
+};
+ACTS["setClose"] = function (a, btn, ss, ne, nes) {
+  { if (pen.length) finishPen(false); arcSt = []; dimSt = []; if (!['select', 'pan'].includes(S.ui.tool)) setTool('select'); S.ui.dsec = null; dRefresh(); draw(); return; }
+};
+ACTS["mirH"] = ACTS["mirV"] = ACTS["mirT"] = ACTS["mirB"] = ACTS["mirL"] = ACTS["mirR"] = ACTS["mirLine"] = function (a, btn, ss, ne, nes) {
+  mirrorSel(a); return;
+};
+ACTS["traceOutline"] = function (a, btn, ss, ne, nes) {
+  {
       if (S.imgSel) { S.ui.dsec = null; if (S.ui.tool !== 'select') setTool('select'); dRefresh(); const d = $('#vzBox'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } toast(tr('Réglez le seuil et le lissage, puis cliquez « Créer les contours ».')); return; }
       const it = relCur(); if (it) { relOutline(it); return; }
       toast(tr('Sélectionnez d’abord une image (dans la vue 2D) ou un relief (dans la vue 2D, dans la vue 3D ou dans l’onglet Relief).')); return; }
-    case 'cfCreate': cfCreate(); return;
-    case 'cfOk': cfOk(); return;
-    case 'cfEdit': cfEdit(); return;
-    case 'relBarMachine': { RELBAR = null; tpNew('relief'); return; }
-    case 'relBarProfile': { RELBAR = null; tpNew('profile'); return; }
-    case 'relBarDup': relDup(); return;
-    case 'ordFromSel': { const F = S.form; if (!F) return; const ids = [...S.sel].filter(id => { const x = shapeById(id); return x && x.pts; }); if (!ids.length) return toast(tr('Cliquez les vecteurs dans l’ordre voulu (Maj+clic pour ajouter), puis ce bouton.')); F.orderIds = ids; F.cutOrder = 'sel'; renderForm(); toast(trf('Ordre pris : {n} vecteurs.', { n: ids.length })); return; }
-    case 'neStart': { const s = S.ne && shapeById(S.ne.sid), k = S.ne && S.ne.ni; if (!s || k == null || k < 0) return toast(tr('Choisissez d’abord un nœud.')); /* 1.643 : point de départ du vecteur (issue 79) */
+};
+ACTS["cfCreate"] = function (a, btn, ss, ne, nes) {
+  cfCreate(); return;
+};
+ACTS["cfOk"] = function (a, btn, ss, ne, nes) {
+  cfOk(); return;
+};
+ACTS["cfEdit"] = function (a, btn, ss, ne, nes) {
+  cfEdit(); return;
+};
+ACTS["relBarMachine"] = function (a, btn, ss, ne, nes) {
+  { RELBAR = null; tpNew('relief'); return; }
+};
+ACTS["relBarProfile"] = function (a, btn, ss, ne, nes) {
+  { RELBAR = null; tpNew('profile'); return; }
+};
+ACTS["relBarDup"] = function (a, btn, ss, ne, nes) {
+  relDup(); return;
+};
+ACTS["ordFromSel"] = function (a, btn, ss, ne, nes) {
+  { const F = S.form; if (!F) return; const ids = [...S.sel].filter(id => { const x = shapeById(id); return x && x.pts; }); if (!ids.length) return toast(tr('Cliquez les vecteurs dans l’ordre voulu (Maj+clic pour ajouter), puis ce bouton.')); F.orderIds = ids; F.cutOrder = 'sel'; renderForm(); toast(trf('Ordre pris : {n} vecteurs.', { n: ids.length })); return; }
+};
+ACTS["neStart"] = function (a, btn, ss, ne, nes) {
+  { const s = S.ne && shapeById(S.ne.sid), k = S.ne && S.ne.ni; if (!s || k == null || k < 0) return toast(tr('Choisissez d’abord un nœud.')); /* 1.643 : point de départ du vecteur (issue 79) */
       if (s.closed) { s.nodes = s.nodes.slice(k).concat(s.nodes.slice(0, k)); S.ne.ni = 0; if (S.ne.ms) S.ne.ms = null; }
       else if (k === s.nodes.length - 1) { s.nodes = reverseNodes(s.nodes); S.ne.ni = 0; S.ne.ms = null; }
       else if (k !== 0) return toast(tr('Sur un vecteur ouvert, le départ est à une extrémité.'));
       refresh(s); commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Point de départ placé (point vert).')); return; }
-    case 'neAlX': case 'neAlY': { /* 1.717 (issue 120) : aligner les nœuds choisis sur une même verticale (X) ou horizontale (Y), à leur position moyenne */
+};
+ACTS["neAlX"] = ACTS["neAlY"] = function (a, btn, ss, ne, nes) {
+  { /* 1.717 (issue 120) : aligner les nœuds choisis sur une même verticale (X) ou horizontale (Y), à leur position moyenne */
       const s = S.ne && shapeById(S.ne.sid), L = s ? neSel() : []; if (!s || L.length < 2) return toast(tr('Choisissez au moins deux nœuds (Maj+clic ou cadre).'));
       const ax = a === 'neAlX' ? 'x' : 'y', m = L.reduce((a, i) => a + s.nodes[i][ax], 0) / L.length; L.forEach(i => { s.nodes[i][ax] = m; }); refresh(s); commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(trf(a === 'neAlX' ? '{n} nœuds alignés en X ({v}).' : '{n} nœuds alignés en Y ({v}).', { n: L.length, v: fr(outXY(ax === 'x' ? m : 0, ax === 'y' ? m : 0)[ax === 'x' ? 0 : 1]) })); return; }
-    case 'neRev': { const s = S.ne && shapeById(S.ne.sid); const L = s ? [s] : selShapes(); if (!L.length) return toast(tr('Sélectionnez des vecteurs.')); L.forEach(x => { x.nodes = reverseShapeNodes(x); refresh(x); }); if (S.ne) { S.ne.ni = null; S.ne.ms = null; } commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Sens inversé.')); return; }
-    case 'reverse': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => { s.nodes = reverseShapeNodes(s); refresh(s); }); commit(); draw(); toast('Sens inversé.'); return; }
-    case 'zFront': case 'zUp': case 'zDown': case 'zBack': arrange(a); return;
-    case 'group': { if (relGrpCtx()) return relGroup(); if (ss.length < 2) return toast('Sélectionnez au moins deux vecteurs.'); const g = uid(); ss.forEach(s => s.g = g); commit(false); renderSel(); toast('Groupe créé (' + ss.length + ' vecteurs).'); return; }
-    case 'ungroup': { if (relGrpCtx()) return relUngroup(); if (!ss.some(s => s.g)) return toast('La sélection ne contient pas de groupe.'); ss.forEach(s => s.g = null); commit(false); renderSel(); toast('Groupe défait.'); return; }
-    case 'alignL': case 'alignCH': case 'alignR': case 'alignT': case 'alignCV': case 'alignB': doAlign(a.slice(5)); return;
-    case 'distH': doDistribute('x'); return;
-    case 'distV': doDistribute('y'); return;
-    case 'boolU': doBool('union'); return;
-    case 'toArcs': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); let n = 0, v = 0; for (const s of ss) { const c = toArcsShape(s); if (c) { n += c; v++; } } if (!n) return toast(tr('Aucun arc de cercle trouvé dans la sélection.')); commit(); renderSel(); draw(); toast(trf('{n} arc(s) converti(s) dans {v} vecteur(s).', { n, v })); return; }
-    case 'boolS': doBool('sub'); return;
-    case 'boolI': doBool('inter'); return;
-    case 'array': doArray(); return;
-    case 'arrPath': S.ui.arrMode = 'path'; dSec('array'); bindK(); return;
-    case 'arrPickC': arrCPick = !arrCPick; if (arrCPick && S.ui.tool !== 'select') setTool('select'); toast(tr(arrCPick ? 'Cliquez dans la vue 2D le centre de la copie circulaire (Échap : annuler).' : 'Choix du centre annulé.')); draw(); return;
-    case 'nest': doNest(); return;
-    case 'sheet': tpEnsure(sheetOpen, tr('la fiche de gamme')); return;
-    case 'sheetPdf': tpEnsure(sheetPdf, tr('la fiche de gamme')); return;
-    case 'lang': setLang(btn.dataset.lang); fsSync(); return;
-    case 'about': $('#about').hidden = false; return;
-    case 'bugOpen': bugOpen('bug'); return;
-    case 'ideaOpen': bugOpen('idea'); return;
-    case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; }); return; } { const st = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone; $('#instDone').hidden = !st; $('#instHow').hidden = !!st; $('#instDlg').hidden = false; } return;
-    case 'instClose': $('#instDlg').hidden = true; return;
-    case 'fbOpen': fbOpen(); return;
-    case 'boxOpen': boxOpen(); return;
-    case 'jtOpen': jtOpen(); return;
-    case 'slOpen': slOpen(); return;
-    case 'slClose': fwClose('slice'); return;
-    case 'slMake': slMake(); return;
-    case 'jtClose': jtPick = 0; fwClose('joint'); draw(); return;
-    case 'jtPick1': jtPickStart(1); return;
-    case 'jtPick2': jtPickStart(2); return;
-    case 'jtMake': jtMake(); return;
-    case 'jtDel': jtDel(+btn.dataset.i); return;
-    case 'boxClose': fwClose('box'); return;
-    case 'boxReset': { const o = BOX_DEF(); o.t = S.stock.t; boxFill(o); boxDraw(); return; }
-    case 'boxMake': boxMake(); return;
-    case 'grOpen': grOpen(); return;
-    case 'grClose': fwClose('grad'); return;
-    case 'sfOpen': sfOpen(); return;
-    case 'sfClose': fwClose('surfWin'); return;
-    case 'sfMake': sfMake(); return;
-    case 'sfStock': $('#sfW').value = S.stock.w; $('#sfH').value = S.stock.h; S.ui.sfAnc = 'mc'; sfInfo(); return;
-    case 'pcbOpen': pcbOpen(); return;
-    case 'pcbClose': fwClose('pcbWin'); return;
-    case 'pcbPick': $('#fPcb').click(); return;
-    case 'pcbClear': PCB.files = []; pcbRender(); return;
-    case 'pcbMake': pcbMake(); return;
-    case 'pcbTpMake': pcbTpMake(); return;
-    case 'pcbLibAdd': pcbLibAdd(); return;
-    case 'grReset': grFill(GR_DEF()); grDraw(); return;
-    case 'grMake': grMake(); return;
-    case 'ilOpen': ilOpen(); return;
-    case 'ilClose': gadSec(null); return;
-    case 'ipOpen': ipOpen(); return;
-    case 'ipClose': gadSec(null); return;
-    case 'ipMake': ipMake(); return;
-    case 'rotFit': { const st = S.stock, C = +(Math.PI * st.t).toFixed(3); if ((st.rotary || {}).axis === 'y') st.w = C; else st.h = C; syncStock(); commit(false); recomputeAll(); draw(); toast(trf('Brut ajusté : {c} mm dans le sens enroulé.', { c: fr(C, 2) })); return; }
-    case 'vpImport': $('#fVp').click(); return;
-    case 'vpRemove': { const id = String(S.machine.post).slice(4); try { LS.set('copo.vposts', JSON.stringify(vpUserList().filter(x => x.id !== id))); } catch { } S.machine.post = 'grbl'; delete S.machine.vpText; delete S.machine.vpName; autosave(); syncMachine(); pjSummary(); gcDirty = true; renderGcode(); toast(tr('Post-processeur retiré.')); return; }
-    case 'ipRoughLib': libOpen({ ftype: 'flatonly', toolId: $('#ipRoughBtn').dataset.id, cb: pt => { $('#ipRoughBtn').dataset.id = pt.id; $('#ipRough').checked = true; ipInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
-    case 'ipLib': libOpen({ ftype: 'flatonly', toolId: $('#ipTool').value, cb: pt => { ipTools(pt.id); ipInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
-    case 'tpRoughLib': libOpen({ ftype: 'flatonly', toolId: S.form && S.form.roughTool, cb: pt => { const cur = S.tools.find(t => t.id === S.form.toolId); if (cur && pt.dia <= cur.dia + 1e-6) { toast(tr('Choisissez une fraise plus grosse que celle du parcours.')); return; } S.form.roughTool = pt.id; S.form.restFrom = '__new'; S.form.rest = true; renderForm(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
-    case 'tpClrLib': libOpen({ ftype: 'flatonly', cb: pt => { const F = S.form; F.clrTools = vcClrIds(F); if (!F.clrTools.includes(pt.id)) F.clrTools.push(pt.id); F.clrTools = vcClrTools(F).map(t => t.id); renderForm(); toast(trf('Fraise « {n} » ajoutée.', { n: pt.name })); } }); return;
-    case 'ilClrLib': libOpen({ ftype: 'flatonly', cb: pt => { if (!ilClrIds.includes(pt.id)) ilClrIds.push(pt.id); ilClrRender(); ilInfo(); toast(trf('Fraise « {n} » ajoutée.', { n: pt.name })); } }); return;
-    case 'ilLib': libOpen({ ftype: 'vonly', toolId: $('#ilTool').value, cb: pt => { ilFill('#ilTool', 'v', pt.id); ilInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
-    case 'ilMake': ilMake(); return;
-    case 'ilPrep': ilPrep(); return;
-    case 'fbClose': fwClose('fb'); return;
-    case 'fullscreen': fsToggle(); return;
-    case 'snapOpen': snapOpen(); return;
-    case 'snapClose': case 'cfgClose': cfgClose(); return;
-    case 'cfgOpen': cfgOpen(); return;
-    case 'cfgMachine': case 'machOpen': machOpen(); return;
-    case 'machClose': machClose(); return;
-    case 'machNew': machNew(); return;
-    case 'machCat': machCatShow(true); return;
-    case 'machCatBack': machCatShow(false); return;
-    case 'machDup': machDup(); return;
-    case 'machDel': machDel(); return;
-    case 'machExport': machExport(); return;
-    case 'machImport': $('#fMach').click(); return;
-    case 'snapReset': Object.assign(S.ui, SNAP_DEF); snapSave(); snapBarSync(); snapFill(); draw(); return;
-    case 'fbReset': fbFill(FB_DEF()); fbDraw(); return;
-    case 'fbMake': fbMake(); return;
-    case 'bugClose': $('#bug').hidden = true; return;
-    case 'bugSend': bugSend(); return;
-    case 'aboutClose': $('#about').hidden = true; return;
-    case 'histOpen': histOpen(); return;
-    case 'histClose': $('#histDlg').hidden = true; return;
-    case 'tourStart': cfgClose(); coWelClose(); coTour(); return;
-    case 'kbResetAll': case 'kbExport': case 'kbImport': kbAct(a); return;
-    case 'welcome': closeMenus(); coWelcome(); return;
-    case 'cloneWin': cloneWin(); return;
-    case 'tplSave': tplSaveAs(); return;
-    case 'tplNew': closeMenus(); coWelcome(); return;
-    case 'tipsReset': coTipsReset(); return;
-    case 'nestOpen': { setTab('dessin'); dSec('nest'); return; }
-    case 'dsecGo': { setTab('dessin'); if (S.ui.tool !== 'select') setTool('select'); S.ui.dsec = btn.dataset.sec; dRefresh(); return; }
-    case 'toolGo': { setTab('dessin'); setTool(btn.dataset.tool); dRefresh(); return; }
-    case 'join': {
+};
+ACTS["neRev"] = function (a, btn, ss, ne, nes) {
+  { const s = S.ne && shapeById(S.ne.sid); const L = s ? [s] : selShapes(); if (!L.length) return toast(tr('Sélectionnez des vecteurs.')); L.forEach(x => { x.nodes = reverseShapeNodes(x); refresh(x); }); if (S.ne) { S.ne.ni = null; S.ne.ms = null; } commit(); if (typeof syncNe === 'function') syncNe(); draw(); toast(tr('Sens inversé.')); return; }
+};
+ACTS["reverse"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => { s.nodes = reverseShapeNodes(s); refresh(s); }); commit(); draw(); toast('Sens inversé.'); return; }
+};
+ACTS["zFront"] = ACTS["zUp"] = ACTS["zDown"] = ACTS["zBack"] = function (a, btn, ss, ne, nes) {
+  arrange(a); return;
+};
+ACTS["group"] = function (a, btn, ss, ne, nes) {
+  { if (relGrpCtx()) return relGroup(); if (ss.length < 2) return toast('Sélectionnez au moins deux vecteurs.'); const g = uid(); ss.forEach(s => s.g = g); commit(false); renderSel(); toast('Groupe créé (' + ss.length + ' vecteurs).'); return; }
+};
+ACTS["ungroup"] = function (a, btn, ss, ne, nes) {
+  { if (relGrpCtx()) return relUngroup(); if (!ss.some(s => s.g)) return toast('La sélection ne contient pas de groupe.'); ss.forEach(s => s.g = null); commit(false); renderSel(); toast('Groupe défait.'); return; }
+};
+ACTS["alignL"] = ACTS["alignCH"] = ACTS["alignR"] = ACTS["alignT"] = ACTS["alignCV"] = ACTS["alignB"] = function (a, btn, ss, ne, nes) {
+  doAlign(a.slice(5)); return;
+};
+ACTS["distH"] = function (a, btn, ss, ne, nes) {
+  doDistribute('x'); return;
+};
+ACTS["distV"] = function (a, btn, ss, ne, nes) {
+  doDistribute('y'); return;
+};
+ACTS["boolU"] = function (a, btn, ss, ne, nes) {
+  doBool('union'); return;
+};
+ACTS["toArcs"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return toast('Sélectionnez des vecteurs.'); let n = 0, v = 0; for (const s of ss) { const c = toArcsShape(s); if (c) { n += c; v++; } } if (!n) return toast(tr('Aucun arc de cercle trouvé dans la sélection.')); commit(); renderSel(); draw(); toast(trf('{n} arc(s) converti(s) dans {v} vecteur(s).', { n, v })); return; }
+};
+ACTS["boolS"] = function (a, btn, ss, ne, nes) {
+  doBool('sub'); return;
+};
+ACTS["boolI"] = function (a, btn, ss, ne, nes) {
+  doBool('inter'); return;
+};
+ACTS["array"] = function (a, btn, ss, ne, nes) {
+  doArray(); return;
+};
+ACTS["arrPath"] = function (a, btn, ss, ne, nes) {
+  S.ui.arrMode = 'path'; dSec('array'); bindK(); return;
+};
+ACTS["arrPickC"] = function (a, btn, ss, ne, nes) {
+  arrCPick = !arrCPick; if (arrCPick && S.ui.tool !== 'select') setTool('select'); toast(tr(arrCPick ? 'Cliquez dans la vue 2D le centre de la copie circulaire (Échap : annuler).' : 'Choix du centre annulé.')); draw(); return;
+};
+ACTS["nest"] = function (a, btn, ss, ne, nes) {
+  doNest(); return;
+};
+ACTS["sheet"] = function (a, btn, ss, ne, nes) {
+  tpEnsure(sheetOpen, tr('la fiche de gamme')); return;
+};
+ACTS["sheetPdf"] = function (a, btn, ss, ne, nes) {
+  tpEnsure(sheetPdf, tr('la fiche de gamme')); return;
+};
+ACTS["lang"] = function (a, btn, ss, ne, nes) {
+  setLang(btn.dataset.lang); fsSync(); return;
+};
+ACTS["about"] = function (a, btn, ss, ne, nes) {
+  $('#about').hidden = false; return;
+};
+ACTS["bugOpen"] = function (a, btn, ss, ne, nes) {
+  bugOpen('bug'); return;
+};
+ACTS["ideaOpen"] = function (a, btn, ss, ne, nes) {
+  bugOpen('idea'); return;
+};
+ACTS["install"] = function (a, btn, ss, ne, nes) {
+  if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; }); return; } { const st = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone; $('#instDone').hidden = !st; $('#instHow').hidden = !!st; $('#instDlg').hidden = false; } return;
+};
+ACTS["instClose"] = function (a, btn, ss, ne, nes) {
+  $('#instDlg').hidden = true; return;
+};
+ACTS["fbOpen"] = function (a, btn, ss, ne, nes) {
+  fbOpen(); return;
+};
+ACTS["boxOpen"] = function (a, btn, ss, ne, nes) {
+  boxOpen(); return;
+};
+ACTS["jtOpen"] = function (a, btn, ss, ne, nes) {
+  jtOpen(); return;
+};
+ACTS["slOpen"] = function (a, btn, ss, ne, nes) {
+  slOpen(); return;
+};
+ACTS["slClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('slice'); return;
+};
+ACTS["slMake"] = function (a, btn, ss, ne, nes) {
+  slMake(); return;
+};
+ACTS["jtClose"] = function (a, btn, ss, ne, nes) {
+  jtPick = 0; fwClose('joint'); draw(); return;
+};
+ACTS["jtPick1"] = function (a, btn, ss, ne, nes) {
+  jtPickStart(1); return;
+};
+ACTS["jtPick2"] = function (a, btn, ss, ne, nes) {
+  jtPickStart(2); return;
+};
+ACTS["jtMake"] = function (a, btn, ss, ne, nes) {
+  jtMake(); return;
+};
+ACTS["jtDel"] = function (a, btn, ss, ne, nes) {
+  jtDel(+btn.dataset.i); return;
+};
+ACTS["boxClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('box'); return;
+};
+ACTS["boxReset"] = function (a, btn, ss, ne, nes) {
+  { const o = BOX_DEF(); o.t = S.stock.t; boxFill(o); boxDraw(); return; }
+};
+ACTS["boxMake"] = function (a, btn, ss, ne, nes) {
+  boxMake(); return;
+};
+ACTS["grOpen"] = function (a, btn, ss, ne, nes) {
+  grOpen(); return;
+};
+ACTS["grClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('grad'); return;
+};
+ACTS["sfOpen"] = function (a, btn, ss, ne, nes) {
+  sfOpen(); return;
+};
+ACTS["sfClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('surfWin'); return;
+};
+ACTS["sfMake"] = function (a, btn, ss, ne, nes) {
+  sfMake(); return;
+};
+ACTS["sfStock"] = function (a, btn, ss, ne, nes) {
+  $('#sfW').value = S.stock.w; $('#sfH').value = S.stock.h; S.ui.sfAnc = 'mc'; sfInfo(); return;
+};
+ACTS["pcbOpen"] = function (a, btn, ss, ne, nes) {
+  pcbOpen(); return;
+};
+ACTS["pcbClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('pcbWin'); return;
+};
+ACTS["pcbPick"] = function (a, btn, ss, ne, nes) {
+  $('#fPcb').click(); return;
+};
+ACTS["pcbClear"] = function (a, btn, ss, ne, nes) {
+  PCB.files = []; pcbRender(); return;
+};
+ACTS["pcbMake"] = function (a, btn, ss, ne, nes) {
+  pcbMake(); return;
+};
+ACTS["pcbTpMake"] = function (a, btn, ss, ne, nes) {
+  pcbTpMake(); return;
+};
+ACTS["pcbLibAdd"] = function (a, btn, ss, ne, nes) {
+  pcbLibAdd(); return;
+};
+ACTS["grReset"] = function (a, btn, ss, ne, nes) {
+  grFill(GR_DEF()); grDraw(); return;
+};
+ACTS["grMake"] = function (a, btn, ss, ne, nes) {
+  grMake(); return;
+};
+ACTS["ilOpen"] = function (a, btn, ss, ne, nes) {
+  ilOpen(); return;
+};
+ACTS["ilClose"] = function (a, btn, ss, ne, nes) {
+  gadSec(null); return;
+};
+ACTS["ipOpen"] = function (a, btn, ss, ne, nes) {
+  ipOpen(); return;
+};
+ACTS["ipClose"] = function (a, btn, ss, ne, nes) {
+  gadSec(null); return;
+};
+ACTS["ipMake"] = function (a, btn, ss, ne, nes) {
+  ipMake(); return;
+};
+ACTS["rotFit"] = function (a, btn, ss, ne, nes) {
+  { const st = S.stock, C = +(Math.PI * st.t).toFixed(3); if ((st.rotary || {}).axis === 'y') st.w = C; else st.h = C; syncStock(); commit(false); recomputeAll(); draw(); toast(trf('Brut ajusté : {c} mm dans le sens enroulé.', { c: fr(C, 2) })); return; }
+};
+ACTS["vpImport"] = function (a, btn, ss, ne, nes) {
+  $('#fVp').click(); return;
+};
+ACTS["vpRemove"] = function (a, btn, ss, ne, nes) {
+  { const id = String(S.machine.post).slice(4); try { LS.set('copo.vposts', JSON.stringify(vpUserList().filter(x => x.id !== id))); } catch { } S.machine.post = 'grbl'; delete S.machine.vpText; delete S.machine.vpName; autosave(); syncMachine(); pjSummary(); gcDirty = true; renderGcode(); toast(tr('Post-processeur retiré.')); return; }
+};
+ACTS["ipRoughLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'flatonly', toolId: $('#ipRoughBtn').dataset.id, cb: pt => { $('#ipRoughBtn').dataset.id = pt.id; $('#ipRough').checked = true; ipInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
+};
+ACTS["ipLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'flatonly', toolId: $('#ipTool').value, cb: pt => { ipTools(pt.id); ipInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
+};
+ACTS["tpRoughLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'flatonly', toolId: S.form && S.form.roughTool, cb: pt => { const cur = S.tools.find(t => t.id === S.form.toolId); if (cur && pt.dia <= cur.dia + 1e-6) { toast(tr('Choisissez une fraise plus grosse que celle du parcours.')); return; } S.form.roughTool = pt.id; S.form.restFrom = '__new'; S.form.rest = true; renderForm(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
+};
+ACTS["tpClrLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'flatonly', cb: pt => { const F = S.form; F.clrTools = vcClrIds(F); if (!F.clrTools.includes(pt.id)) F.clrTools.push(pt.id); F.clrTools = vcClrTools(F).map(t => t.id); renderForm(); toast(trf('Fraise « {n} » ajoutée.', { n: pt.name })); } }); return;
+};
+ACTS["ilClrLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'flatonly', cb: pt => { if (!ilClrIds.includes(pt.id)) ilClrIds.push(pt.id); ilClrRender(); ilInfo(); toast(trf('Fraise « {n} » ajoutée.', { n: pt.name })); } }); return;
+};
+ACTS["ilLib"] = function (a, btn, ss, ne, nes) {
+  libOpen({ ftype: 'vonly', toolId: $('#ilTool').value, cb: pt => { ilFill('#ilTool', 'v', pt.id); ilInfo(); toast(trf('Fraise « {n} » choisie.', { n: pt.name })); } }); return;
+};
+ACTS["ilMake"] = function (a, btn, ss, ne, nes) {
+  ilMake(); return;
+};
+ACTS["ilPrep"] = function (a, btn, ss, ne, nes) {
+  ilPrep(); return;
+};
+ACTS["fbClose"] = function (a, btn, ss, ne, nes) {
+  fwClose('fb'); return;
+};
+ACTS["fullscreen"] = function (a, btn, ss, ne, nes) {
+  fsToggle(); return;
+};
+ACTS["snapOpen"] = function (a, btn, ss, ne, nes) {
+  snapOpen(); return;
+};
+ACTS["snapClose"] = ACTS["cfgClose"] = function (a, btn, ss, ne, nes) {
+  cfgClose(); return;
+};
+ACTS["cfgOpen"] = function (a, btn, ss, ne, nes) {
+  cfgOpen(); return;
+};
+ACTS["cfgMachine"] = ACTS["machOpen"] = function (a, btn, ss, ne, nes) {
+  machOpen(); return;
+};
+ACTS["machClose"] = function (a, btn, ss, ne, nes) {
+  machClose(); return;
+};
+ACTS["machNew"] = function (a, btn, ss, ne, nes) {
+  machNew(); return;
+};
+ACTS["machCat"] = function (a, btn, ss, ne, nes) {
+  machCatShow(true); return;
+};
+ACTS["machCatBack"] = function (a, btn, ss, ne, nes) {
+  machCatShow(false); return;
+};
+ACTS["machDup"] = function (a, btn, ss, ne, nes) {
+  machDup(); return;
+};
+ACTS["machDel"] = function (a, btn, ss, ne, nes) {
+  machDel(); return;
+};
+ACTS["machExport"] = function (a, btn, ss, ne, nes) {
+  machExport(); return;
+};
+ACTS["machImport"] = function (a, btn, ss, ne, nes) {
+  $('#fMach').click(); return;
+};
+ACTS["snapReset"] = function (a, btn, ss, ne, nes) {
+  Object.assign(S.ui, SNAP_DEF); snapSave(); snapBarSync(); snapFill(); draw(); return;
+};
+ACTS["fbReset"] = function (a, btn, ss, ne, nes) {
+  fbFill(FB_DEF()); fbDraw(); return;
+};
+ACTS["fbMake"] = function (a, btn, ss, ne, nes) {
+  fbMake(); return;
+};
+ACTS["bugClose"] = function (a, btn, ss, ne, nes) {
+  $('#bug').hidden = true; return;
+};
+ACTS["bugSend"] = function (a, btn, ss, ne, nes) {
+  bugSend(); return;
+};
+ACTS["aboutClose"] = function (a, btn, ss, ne, nes) {
+  $('#about').hidden = true; return;
+};
+ACTS["histOpen"] = function (a, btn, ss, ne, nes) {
+  histOpen(); return;
+};
+ACTS["histClose"] = function (a, btn, ss, ne, nes) {
+  $('#histDlg').hidden = true; return;
+};
+ACTS["tourStart"] = function (a, btn, ss, ne, nes) {
+  cfgClose(); coWelClose(); coTour(); return;
+};
+ACTS["kbResetAll"] = ACTS["kbExport"] = ACTS["kbImport"] = function (a, btn, ss, ne, nes) {
+  kbAct(a); return;
+};
+ACTS["welcome"] = function (a, btn, ss, ne, nes) {
+  closeMenus(); coWelcome(); return;
+};
+ACTS["cloneWin"] = function (a, btn, ss, ne, nes) {
+  cloneWin(); return;
+};
+ACTS["tplSave"] = function (a, btn, ss, ne, nes) {
+  tplSaveAs(); return;
+};
+ACTS["tplNew"] = function (a, btn, ss, ne, nes) {
+  closeMenus(); coWelcome(); return;
+};
+ACTS["tipsReset"] = function (a, btn, ss, ne, nes) {
+  coTipsReset(); return;
+};
+ACTS["nestOpen"] = function (a, btn, ss, ne, nes) {
+  { setTab('dessin'); dSec('nest'); return; }
+};
+ACTS["dsecGo"] = function (a, btn, ss, ne, nes) {
+  { setTab('dessin'); if (S.ui.tool !== 'select') setTool('select'); S.ui.dsec = btn.dataset.sec; dRefresh(); return; }
+};
+ACTS["toolGo"] = function (a, btn, ss, ne, nes) {
+  { setTab('dessin'); setTool(btn.dataset.tool); dRefresh(); return; }
+};
+ACTS["join"] = function (a, btn, ss, ne, nes) {
+  {
       const open = selOrdered().filter(s => !s.closed); if (!open.length) return toast('Sélectionnez des vecteurs ouverts.');
       const r = joinNodes(open.map(s => s.nodes), Math.max(0.001, +S.ui.joinTol || 0.5), S.ui.joinMode), first = open[0];
       const ids = new Set(open.map(s => s.id)); S.shapes = S.shapes.filter(s => !ids.has(s.id)); S.sel.clear();
@@ -1436,19 +1820,27 @@ function act(a, btn) {
       for (const tp of S.tps) if (tp.shapeIds.some(id => ids.has(id))) tp.shapeIds = [...tp.shapeIds.filter(id => !ids.has(id)), n.id];
       commit(); renderSel(); draw(); toast(open.length + ' vecteur(s) joint(s)' + (r.closed ? ', contour fermé.' : '.')); return;
     }
-    case 'close': {
+};
+ACTS["close"] = function (a, btn, ss, ne, nes) {
+  {
       const open = ss.filter(s => !s.closed && s.nodes.length > 2); if (!open.length) return toast('Sélectionnez un vecteur ouvert d’au moins trois points.');
       for (const s of open) { const N = s.nodes, f = N[0], l = N[N.length - 1]; if (Math.hypot(f.x - l.x, f.y - l.y) < Math.max(0.001, +S.ui.joinTol || 0.5)) { f.i = l.i; N.pop(); } else if (S.ui.joinMode === 'curve') bridgeNodes(l, N[N.length - 2], f, N[1]); s.closed = true; refresh(s); }
       commit(); draw(); toast(open.length + ' vecteur(s) fermé(s).'); return;
     }
-    case 'toolDog': setTool('dogbone'); return;
-    case 'chamferAll': case 'filletAll': {
+};
+ACTS["toolDog"] = function (a, btn, ss, ne, nes) {
+  setTool('dogbone'); return;
+};
+ACTS["chamferAll"] = ACTS["filletAll"] = function (a, btn, ss, ne, nes) {
+  {
       const cl = ss.filter(s => s.nodes.length > 2); if (!cl.length) return toast('Sélectionnez au moins un vecteur.');
       const kind = a === 'chamferAll' ? 'chamfer' : 'fillet', v = kind === 'chamfer' ? +S.ui.chamfer : +S.ui.fillet; if (!(v > 0)) return toast('Indiquez une valeur supérieure à 0.');
       let n = 0; for (const s of cl) n += cornerAllNodes(s, kind, v);
       if (!n) return toast('Aucun coin vif dans la sélection.'); commit(); renderSel(); draw(); toast(n + ' coin(s) modifié(s).'); return;
     }
-    case 'offset': {
+};
+ACTS["offset"] = function (a, btn, ss, ne, nes) {
+  {
       let d = +S.ui.offDist; if (!d) return toast('Indiquez une distance.');
       let side = S.ui.offSide || 'out'; if (d < 0) { d = -d; side = side === 'out' ? 'in' : side === 'in' ? 'out' : side; } // distance négative : de l'autre côté
       const sharp = S.ui.offSharp !== false, cl = ss.filter(x => x.closed && x.pts.length > 2), op = ss.filter(x => !x.closed && x.pts.length > 1);
@@ -1463,24 +1855,47 @@ function act(a, btn) {
       if (S.ui.offDel) { const ids = new Set(ss.map(x => x.id)); S.shapes = S.shapes.filter(x => !ids.has(x.id)); for (const tp of S.tps) tp.shapeIds = tp.shapeIds.filter(id => !ids.has(id)); }
       S.sel.clear(); made.forEach(n => S.sel.add(n.id)); commit(); renderSel(); draw(); toast(made.length + ' vecteur(s) décalé(s) créé(s).'); return;
     }
-    case 'layerAdd': { const l = newLayer(); S.layerActive = l.id; commit(false); renderLayers(); return; }
-    case 'layerCopy': { if (!ss.length) return toast(tr('Sélectionnez des vecteurs.')); const l = S.layers.find(x => x.id === S.layerActive); if (l) copyToLayer(ss, l); return; }
-    case 'layerMove': { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => s.layer = S.layerActive); commit(false); renderLayers(); draw(); toast(ss.length + ' vecteur(s) déplacé(s) sur le calque actif.'); return; }
-    case 'guideV': S.guides.x.push(S.stock.w / 2); guideLk('x'); commit(false); renderGuides(); draw(); return;
-    case 'guideH': S.guides.y.push(S.stock.h / 2); guideLk('y'); commit(false); renderGuides(); draw(); return;
-    case 'guideClear': S.guides = { x: [], y: [] }; commit(false); renderGuides(); draw(); return;
-    case 'stgPin': { const g = btn.closest('.stfold'), on = !g.classList.contains('pin'); g.classList.toggle('pin', on); stgOpen(g, on); return; }
-    case 'dimClear': S.dims = []; S.selDim = null; commit(false); draw(); return;
-    case 'dimType': S.ui.dimT = btn.dataset.v; dimSt = []; dimRefs = []; dimArc = null; dimLn = null; dimUi(); draw(); return;
-    case 'measToDim': { const m = S.measure; if (!m || hyp(m.a, m.b) < 1e-9) return; const d = { id: uid(), t: 'al', a: m.a.slice(), b: m.b.slice(), off: 8 / S.view.s * 3 }; if (m.ra) d.ra = m.ra; if (m.rb) d.rb = m.rb; S.dims.push(d); S.measure = null; commit(false); measUi(); draw(); toast(tr('Cote ajoutée au dessin.')); return; }
-    // nœuds
-    case 'neExplode': { // scinder : chaque segment devient un vecteur ouvert
+};
+ACTS["layerAdd"] = function (a, btn, ss, ne, nes) {
+  { const l = newLayer(); S.layerActive = l.id; commit(false); renderLayers(); return; }
+};
+ACTS["layerCopy"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return toast(tr('Sélectionnez des vecteurs.')); const l = S.layers.find(x => x.id === S.layerActive); if (l) copyToLayer(ss, l); return; }
+};
+ACTS["layerMove"] = function (a, btn, ss, ne, nes) {
+  { if (!ss.length) return toast('Sélectionnez des vecteurs.'); ss.forEach(s => s.layer = S.layerActive); commit(false); renderLayers(); draw(); toast(ss.length + ' vecteur(s) déplacé(s) sur le calque actif.'); return; }
+};
+ACTS["guideV"] = function (a, btn, ss, ne, nes) {
+  S.guides.x.push(S.stock.w / 2); guideLk('x'); commit(false); renderGuides(); draw(); return;
+};
+ACTS["guideH"] = function (a, btn, ss, ne, nes) {
+  S.guides.y.push(S.stock.h / 2); guideLk('y'); commit(false); renderGuides(); draw(); return;
+};
+ACTS["guideClear"] = function (a, btn, ss, ne, nes) {
+  S.guides = { x: [], y: [] }; commit(false); renderGuides(); draw(); return;
+};
+ACTS["stgPin"] = function (a, btn, ss, ne, nes) {
+  { const g = btn.closest('.stfold'), on = !g.classList.contains('pin'); g.classList.toggle('pin', on); stgOpen(g, on); return; }
+};
+ACTS["dimClear"] = function (a, btn, ss, ne, nes) {
+  S.dims = []; S.selDim = null; commit(false); draw(); return;
+};
+ACTS["dimType"] = function (a, btn, ss, ne, nes) {
+  S.ui.dimT = btn.dataset.v; dimSt = []; dimRefs = []; dimArc = null; dimLn = null; dimUi(); draw(); return;
+};
+ACTS["measToDim"] = function (a, btn, ss, ne, nes) {
+  { const m = S.measure; if (!m || hyp(m.a, m.b) < 1e-9) return; const d = { id: uid(), t: 'al', a: m.a.slice(), b: m.b.slice(), off: 8 / S.view.s * 3 }; if (m.ra) d.ra = m.ra; if (m.rb) d.rb = m.rb; S.dims.push(d); S.measure = null; commit(false); measUi(); draw(); toast(tr('Cote ajoutée au dessin.')); return; }
+};
+ACTS["neExplode"] = function (a, btn, ss, ne, nes) {
+  { // scinder : chaque segment devient un vecteur ouvert
       const src = S.ui.tool === 'nodes' && S.ne && shapeById(S.ne.sid) ? [shapeById(S.ne.sid)] : selShapes().filter(x => x.nodes && x.nodes.length > 1);
       if (!src.length) return toast(tr('Sélectionnez un profil à scinder.')); let n = 0; const ids = [];
       for (const sh of src) { const ns = nseg(sh); if (ns < 2 && !sh.closed) continue; const pieces = []; for (let k = 0; k < ns; k++) pieces.push(extractNodes(sh, k, k + 1)); const made = replaceShape(sh, pieces.map(nd => ({ nodes: nd, closed: false }))); n += made.length; made.forEach(m => ids.push(m.id)); }
       if (!n) return toast(tr('Ce profil n’a qu’un segment.')); S.ne = null; S.sel.clear(); ids.forEach(id => S.sel.add(id)); commit(); renderSel(); draw(); toast(trf('Profil scindé en {n} vecteurs.', { n })); return;
     }
-    case 'neSmooth': case 'neSym': case 'neCusp': case 'neCorner': case 'neDel': case 'neSplit': {
+};
+ACTS["neSmooth"] = ACTS["neSym"] = ACTS["neCusp"] = ACTS["neCorner"] = ACTS["neDel"] = ACTS["neSplit"] = function (a, btn, ss, ne, nes) {
+  {
       const L = neSel();
       if (a === 'neDel' && nes && !L.length && ne.seg !== null && ne.seg !== undefined) { // supprimer le segment sélectionné
         const N = nes.nodes.map(cloneNode), n = N.length, k = ne.seg, pieces = [];
@@ -1515,7 +1930,9 @@ function act(a, btn) {
       }
       refresh(nes); commit(); draw(); return;
     }
-    case 'neLine': case 'neCurve': case 'neAdd': case 'neArc': {
+};
+ACTS["neLine"] = ACTS["neCurve"] = ACTS["neAdd"] = ACTS["neArc"] = function (a, btn, ss, ne, nes) {
+  {
       if (!nes) return toast('Sélectionnez un vecteur avec l’outil Nœuds.');
       const nn = nes.nodes.length, ns = nseg(nes); let k = ne.seg; if (k === null && ne.ni !== null) k = Math.min(ne.ni, ns - 1);
       /* 1.677 : plusieurs nœuds choisis : tous les segments entre eux ; rien de choisi : tout le vecteur (un cercle passe en 4 courbes d'un coup) */
@@ -1532,39 +1949,97 @@ function act(a, btn) {
       if (a === 'neArc' && !ch) return toast(tr('Ce segment est déjà un arc : tirez son point de contrôle (losange) pour changer son rayon.'));
       refresh(nes); commit(); draw(); return;
     }
-    case 'neClose': {
+};
+ACTS["neClose"] = function (a, btn, ss, ne, nes) {
+  {
       if (!nes) return toast('Sélectionnez un vecteur avec l’outil Nœuds.');
       if (nes.closed) { const pieces = cutPieces(nes, ne.ni !== null ? ne.ni : 0); replaceShape(nes, pieces.map(nd => ({ nodes: nd, closed: false }))); }
       else { if (nes.nodes.length < 3) return toast('Il faut au moins trois nœuds pour fermer.'); const f = nes.nodes[0], l = nes.nodes[nes.nodes.length - 1]; if (Math.hypot(f.x - l.x, f.y - l.y) < 1e-3) { f.i = l.i; nes.nodes.pop(); } nes.closed = true; refresh(nes); }
       commit(); renderSel(); draw(); return;
     }
-    case 'tpApply': if (!WK.off) applyForm(); else busyRun(tr('Calcul du parcours…'), applyForm); return;
-    case 'view2d': case 'view3d': if (act.shift) viewToggle(a === 'view2d' ? 'd2' : 'd3'); else viewSet(a === 'view2d' ? 'd2' : 'd3'); return; // 1.593 : un clic = cette vue seule ; Maj + clic : l'ajouter ou la retirer (issue 25)
-    case 'viewBoth': if (VIEWS.d2 && VIEWS.d3) VIEWS.split = VIEWS.split === 'h' ? 'v' : 'h'; else VIEWS.split = 'v'; viewSet('both'); return; /* 1.611 : vue scindée : 1er clic côte à côte, clic suivant l'une au-dessus de l'autre, puis de nouveau côte à côte */
-    case 'rvDraw': RV.showDraw = !RV.showDraw; rvSave(); rvReq(); return;
-    case 'rvAxes': RV.showAxes = !RV.showAxes; rvSave(); rvReq(); return;
-    case 'rvStock': RV.showStock = !RV.showStock; rvSave(); rvReq(); return;
-    case 'rvTp': RV.showTp = !RV.showTp; rvSave(); rvReq(); return;
-    case 'rvFit': rvFit(false); return;
-    case 'usinerGcode': if (typeof window.cncOpenGcode === 'function') window.cncOpenGcode(); return;
-    case 'tpAutoTog': { const m = tpManual() ? 'auto' : 'manual'; LS.set('copo.tpAuto', m); const sel = $('#cfgTpAuto'); if (sel) sel.value = m; if (m === 'auto') recomputeAll(); tpStaleUi(); toast(tr(m === 'auto' ? 'Recalcul automatique des parcours activé.' : 'Recalcul automatique désactivé : cliquez sur « Recalculer les parcours » quand vous voulez.')); return; }
-    case 'tpAllVis': { const any = S.tps.some(t => t.visible); S.tps.forEach(t => t.visible = !any); commit(false); gcDirty = true; renderTpList(); draw(); return; }
-    case 'cncClean': if (typeof window.cncCleanTrail === 'function') window.cncCleanTrail(); return;
-    case 'rvMove': case 'rvRotate': case 'rvScale': { const t = { rvMove: 'move', rvRotate: 'rotate', rvScale: 'scale' }[a]; RV.tool = RV.tool === t ? null : t; rvToolsSync(); rvReq(); return; }
-    case 'rvDropB': case 'rvDropT': { const it = relCur(); if (!it) { toast(tr('Sélectionnez un relief (clic dans la vue 3D, dans la vue 2D ou dans la liste).')); return; } it.top = a === 'rvDropT' ? 0 : S.stock.t - (+it.zH || 0) - relBase(it); relAfterXf(it, true); return; }
-    case 'tpCancel': S.editTp = null; S.activeTp = null; S.form = newForm(); fwClose('tpWin'); if (S.ui.tool === 'tabedit') setTool('select'); renderForm(); renderTpList(); draw(); return;
-    case 'toolAdd': { const t = { id: uid(), num: Math.max(0, ...S.tools.map(x => +x.num || 0)) + 1, name: tr('Nouvelle fraise 4 mm'), type: 'flat', dia: 4, angle: 90, rpm: 18000, feed: 1500, plunge: 400, pass: 2, over: 40 }; S.tools.push(t); S.toolSel = t.id; toolsChanged(); fwOpen('toolWin'); return; }
-    case 'toolDup': { const t0 = S.tools.find(t => t.id === S.toolSel); if (!t0) return; const t = { ...t0, id: uid(), num: Math.max(0, ...S.tools.map(x => +x.num || 0)) + 1, name: t0.name + tr(' (copie)') }; S.tools.push(t); S.toolSel = t.id; toolsChanged(); fwOpen('toolWin'); return; }
-    case 'toolDel': { const used = S.tps.filter(t => t.toolId === S.toolSel).length; if (used) return toast('Cet outil sert à ' + used + ' parcours : changez-les d’abord.'); S.tools = S.tools.filter(t => t.id !== S.toolSel); S.toolSel = S.tools[0] && S.tools[0].id; fwClose('toolWin'); toolsChanged(); return; }
-    case 'toolsExport': saveFile('bibliotheque-outils.json', JSON.stringify(S.tools, null, 2), 'Bibliothèque d’outils'); return;
-    case 'toolsImport': $('#fTools').click(); return;
-    case 'mcReset': S.machine.custom = CUSTOM_POST(); syncMachine(); autosave(); gcDirty = true; renderGcode(); return;
-    case 'gcSplit': gcSplitOpen(); return;
-    case 'orgAdd': orgAdd(); return;
-    case 'tlAuto': { const a = tlAutoLen(tlGet().mode); if (!a) return toast(tr('Course de la machine inconnue : indiquez-la dans Projet › Machine.')); tlSet(a.len2 ? { len: a.len, len2: a.len2 } : { len: a.len }); return; }
-    case 'gcSave': { renderGcode(); saveFile(gcName(), $('#gcOut').value, 'G-code'); return; }
-    case 'gcCopy': { renderGcode(); copyText($('#gcOut')); return; }
-  }
+};
+ACTS["tpApply"] = function (a, btn, ss, ne, nes) {
+  if (!WK.off) applyForm(); else busyRun(tr('Calcul du parcours…'), applyForm); return;
+};
+ACTS["view2d"] = ACTS["view3d"] = function (a, btn, ss, ne, nes) {
+  if (act.shift) viewToggle(a === 'view2d' ? 'd2' : 'd3'); else viewSet(a === 'view2d' ? 'd2' : 'd3'); return;
+};
+ACTS["viewBoth"] = function (a, btn, ss, ne, nes) {
+  if (VIEWS.d2 && VIEWS.d3) VIEWS.split = VIEWS.split === 'h' ? 'v' : 'h'; else VIEWS.split = 'v'; viewSet('both'); return;
+};
+ACTS["rvDraw"] = function (a, btn, ss, ne, nes) {
+  RV.showDraw = !RV.showDraw; rvSave(); rvReq(); return;
+};
+ACTS["rvAxes"] = function (a, btn, ss, ne, nes) {
+  RV.showAxes = !RV.showAxes; rvSave(); rvReq(); return;
+};
+ACTS["rvStock"] = function (a, btn, ss, ne, nes) {
+  RV.showStock = !RV.showStock; rvSave(); rvReq(); return;
+};
+ACTS["rvTp"] = function (a, btn, ss, ne, nes) {
+  RV.showTp = !RV.showTp; rvSave(); rvReq(); return;
+};
+ACTS["rvFit"] = function (a, btn, ss, ne, nes) {
+  rvFit(false); return;
+};
+ACTS["usinerGcode"] = function (a, btn, ss, ne, nes) {
+  if (typeof window.cncOpenGcode === 'function') window.cncOpenGcode(); return;
+};
+ACTS["tpAutoTog"] = function (a, btn, ss, ne, nes) {
+  { const m = tpManual() ? 'auto' : 'manual'; LS.set('copo.tpAuto', m); const sel = $('#cfgTpAuto'); if (sel) sel.value = m; if (m === 'auto') recomputeAll(); tpStaleUi(); toast(tr(m === 'auto' ? 'Recalcul automatique des parcours activé.' : 'Recalcul automatique désactivé : cliquez sur « Recalculer les parcours » quand vous voulez.')); return; }
+};
+ACTS["tpAllVis"] = function (a, btn, ss, ne, nes) {
+  { const any = S.tps.some(t => t.visible); S.tps.forEach(t => t.visible = !any); commit(false); gcDirty = true; renderTpList(); draw(); return; }
+};
+ACTS["cncClean"] = function (a, btn, ss, ne, nes) {
+  if (typeof window.cncCleanTrail === 'function') window.cncCleanTrail(); return;
+};
+ACTS["rvMove"] = ACTS["rvRotate"] = ACTS["rvScale"] = function (a, btn, ss, ne, nes) {
+  { const t = { rvMove: 'move', rvRotate: 'rotate', rvScale: 'scale' }[a]; RV.tool = RV.tool === t ? null : t; rvToolsSync(); rvReq(); return; }
+};
+ACTS["rvDropB"] = ACTS["rvDropT"] = function (a, btn, ss, ne, nes) {
+  { const it = relCur(); if (!it) { toast(tr('Sélectionnez un relief (clic dans la vue 3D, dans la vue 2D ou dans la liste).')); return; } it.top = a === 'rvDropT' ? 0 : S.stock.t - (+it.zH || 0) - relBase(it); relAfterXf(it, true); return; }
+};
+ACTS["tpCancel"] = function (a, btn, ss, ne, nes) {
+  S.editTp = null; S.activeTp = null; S.form = newForm(); fwClose('tpWin'); if (S.ui.tool === 'tabedit') setTool('select'); renderForm(); renderTpList(); draw(); return;
+};
+ACTS["toolAdd"] = function (a, btn, ss, ne, nes) {
+  { const t = { id: uid(), num: Math.max(0, ...S.tools.map(x => +x.num || 0)) + 1, name: tr('Nouvelle fraise 4 mm'), type: 'flat', dia: 4, angle: 90, rpm: 18000, feed: 1500, plunge: 400, pass: 2, over: 40 }; S.tools.push(t); S.toolSel = t.id; toolsChanged(); fwOpen('toolWin'); return; }
+};
+ACTS["toolDup"] = function (a, btn, ss, ne, nes) {
+  { const t0 = S.tools.find(t => t.id === S.toolSel); if (!t0) return; const t = { ...t0, id: uid(), num: Math.max(0, ...S.tools.map(x => +x.num || 0)) + 1, name: t0.name + tr(' (copie)') }; S.tools.push(t); S.toolSel = t.id; toolsChanged(); fwOpen('toolWin'); return; }
+};
+ACTS["toolDel"] = function (a, btn, ss, ne, nes) {
+  { const used = S.tps.filter(t => t.toolId === S.toolSel).length; if (used) return toast('Cet outil sert à ' + used + ' parcours : changez-les d’abord.'); S.tools = S.tools.filter(t => t.id !== S.toolSel); S.toolSel = S.tools[0] && S.tools[0].id; fwClose('toolWin'); toolsChanged(); return; }
+};
+ACTS["toolsExport"] = function (a, btn, ss, ne, nes) {
+  saveFile('bibliotheque-outils.json', JSON.stringify(S.tools, null, 2), 'Bibliothèque d’outils'); return;
+};
+ACTS["toolsImport"] = function (a, btn, ss, ne, nes) {
+  $('#fTools').click(); return;
+};
+ACTS["mcReset"] = function (a, btn, ss, ne, nes) {
+  S.machine.custom = CUSTOM_POST(); syncMachine(); autosave(); gcDirty = true; renderGcode(); return;
+};
+ACTS["gcSplit"] = function (a, btn, ss, ne, nes) {
+  gcSplitOpen(); return;
+};
+ACTS["orgAdd"] = function (a, btn, ss, ne, nes) {
+  orgAdd(); return;
+};
+ACTS["tlAuto"] = function (a, btn, ss, ne, nes) {
+  { const a = tlAutoLen(tlGet().mode); if (!a) return toast(tr('Course de la machine inconnue : indiquez-la dans Projet › Machine.')); tlSet(a.len2 ? { len: a.len, len2: a.len2 } : { len: a.len }); return; }
+};
+ACTS["gcSave"] = function (a, btn, ss, ne, nes) {
+  { renderGcode(); saveFile(gcName(), $('#gcOut').value, 'G-code'); return; }
+};
+ACTS["gcCopy"] = function (a, btn, ss, ne, nes) {
+  { renderGcode(); copyText($('#gcOut')); return; }
+};
+function act(a, btn) {
+  if ((a.startsWith('img') || a.startsWith('rel')) && imgAct(a)) return;
+  const ss = selShapes(), ne = S.ne, nes = ne && shapeById(ne.sid);
+  const f = ACTS[a]; if (f) return f(a, btn, ss, ne, nes);
 }
 
 // ---------- fichiers ----------
@@ -1635,7 +2110,7 @@ function FB(w, h) {
   };
   return b;
 }
-const RLICO = {"rlCut": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRCut\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<radialGradient id=\"domeRCut\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path class=\"rtp\" d=\"M5.3 38.8 48.0 14.2 90.6 38.8\" fill=\"none\" stroke=\"#4aa3ff\" stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M30.4 33.5A17.5 10.1 0 0 0 65.5 33.5A17.5 17.5 0 0 0 30.4 33.5Z\" fill=\"url(#domeRCut)\"/><path class=\"rtp\" d=\"M90.6 38.8 48.0 63.4 5.3 38.8\" fill=\"none\" stroke=\"#4aa3ff\" stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M27.4 45.9 20.5 49.9 20.5 52.9 27.4 48.9Z\" fill=\"#2f8c60\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M26.0 53.1 20.5 49.9 20.5 52.9 26.0 56.1Z\" fill=\"#267a52\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M27.4 45.9 33.0 49.1 26.0 53.1 20.5 49.9Z\" fill=\"#46c08a\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M68.5 45.9 75.4 49.9 75.4 52.9 68.5 48.9Z\" fill=\"#2f8c60\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M75.4 49.9 69.9 53.1 69.9 56.1 75.4 52.9Z\" fill=\"#267a52\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M63.0 49.1 68.5 45.9 75.4 49.9 69.9 53.1Z\" fill=\"#46c08a\" stroke=\"#1a1a1a\" stroke-width=\".5\" stroke-linejoin=\"round\"/><path d=\"M74.2 25.2L74.2 46.2A3.6 2.0 0 0 0 81.4 46.2L81.4 25.2Z\" fill=\"url(#toolRCut)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M74.4 46.2Q77.8 45.6 81.2 43.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M74.4 43.4Q77.8 42.8 81.2 40.9\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M74.4 40.6Q77.8 40.0 81.2 38.1\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M74.4 37.8Q77.8 37.2 81.2 35.3\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"77.8\" cy=\"25.2\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlRough": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRRough\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRRough\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRRough\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M27.9 33.5A20.0 11.6 0 0 0 68.0 33.5L68.0 29.4A20.0 11.6 0 0 1 27.9 29.4Z\" fill=\"url(#sideRRough)\"/><ellipse cx=\"48.0\" cy=\"29.4\" rx=\"20.0\" ry=\"11.6\" fill=\"#f6ae68\"/><path d=\"M27.9 29.4A20.0 11.6 0 0 0 68.0 29.4\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M33.9 29.4A14.0 8.1 0 0 0 62.0 29.4L62.0 25.3A14.0 8.1 0 0 1 33.9 25.3Z\" fill=\"url(#sideRRough)\"/><ellipse cx=\"48.0\" cy=\"25.3\" rx=\"14.0\" ry=\"8.1\" fill=\"#f9bc7d\"/><path d=\"M33.9 25.3A14.0 8.1 0 0 0 62.0 25.3\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M39.9 25.3A8.0 4.6 0 0 0 56.0 25.3L56.0 21.2A8.0 4.6 0 0 1 39.9 21.2Z\" fill=\"url(#sideRRough)\"/><ellipse cx=\"48.0\" cy=\"21.2\" rx=\"8.0\" ry=\"4.6\" fill=\"#fcca93\"/><path d=\"M39.9 21.2A8.0 4.6 0 0 0 56.0 21.2\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.7 7.2L55.7 27.7A3.6 2.0 0 0 0 62.9 27.7L62.9 7.2Z\" fill=\"url(#toolRRough)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M55.9 27.7Q59.3 27.2 62.8 25.2\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 24.9Q59.3 24.3 62.8 22.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 22.1Q59.3 21.5 62.8 19.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 19.3Q59.3 18.7 62.8 16.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.3\" cy=\"7.2\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlFinish": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRFinish\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRFinish\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRFinish\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M28.4 33.5A19.5 11.3 0 0 0 67.5 33.5A19.5 19.5 0 0 0 28.4 33.5Z\" fill=\"url(#domeRFinish)\"/><path d=\"M56.1 5.0L56.1 20.9A3.6 3.6 0 0 0 63.3 20.9L63.3 5.0Z\" fill=\"url(#toolRFinish)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M56.2 20.9Q59.7 20.6 63.1 19.3\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 19.1Q59.7 18.7 63.1 17.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 17.2Q59.7 16.8 63.1 15.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 15.4Q59.7 15.0 63.1 13.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.7\" cy=\"5.0\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlZ": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRZ\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRZ\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRZ\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M48.0 15.9L78.5 33.5L48.0 51.1L17.5 33.5L45.5 17.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64.2 42.8L62.4 43.8L58.4 45.3L56.2 45.8L51.6 46.5L49.2 46.7L44.4 46.5L42.1 46.2L37.6 45.3L33.6 43.8L31.8 42.8L28.8 40.7L27.6 39.5L26.7 38.2L25.4 35.6L25.2 34.2L25.2 32.8L25.4 31.4L26.7 28.8L28.8 26.3L30.2 25.2L33.6 23.2L37.6 21.7L42.1 20.8L44.4 20.5L49.2 20.3L53.9 20.8L58.4 21.7L62.4 23.2L65.8 25.2L68.4 27.5L69.3 28.8L70.6 31.4L70.8 32.8L70.8 34.2L70.6 35.6L69.3 38.2L67.2 40.7L64.2 42.8\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.9 33.5A20.0 11.6 0 0 0 68.0 33.5L68.0 29.4A20.0 11.6 0 0 1 27.9 29.4Z\" fill=\"url(#sideRZ)\"/><ellipse cx=\"48.0\" cy=\"29.4\" rx=\"20.0\" ry=\"11.6\" fill=\"#f6ae68\"/><path d=\"M27.9 29.4A20.0 11.6 0 0 0 68.0 29.4\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M59.9 36.3L58.6 36.9L55.6 38.1L50.6 39.0L45.4 39.0L40.4 38.1L37.4 36.9L36.1 36.3L34.9 35.5L33.0 33.8L32.3 32.9L31.4 30.9L31.2 29.9L31.4 27.9L31.8 26.9L33.0 25.0L34.9 23.3L37.4 21.9L40.4 20.7L43.6 20.0L47.1 19.7L52.4 20.0L55.6 20.7L58.6 21.9L61.1 23.3L63.0 25.0L63.7 25.9L64.6 27.9L64.8 28.9L64.6 30.9L63.7 32.9L62.1 34.7L59.9 36.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M33.9 29.4A14.0 8.1 0 0 0 62.0 29.4L62.0 25.3A14.0 8.1 0 0 1 33.9 25.3Z\" fill=\"url(#sideRZ)\"/><ellipse cx=\"48.0\" cy=\"25.3\" rx=\"14.0\" ry=\"8.1\" fill=\"#f9bc7d\"/><path d=\"M33.9 25.3A14.0 8.1 0 0 0 62.0 25.3\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.6 29.7L52.9 30.9L49.7 31.5L46.3 31.5L43.1 30.9L40.4 29.7L38.4 28.1L37.3 26.3L37.3 24.3L37.9 23.1L39.6 21.4L41.2 20.5L43.1 19.7L45.2 19.3L48.6 19.1L50.8 19.3L52.9 19.7L54.8 20.5L56.4 21.4L57.6 22.5L58.7 24.3L58.8 25.6L58.4 26.9L57.1 28.7L55.6 29.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39.9 25.3A8.0 4.6 0 0 0 56.0 25.3L56.0 21.2A8.0 4.6 0 0 1 39.9 21.2Z\" fill=\"url(#sideRZ)\"/><ellipse cx=\"48.0\" cy=\"21.2\" rx=\"8.0\" ry=\"4.6\" fill=\"#fcca93\"/><path d=\"M39.9 21.2A8.0 4.6 0 0 0 56.0 21.2\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.7 7.2L55.7 27.7A3.6 2.0 0 0 0 62.9 27.7L62.9 7.2Z\" fill=\"url(#toolRZ)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M55.9 27.7Q59.3 27.2 62.8 25.2\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 24.9Q59.3 24.3 62.8 22.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 22.1Q59.3 21.5 62.8 19.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 19.3Q59.3 18.7 62.8 16.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.3\" cy=\"7.2\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlRaster": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRRaster\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRRaster\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRRaster\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M46.2 16.9L55.6 22.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M55.8 22.4L55.8 18.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M66.6 24.6L66.6 28.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M66.6 28.7L75.9 34.0L68.4 38.3L66.8 37.4\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40.5 18.1L40.5 22.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40.5 22.2L38.8 21.2L31.3 25.5L32.0 25.9\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32.2 26.0L32.2 21.9\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M60.4 42.3L61.0 42.6L53.5 46.9L49.6 44.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.9 28.1L27.9 32.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.9 32.2L23.9 29.8\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.9 33.5A20.0 11.6 0 0 0 68.0 33.5L68.0 29.4A20.0 11.6 0 0 1 27.9 29.4Z\" fill=\"url(#sideRRaster)\"/><ellipse cx=\"48.0\" cy=\"29.4\" rx=\"20.0\" ry=\"11.6\" fill=\"#f6ae68\"/><path d=\"M27.9 29.4A20.0 11.6 0 0 0 68.0 29.4\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.8 18.3L66.5 24.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M66.6 37.3L66.6 33.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M66.6 33.2L61.8 30.4\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M45.5 16.9L45.5 21.0\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M45.5 21.0L40.7 18.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32.2 21.9L36.3 24.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M36.5 24.4L36.5 20.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M56.2 35.8L60.2 38.1\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M60.4 38.2L60.4 42.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M49.4 44.6L49.4 40.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M49.4 40.5L42.5 36.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M35.0 32.2L28.1 28.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M33.9 29.4A14.0 8.1 0 0 0 62.0 29.4L62.0 25.3A14.0 8.1 0 0 1 33.9 25.3Z\" fill=\"url(#sideRRaster)\"/><ellipse cx=\"48.0\" cy=\"25.3\" rx=\"14.0\" ry=\"8.1\" fill=\"#f9bc7d\"/><path d=\"M33.9 25.3A14.0 8.1 0 0 0 62.0 25.3\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M61.7 30.3L61.7 26.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M61.7 26.2L53.9 21.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M53.7 21.6L53.7 17.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M53.5 17.4L53.5 21.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M53.5 21.5L45.7 17.0\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M36.5 20.3L40.7 22.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40.9 22.8L40.9 18.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M51.7 29.1L56.0 31.6\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M56.2 31.7L56.2 35.8\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M42.3 36.4L42.3 32.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M42.3 32.3L35.2 28.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M35.0 28.1L35.0 32.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39.9 25.3A8.0 4.6 0 0 0 56.0 25.3L56.0 21.2A8.0 4.6 0 0 1 39.9 21.2Z\" fill=\"url(#sideRRaster)\"/><ellipse cx=\"48.0\" cy=\"21.2\" rx=\"8.0\" ry=\"4.6\" fill=\"#fcca93\"/><path d=\"M39.9 21.2A8.0 4.6 0 0 0 56.0 21.2\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M40.9 18.7L51.6 24.9\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M51.7 25.0L51.7 29.1\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M55.7 7.2L55.7 27.7A3.6 2.0 0 0 0 62.9 27.7L62.9 7.2Z\" fill=\"url(#toolRRaster)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M55.9 27.7Q59.3 27.2 62.8 25.2\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 24.9Q59.3 24.3 62.8 22.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 22.1Q59.3 21.5 62.8 19.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 19.3Q59.3 18.7 62.8 16.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.3\" cy=\"7.2\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlFRaster": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRFRaster\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRFRaster\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRFRaster\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M28.4 33.5A19.5 11.3 0 0 0 67.5 33.5A19.5 19.5 0 0 0 28.4 33.5Z\" fill=\"url(#domeRFRaster)\"/><path d=\"M73.9 32.4L76.4 33.8L70.9 37.0L67.4 35.0L67.0 31.7L66.1 28.4L64.5 24.7L62.6 21.6L60.2 18.8L57.6 16.4L54.9 14.8L52.3 13.9\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M41.6 14.5L43.2 14.1L44.8 14.0L46.6 14.2L48.5 14.9L50.3 15.7L52.3 17.0L54.2 18.6L56.0 20.4L58.8 24.0L61.3 28.3L62.6 31.3L63.4 34.2L64.0 37.2L64.2 39.5L65.4 40.2L59.9 43.4L58.7 42.6L58.1 38.7L57.4 35.8L56.3 32.9L54.7 29.6L52.8 26.5L50.7 23.9L48.2 21.4L45.7 19.6L43.9 18.6L42.1 17.9L40.4 17.4L38.8 17.3L37.3 17.5L35.9 17.9L34.7 18.7L33.6 19.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M28.6 30.1L29.2 27.8L30.2 25.9L31.7 24.6L33.6 23.9L35.8 23.9L38.2 24.7L40.7 26.1L43.0 28.1L46.0 31.7L48.4 35.7L49.8 39.7L50.5 44.3L54.4 46.5L48.9 49.7L19.1 32.5\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M56.1 5.0L56.1 20.9A3.6 3.6 0 0 0 63.3 20.9L63.3 5.0Z\" fill=\"url(#toolRFRaster)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M56.2 20.9Q59.7 20.6 63.1 19.3\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 19.1Q59.7 18.7 63.1 17.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 17.2Q59.7 16.8 63.1 15.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 15.4Q59.7 15.0 63.1 13.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.7\" cy=\"5.0\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlFOffset": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRFOffset\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRFOffset\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRFOffset\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M28.4 33.5A19.5 11.3 0 0 0 67.5 33.5A19.5 19.5 0 0 0 28.4 33.5Z\" fill=\"url(#domeRFOffset)\"/><path d=\"M48.0 14.0L49.8 14.2L51.4 14.6L52.9 15.2L53.9 16.0L54.6 17.0L54.9 18.0L54.6 19.0L53.9 20.0L52.9 20.8L51.4 21.4L49.8 21.8L48.0 22.0L46.2 21.8L44.6 21.4L43.1 20.8L42.1 20.0L41.4 19.0L41.1 18.0L41.4 17.0L42.1 16.0L43.1 15.2L44.6 14.6L46.2 14.2L48.0 14.0\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M56.7 15.3L58.3 16.2L59.6 17.1L60.6 18.2L61.4 19.4L61.8 20.7L61.8 21.9L61.5 23.2L60.9 24.4L60.0 25.5L58.7 26.5L55.5 28.2L52.3 29.1L48.0 29.5L43.7 29.1L40.5 28.2L37.3 26.5L36.0 25.5L35.1 24.4L34.5 23.2L34.2 21.9L34.2 20.7L34.6 19.4L35.4 18.2L36.4 17.1L37.7 16.2L39.3 15.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M65.6 23.7L66.3 25.3L66.5 26.4L66.3 28.6L65.3 30.8L64.5 31.8L63.0 33.2L59.7 35.3L56.4 36.5L52.8 37.3L48.0 37.7L44.1 37.4L39.6 36.5L36.3 35.3L33.0 33.2L31.5 31.8L30.7 30.8L29.7 28.6L29.5 27.0L29.6 25.8L30.4 23.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M68.1 32.2L67.9 34.7L66.8 37.0L64.9 39.2L63.0 40.6L59.9 42.3L56.2 43.5L52.2 44.2L48.0 44.5L44.8 44.3L40.8 43.7L37.0 42.6L33.7 41.1L31.1 39.2L29.2 37.0L28.1 34.7L27.9 32.2\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M56.1 5.0L56.1 20.9A3.6 3.6 0 0 0 63.3 20.9L63.3 5.0Z\" fill=\"url(#toolRFOffset)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M56.2 20.9Q59.7 20.6 63.1 19.3\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 19.1Q59.7 18.7 63.1 17.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 17.2Q59.7 16.8 63.1 15.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M56.2 15.4Q59.7 15.0 63.1 13.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.7\" cy=\"5.0\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>", "rlFWater": "<svg viewBox=\"0 0 96 64\"><defs>\n<linearGradient id=\"toolRW\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#5c5f63\"/><stop offset=\".35\" stop-color=\"#d9dcdf\"/><stop offset=\".6\" stop-color=\"#9a9da1\"/><stop offset=\"1\" stop-color=\"#45484c\"/></linearGradient>\n<linearGradient id=\"sideRW\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#e88a3a\"/><stop offset=\".5\" stop-color=\"#d06f22\"/><stop offset=\"1\" stop-color=\"#a9541a\"/></linearGradient>\n<radialGradient id=\"domeRW\" cx=\"38%\" cy=\"30%\" r=\"75%\"><stop offset=\"0\" stop-color=\"#ffd4a3\"/><stop offset=\".45\" stop-color=\"#f29a4a\"/><stop offset=\"1\" stop-color=\"#b85d1d\"/></radialGradient>\n</defs><path d=\"M83.5 33.5 48.0 54.0 48.0 64.6 83.5 44.1Z\" fill=\"#b85f1d\"/><path d=\"M12.4 33.5 48.0 54.0 48.0 64.6 12.4 44.1Z\" fill=\"#d9772c\"/><path d=\"M48.0 13.0 83.5 33.5 48.0 54.0 12.4 33.5Z\" fill=\"#f2a056\"/><path d=\"M12.4 33.5 48.0 54.0 83.5 33.5\" fill=\"none\" stroke=\"#ffd2a0\" stroke-width=\".7\" stroke-linejoin=\"round\"/><path d=\"M48.0 15.9L78.5 33.5L48.0 51.1L17.5 33.5L45.5 17.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64.2 42.8L62.4 43.8L58.4 45.3L56.2 45.8L51.6 46.5L49.2 46.7L44.4 46.5L42.1 46.2L37.6 45.3L33.6 43.8L31.8 42.8L28.8 40.7L27.6 39.5L26.7 38.2L25.4 35.6L25.2 34.2L25.2 32.8L25.4 31.4L26.7 28.8L28.8 26.3L30.2 25.2L33.6 23.2L37.6 21.7L42.1 20.8L44.4 20.5L49.2 20.3L53.9 20.8L58.4 21.7L62.4 23.2L65.8 25.2L68.4 27.5L69.3 28.8L70.6 31.4L70.8 32.8L70.8 34.2L70.6 35.6L69.3 38.2L67.2 40.7L64.2 42.8\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.9 33.5A20.0 11.6 0 0 0 68.0 33.5L68.0 29.4A20.0 11.6 0 0 1 27.9 29.4Z\" fill=\"url(#sideRW)\"/><ellipse cx=\"48.0\" cy=\"29.4\" rx=\"20.0\" ry=\"11.6\" fill=\"#f6ae68\"/><path d=\"M27.9 29.4A20.0 11.6 0 0 0 68.0 29.4\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M59.9 36.3L58.6 36.9L55.6 38.1L50.6 39.0L45.4 39.0L40.4 38.1L37.4 36.9L36.1 36.3L34.9 35.5L33.0 33.8L32.3 32.9L31.4 30.9L31.2 29.9L31.4 27.9L31.8 26.9L33.0 25.0L34.9 23.3L37.4 21.9L40.4 20.7L43.6 20.0L47.1 19.7L52.4 20.0L55.6 20.7L58.6 21.9L61.1 23.3L63.0 25.0L63.7 25.9L64.6 27.9L64.8 28.9L64.6 30.9L63.7 32.9L62.1 34.7L59.9 36.3\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M33.9 29.4A14.0 8.1 0 0 0 62.0 29.4L62.0 25.3A14.0 8.1 0 0 1 33.9 25.3Z\" fill=\"url(#sideRW)\"/><ellipse cx=\"48.0\" cy=\"25.3\" rx=\"14.0\" ry=\"8.1\" fill=\"#f9bc7d\"/><path d=\"M33.9 25.3A14.0 8.1 0 0 0 62.0 25.3\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.6 29.7L52.9 30.9L49.7 31.5L46.3 31.5L43.1 30.9L40.4 29.7L38.4 28.1L37.3 26.3L37.3 24.3L37.9 23.1L39.6 21.4L41.2 20.5L43.1 19.7L45.2 19.3L48.6 19.1L50.8 19.3L52.9 19.7L54.8 20.5L56.4 21.4L57.6 22.5L58.7 24.3L58.8 25.6L58.4 26.9L57.1 28.7L55.6 29.7\" fill=\"none\" stroke=\"#1f8fff\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39.9 25.3A8.0 4.6 0 0 0 56.0 25.3L56.0 21.2A8.0 4.6 0 0 1 39.9 21.2Z\" fill=\"url(#sideRW)\"/><ellipse cx=\"48.0\" cy=\"21.2\" rx=\"8.0\" ry=\"4.6\" fill=\"#fcca93\"/><path d=\"M39.9 21.2A8.0 4.6 0 0 0 56.0 21.2\" fill=\"none\" stroke=\"#ffe0bd\" stroke-width=\".6\"/><path d=\"M55.7 7.2L55.7 27.7A3.6 2.0 0 0 0 62.9 27.7L62.9 7.2Z\" fill=\"url(#toolRW)\" stroke=\"#2e3033\" stroke-width=\".5\"/><path d=\"M55.9 27.7Q59.3 27.2 62.8 25.2\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 24.9Q59.3 24.3 62.8 22.4\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 22.1Q59.3 21.5 62.8 19.5\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><path d=\"M55.9 19.3Q59.3 18.7 62.8 16.7\" fill=\"none\" stroke=\"#3a3c40\" stroke-width=\".6\" opacity=\".8\"/><ellipse cx=\"59.3\" cy=\"7.2\" rx=\"3.6\" ry=\"2.0\" fill=\"#c9ccd0\" stroke=\"#2e3033\" stroke-width=\".5\"/></svg>"};
+/* RLICO : dans data/icones-relief.js (1.739) */
 const FIG = {
   profDepth() { // profil ou poche : départ D, coupe C, passes P
     const G = 4, f = FB(132, 96).poly('M10 8H26V28H40V78H74V92H10Z', FGC.mat);
