@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-27T08:59:19+01:00","m":"CNC de loisir dans le catalogue, lecture des réglages de la machine (issue 114)","v":"1.741","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.741"},
+{"d":"2026-12-27T09:32:43+01:00","m":"palpage XY au coin choisi (avant/arrière, gauche/droite)","v":"1.742","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.742"},
+{"d":"2026-12-27T08:59:19+01:00","m":"CNC de loisir dans le catalogue, lecture des réglages de la machine (issue 114)","v":"1.741","u":"https://github.com/gbulleryahen-hash/copo/commit/cec018053cdb"},
 {"d":"2026-12-27T08:34:07+01:00","m":"fin de l'audit du code (données, sécurité, découpage)","v":"1.740","u":"https://github.com/gbulleryahen-hash/copo/commit/bb939c726302"},
 {"d":"2026-12-26T22:13:46+01:00","m":"améliorations de l'audit du code","v":"1.739","u":"https://github.com/gbulleryahen-hash/copo/commit/e7bfba697cac"},
 {"d":"2026-12-26T21:00:12+01:00","m":"corrections de l'audit de l'interface","v":"1.738","u":"https://github.com/gbulleryahen-hash/copo/commit/6690b5080d3a"},

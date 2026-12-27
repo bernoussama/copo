@@ -279,3 +279,11 @@ table.cnc-set input{width:110px;text-align:right}
 #cncGuide{min-width:min(260px,calc(100% - 24px))} /* 1.738 (audit) : plus de bulle à un mot par ligne dans une vue étroite */
 /* 1.738 (audit) : petits boutons et segments de l'onglet Usiner à la hauteur de la charte (28 px ; 36 px au doigt) */
 .cnc-btn.sm,.cnc-face .cnc-seg button{min-height:var(--h-ctl);box-sizing:border-box}
+/* 1.742 : choix du coin du bloc de palpage (pièce vue de dessus, un point par coin) */
+.cnc-corner{display:flex;align-items:center;gap:var(--sp-9);margin:var(--sp-6) 0 var(--sp-4)}
+.cnc-cq{position:relative;width:72px;height:52px;margin:9px;border:2px solid var(--line-strong,var(--line));border-radius:3px;background:color-mix(in srgb,#f6b20f 22%,transparent);flex:none}
+.cnc-cq button{position:absolute;width:20px;height:20px;padding:0;border-radius:50%;border:2px solid var(--ink-2,var(--ink));background:var(--raised);cursor:pointer}
+.cnc-cq button::before{content:"";position:absolute;inset:-6px}
+.cnc-cq button.tl{left:-11px;top:-11px}.cnc-cq button.tr{right:-11px;top:-11px}.cnc-cq button.bl{left:-11px;bottom:-11px}.cnc-cq button.br{right:-11px;bottom:-11px}
+.cnc-cq button.on{background:var(--accent-bg);border-color:var(--accent-bg);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-bg) 30%,transparent)}
+.cnc-cq button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
