@@ -262,4 +262,4 @@ function mvOpen(tab) { if (tab) MV.tab = tab; MV.fc.clear(); const T = $('#mvTab
 function mvMake() { const r = mvRun(), out = r.out || []; if (!out.length) return toast(MV.err || tr('Rien à créer.')); ensureActiveLayer(); const g = out.length > 1 ? uid() : null, made = [];
   for (const o of out) { const s = mkShape(o.nodes, o.closed, { g }); if (s) made.push(s); }
   S.sel.clear(); made.forEach(s => S.sel.add(s.id)); commit(); renderSel(); dRefresh(); draw(); toast(trf('{n} vecteur(s) créé(s) et groupé(s).', { n: made.length })); }
-Object.assign(ACTS, { mvTex: () => mvOpen('tex'), mvIso: () => mvOpen('iso'), mvDot: () => mvOpen('dot'), mvPuz: () => mvOpen('puz'), mvBord: () => mvOpen('bord'), mvGrid: () => mvOpen('grid') });
+Object.assign(ACTS, { mvOpen: () => mvOpen(), mvTex: () => mvOpen('tex'), mvIso: () => mvOpen('iso'), mvDot: () => mvOpen('dot'), mvPuz: () => mvOpen('puz'), mvBord: () => mvOpen('bord'), mvGrid: () => mvOpen('grid') });
