@@ -392,7 +392,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.749', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.750', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -467,7 +467,7 @@ const mvUnpack = P => { if (!P) return P;
     const q = P.q[ki], u = u8of(P.c[ki]), nul = P.z[ki] ? u8of(P.z[ki]) : null; let p = 0, prev = 0;
     for (let i = 0; i < P.n; i++) { let zz = 0, mul = 1, b; do { b = u[p++]; zz += (b & 127) * mul; mul *= 128; } while (b & 128); const t = zz % 2 ? -(zz + 1) / 2 : zz / 2; if (nul && (nul[i >> 3] >> (i & 7)) & 1) continue; prev += t; M[i][k] = prev / q; } });
   return M; };
-function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves || tp.err || !tp._sig || tp.stale || tp._sig !== tpSig(tp)) continue; const r = {}; for (const k of TPC_K) if (tp[k] !== undefined) r[k] = k === 'moves' || k === 'dmoves' ? mvPack(tp[k]) : tp[k]; out[tp.id] = { sig: tp._sig, r }; } return Object.keys(out).length ? out : null; }
+function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves || tp.err || !tp._sig || tp.stale || tp._sig !== tpSig(tp)) continue; const r = {}, B = tp._rb ? tpRepBase(tp) : null; for (const k of TPC_K) { const v = B && k in B ? B[k] : tp[k]; if (v !== undefined) r[k] = k === 'moves' || k === 'dmoves' ? mvPack(v) : v; } /* 1.750 : mouvements de base, sans la répétition */ out[tp.id] = { sig: tp._sig, r }; } return Object.keys(out).length ? out : null; }
 // parcours calculés gardés aussi par le navigateur avec le projet en cours (repris au prochain démarrage sans recalcul) ; écrits seulement s'ils ont changé
 function tpIdbSave() { if (tpBoot || TP_BUSY) return; const key = S.tps.map(t => t.id + ':' + (t.moves ? t.moves.length : 0) + ':' + (t._sig ? t._sig.length : 0) + ':' + (t.stale ? 1 : 0)).join('|'); if (key === tpIdbKey) return; tpIdbKey = key; clearTimeout(tpIdbSave.t); tpIdbSave.t = setTimeout(async () => { try { const d = tpPackAll() || {}; const db = await idb(); const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('tp_data'), src: d, key }); } catch { } }, 1500); }
 function tpUnpackAll(D) { if (!D) return; for (const [id, e] of Object.entries(D)) { if (!e || !e.r || !e.sig) continue; const r = {}; for (const k of TPC_K) r[k] = k === 'moves' || k === 'dmoves' ? mvUnpack(e.r[k]) : e.r[k]; TPC.set(id, { list: [{ sig: e.sig, r }], ms: 0 }); } }

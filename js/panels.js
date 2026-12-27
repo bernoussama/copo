@@ -16,7 +16,7 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
     li.style.setProperty('--c', 'var(' + { profile: '--pf', pocket: '--pk', vcarve: '--vc', drill: '--dr', thread: '--th', chamfer: '--ch', moulding: '--ml', relief: '--rl' }[tp.type] + ')');
     const sub = (tp.face === 2 ? 'Face 2 · ' : '') + TYPE_LBL[tp.type] + (tp.type === 'profile' ? ' ' + SIDE_LBL[tp.p.side] : '') + ' · ' + (tool ? tool.name : '?') + (tp.info ? ' · ' + tp.info : '') + (tp.stats && tp.stats.min ? ' · ' + fmtTime(tp.stats.min) : '');
     const wl = [...((tp.type === 'relief' || ((tp.p.proj || (tp.relIds && tp.relIds.length)) && tp.relVer !== undefined)) && tp.relVer !== (S.relief.ver || 0) ? [tr('Relief modifié depuis le calcul : mettez à jour le parcours.')] : []), ...(tp.warns || []), ...(tp.type === 'relief' && tp.p.rlOp === 'finish' && !S.tps.slice(0, S.tps.indexOf(tp)).some(t => t.type === 'relief' && t.p.rlOp === 'rough' && (t.face === 2) === (tp.face === 2)) ? [tr('Aucune ébauche de relief avant cette finition : la finition suppose la matière déjà enlevée (la fraise descend en rapide jusqu’au-dessus du relief). Ajoutez une ébauche avant, ou placez-la avant dans la liste.')] : [])]; /* 1.683 */
-    li.innerHTML = '<span class="sw"></span><div class="tpt"><b></b>' + (tp.stale ? '<i class="tpbad stale" title="' + escHtml(tr('Le dessin a changé : parcours à recalculer')) + '" aria-label="' + escHtml(tr('À recalculer')) + '">⟳</i>' : '') + (tp.err ? '<i class="tpbad err" aria-label="Erreur">!</i>' : wl.length ? '<i class="tpbad wrn" aria-label="Avertissement">!</i>' : '') + '</div><div class="acts">'
+    li.innerHTML = '<span class="sw"></span><div class="tpt"><b></b>' + (tpRepOf(tp) ? '<i class="tprep" title="' + escHtml(trf('Répété {n} fois (clic droit › Répéter…)', { n: tpRepN((S.tps.find(x => x.id === tp.vclrOf) || tp).rep) })) + '">×' + tpRepN((S.tps.find(x => x.id === tp.vclrOf) || tp).rep) + '</i>' : '') + (tp.stale ? '<i class="tpbad stale" title="' + escHtml(tr('Le dessin a changé : parcours à recalculer')) + '" aria-label="' + escHtml(tr('À recalculer')) + '">⟳</i>' : '') + (tp.err ? '<i class="tpbad err" aria-label="Erreur">!</i>' : wl.length ? '<i class="tpbad wrn" aria-label="Avertissement">!</i>' : '') + '</div><div class="acts">'
       + '<button class="iconbtn" data-a="up" title="Monter" aria-label="Monter"' + (idx ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 15 6-6 6 6"/></svg></button>'
       + '<button class="iconbtn" data-a="down" title="Descendre" aria-label="Descendre"' + (idx < S.tps.length - 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>'
       + '<button class="iconbtn" data-a="vis" title="' + escHtml(tr(tp.visible ? 'Masquer et exclure du G-code' : 'Afficher et inclure') + ' · ' + tr('Alt+clic : seulement ce parcours (encore : tous)')) + '" aria-label="Visibilité"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (tp.visible ? '' : '<path d="M4 4l16 16"/>') + '</svg></button>'
@@ -83,6 +83,7 @@ function tpMenu(tp, li, x, y) {
     { label: 'Modifier', fn: () => li.click() },
     { label: 'Recalculer', ico: 'recalc', fn: () => { tp.stale = true; tp._sig = null; TPC.delete(tp.id); recomputeAll.now = 1; try { recomputeAll(); } finally { recomputeAll.now = 0; } renderTpList(); draw(); } },
     { label: 'Dupliquer', ico: 'dup', fn: () => tpDuplicate(tp) },
+    { label: tpRepOf(tp) ? trf('Répéter… (×{n})', { n: tpRepN((S.tps.find(x => x.id === tp.vclrOf) || tp).rep) }) : 'Répéter (copie en réseau)…', fn: () => tpRepOpen(tp) },
     { label: 'Copier', ico: 'copy', kbd: 'Ctrl+C', fn: () => clipCopyTps([tp]) },
     { label: 'Coller', ico: 'paste', kbd: 'Ctrl+V', fn: () => clipPaste() },
     { label: 'Renommer', kbd: 'F2', fn: () => tpRenameInline(tp, li.querySelector('b')) },
@@ -293,14 +294,14 @@ function applyForm() {
     if (typed && tp.nameAuto === false) tp.name = typed; else if (tp.nameAuto) { tp.name = tpAutoName(tpFn(tp.type, p), tpnLayer(tp.shapeIds, tp.relIds), S.tools.find(t => t.id === tp.toolId), tp.face, tp); S.form.name = tp.name; }
     const fin = () => { vclrSync(tp); restLink(tp); commit(false); gcDirty = true; renderTpList(); draw(); toast(tp.stale ? tr('Calcul abandonné : les parcours concernés restent à mettre à jour.') : tp.err ? tp.err : 'Parcours mis à jour.'); };
     if (!WK.off) { tp.stale = true; renderTpList(); tpRunWorker(tp).then(fin); return; } /* en tâche de fond : la page reste utilisable, bouton « Abandonner » */
-    computeTP(tp); fin(); return; }
+    computeTP(tp); tpRepApply(tp); fin(); return; }
   if (!ids.length && !rids.length && (F.type !== 'relief' || F.rlBound === 'sel')) { toast(F.type === 'relief' ? tr('Limite « Vecteurs sélectionnés » : sélectionnez d’abord les formes fermées dans la vue 2D.') : 'Sélectionnez d’abord les vecteurs à usiner dans la vue 2D.'); return; }
   const n = S.tps.filter(t => t.type === F.type).length + 1;
   const fc = faceFor(F.type === 'relief' ? [] : ids), tp = { id: uid(), name: F.name || tpAutoName(tpFn(F.type, p), tpnLayer(ids, rids), S.tools.find(t => t.id === F.toolId), fc), nameAuto: !F.name, type: F.type, toolId: F.toolId, shapeIds: ids, relIds: rids, p, visible: true, face: fc, ...(F.org && orgOf(S.stock, F.org) ? { org: F.org } : {}) };
   const fin = () => { if (!S.tps.includes(tp)) return; vclrSync(tp); restLink(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); draw(); toast(tp.stale ? tr('Calcul abandonné : les parcours concernés restent à mettre à jour.') : tp.err ? tp.err : 'Parcours calculé' + (tp.stats && tp.stats.min ? ' · ' + fmtTime(tp.stats.min) : '') + '.'); };
   S.tps.push(tp); S.activeTp = tp.id; S.editTp = tp.id; S.form.name = tp.name;
   if (!WK.off) { tp.stale = true; renderTpList(); tpRunWorker(tp).then(fin); return; }
-  computeTP(tp); fin();
+  computeTP(tp); tpRepApply(tp); fin();
 }
 
 // ---------- panneau Outils ----------

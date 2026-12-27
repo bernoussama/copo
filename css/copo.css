@@ -883,3 +883,17 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 @media (max-width:760px){.mv-cols{grid-template-columns:minmax(0,1fr)}}
 .mv-form{display:grid;gap:var(--sp-6)}.mv-form label:not(.chk){display:grid;gap:var(--sp-3)}
 .mv-pv canvas{max-height:320px}
+
+/* 1.750 : boutons restés au style du navigateur (gris, bord en relief) → style de la charte */
+:is(#rlTiltRow>button,.rltexrow button,#rlJzRow button,.g2>button.btn,.clrlist button.ghost,#gcStale button,.mread button,.dlname button,#libPropRow button.btn,#libOrig){background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-5) var(--sp-10);font-weight:var(--fw-medium);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-6);min-height:28px;cursor:pointer}
+:is(#rlTiltRow>button,.rltexrow button,#rlJzRow button,.g2>button.btn,.clrlist button.ghost,#gcStale button,.mread button,.dlname button,#libPropRow button.btn,#libOrig):hover:not(:disabled){border-color:var(--accent)}
+:is(#rlTiltRow>button,.rltexrow button,#rlJzRow button,.g2>button.btn,.clrlist button.ghost,#gcStale button,.mread button,.dlname button,#libPropRow button.btn,#libOrig).primary{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent-bg)}
+#rlTiltRow>button.ib{padding:0 var(--sp-4);min-width:28px;height:28px}
+#rlTiltRow{column-gap:var(--sp-6);justify-content:flex-start}
+
+/* 1.750 : répétition des parcours */
+.fwin-rep{width:460px;left:max(8px,calc(50vw - 230px));top:80px}
+.rep-body{display:grid;gap:var(--sp-10)}
+.rep-g{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8)}.rep-g label:not(.chk){display:grid;gap:var(--sp-3)}.rep-g .span2{grid-column:1/-1}
+.rep-tps #repTps{display:grid;gap:var(--sp-3);max-height:180px;overflow:auto;margin-top:var(--sp-4)}
+.tprep{font-style:normal;font:var(--fw-semibold) var(--fs-11) var(--f-mono);color:var(--accent-link);margin-left:var(--sp-6)}

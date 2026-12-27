@@ -52,6 +52,7 @@ cv.addEventListener('pointerdown', e => {
     if (ih) { const im = ih.im; drag = ih.kind === 'iedge' ? { mode: 'iedge', im, sgn: ih.sgn, anchor: ih.anchor, w0: im.w, h0: im.h, zH0: +im.zH || 0, rel: !!ih.rel, p0: p } : ih.kind === 'irot' ? { mode: 'irot', im, rot0: im.rot || 0, a0: Math.atan2(p[1] - im.y, p[0] - im.x), rel: !!ih.rel } : { mode: 'iscale', im, sgn: ih.sgn, anchor: ih.anchor, w0: im.w, h0: im.h, zH0: +im.zH || 0, rel: !!ih.rel }; draw(); return; }
     if (relSwPick) { relSwClick(p); return; }
     const swKeep = curTab === 'relief' && (() => { const r = relCur(); return !!(r && r.gen && (r.gen.type === 'sweep' || r.gen.type === 'spin')); })(); /* lissage ouvert : choisir des vecteurs (rails, sections) sans fermer son panneau */ // lissage : point d'une section sur les rails
+    if (RELPICK) { const hc = hitShape(p); if (hc) relPickShape(hc); return; } /* 1.750 : ligne d'axe ou de coupe d'un relief */
     if (relClipPick) { const hc = hitShape(p); if (hc && hc.closed) { S.sel.has(hc.id) ? S.sel.delete(hc.id) : S.sel.add(hc.id); renderSel(); relPanel(true); draw(); } else if (hc) toast(tr('Ce vecteur est ouvert : seuls les vecteurs fermés peuvent limiter un relief.')); return; } // choix des vecteurs qui limitent le relief
     const h = hitShape(p) || (!e.shiftKey ? hitSelInside(p) : null);
     if (h) {
@@ -531,7 +532,7 @@ function tabLineEnd(D) { const tp = D.tp; if (tp.p.tabMode !== 'manual' || !Arra
 function tabChanged(tp) {
   tp.p.tabs = true;
   if (S.editTp === tp.id && S.form) { S.form.tabs = true; S.form.tabMode = tp.p.tabMode; S.form.tabPts = clone(tp.p.tabPts || []); }
-  computeTP(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); tabCountUi(); draw();
+  computeTP(tp); tpRepApply(tp); commit(false); gcDirty = true; renderTpList(); renderForm(); tabCountUi(); draw();
 }
 function shapeToSvgD(s, X, Y) {
   const f = v => String(Math.round(v * 10000) / 10000), P = (x, y) => f(X(x)) + ' ' + f(Y(y)), n0 = s.nodes[0]; let d = 'M' + P(n0.x, n0.y);
@@ -730,6 +731,7 @@ window.addEventListener('keydown', e => {
   if (k === 'Escape' && relVecPick) { relVecPick = null; relPanel(true); return; }
   if (k === 'Escape' && relSwPick) { relSwPick = null; relPanel(true); draw(); return; }
   if (k === 'Escape' && relClipPick) { act('relClipNo'); return; }
+  if (k === 'Escape' && RELPICK) { relPickEnd(); toast(tr('Annulé.')); return; }
   if (k === 'Escape' && S.ui.tool === 'tabedit' && drag && drag.mode === 'tabline') { drag = null; draw(); return; }
   if (k === 'Escape' && S.ui.tool === 'tabedit') { setTool('select'); return; }
   if (k === 'Escape' && S.ui.tool === 'extend' && extSt) { extSt = null; extHov = null; draw(); return; }
@@ -1090,7 +1092,7 @@ function clipPasteTps(C) {
 }
 function copyShapes(ss, f, gmap) { return ss.map(s => { let g = null; if (s.g) { if (!gmap.has(s.g)) gmap.set(s.g, uid()); g = gmap.get(s.g); } const n = mkShape(s.nodes.map(cloneNode), s.closed, { layer: s.layer, g }); if (n) transformShape(n, f); return n; }).filter(Boolean); }
 function doArray() {
-  const ss = selShapes(); if (!ss.length) return toast('Sélectionnez les vecteurs à copier.'); const b = bbox(ss), made = [], U = S.ui;
+  const ss = selShapes(); if (!ss.length && relSelIds().length) return relArray(); /* 1.750 : reliefs */ if (!ss.length) return toast('Sélectionnez les vecteurs à copier.'); const b = bbox(ss), made = [], U = S.ui;
   if (U.arrMode === 'path') { // répétition le long d'une courbe : la courbe est le dernier vecteur sélectionné
     const ids = [...S.sel], guide = shapeById(ids[ids.length - 1]), objs = ss.filter(x => x !== guide && !(guide.g && x.g === guide.g));
     if (!guide || !guide.pts || guide.pts.length < 2) return toast(tr('Sélectionnez en dernier la courbe guide.')); if (!objs.length) return toast(tr('Sélectionnez les vecteurs à répéter, puis en dernier la courbe guide (Maj+clic).'));

@@ -16,7 +16,7 @@ function tpnLayer(ids, rids) { const sh = (ids || []).map(id => S.shapes.find(x 
 function tpDuplicate(tp) {
   const src = tp.vclrOf ? S.tps.find(x => x.id === tp.vclrOf) || tp : tp, kids = S.tps.filter(x => x.vclrOf === src.id), names = new Set(S.tps.map(x => x.name));
   const nm = n => { let k = 2, b = String(n).replace(/ \(\d+\)$/, ''), o = b + ' (' + k + ')'; while (names.has(o)) o = b + ' (' + ++k + ')'; names.add(o); return o; };
-  const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
+  const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; if (tpRepOf(x)) { c.moves = null; c._sig = null; c.stale = true; } /* 1.750 : copie d'un parcours répété : recalculée */ c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
   const c = cp(src), cs = kids.map(k => { const q = cp(k); q.vclrOf = c.id; return q; }), last = Math.max(...[src, ...kids].map(x => S.tps.indexOf(x)));
   S.tps.splice(last + 1, 0, c, ...cs); S.activeTp = c.id; commit(false); gcDirty = true; renderTpList();
   S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1), org: c.org || '' }); ilFormIn(c, S.form); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
@@ -881,7 +881,7 @@ const histText = e => e.p.length === 1 ? e.p[0] : e.p.join('');
 function histSame(a, b) { if (!a || !b) return false; if (a.p.length === b.p.length && a.p.every((x, i) => x === b.p[i])) return true; if (a.p.length > 1 && b.p.length > 1) return false; /* deux états découpés de la même façon : morceaux différents = états différents */ return (b.full || histText(b)) === (a.full || histText(a)); }
 function tpDef(t) { return { id: t.id, name: t.name, type: t.type, toolId: t.toolId, shapeIds: t.shapeIds, ...(t.org ? { org: t.org } : {}), ...(t.relIds && t.relIds.length ? { relIds: t.relIds } : {}), p: t.p, visible: t.visible, face: t.face === 2 ? 2 : 1,
   /* liens à garder (avant 1.467 ils étaient perdus à l'enregistrement et à l'annulation) : dégagement rattaché à sa gravure ou à sa poche, vecteurs créés par le parcours, nom figé */
-  ...(t.vclrOf ? { vclrOf: t.vclrOf, clrIdx: t.clrIdx || 0 } : {}), ...(t.ownShapes ? { ownShapes: true } : {}), ...(t.nameAuto === false ? { nameAuto: false } : {}) }; }
+  ...(t.vclrOf ? { vclrOf: t.vclrOf, clrIdx: t.clrIdx || 0 } : {}), ...(t.ownShapes ? { ownShapes: true } : {}), ...(t.nameAuto === false ? { nameAuto: false } : {}), ...(t.rep ? { rep: t.rep } : {}) }; }
 /* fichiers enregistrés avant 1.467 : les dégagements avaient perdu leur lien ; on les rattache au parcours qui les suit (même ordre que vclrSync) */
 function vclrRelink() { let n = 0;
   for (const par of S.tps) {
@@ -1016,7 +1016,7 @@ const tpKeepN = r => ((r.moves || []).length + (r.dmoves || []).length > 50000 ?
 const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer', 'grain', 'narrow', 'seq']; // 1.642 : flèches du fil du bois et zones étroites gardées avec le parcours (avant : perdues en reprenant un parcours déjà calculé)
 /* cache par parcours : les 6 derniers résultats (annuler / rétablir les retrouvent sans recalcul) */
 const tpHit = (tp, sig) => { const c = TPC.get(tp.id); return c ? c.list.find(x => x.sig === sig) : null; };
-function tpRun(tp) { const had = !!tp.moves, sig = tpSig(tp), h = tpHit(tp, sig); if (h) { for (const k of TPC_K) tp[k] = h.r[k]; tp.stale = false; tp._sig = sig; return; } const t0 = performance.now(); computeTP(tp); const sg = tpSig(tp), r = {}; for (const k of TPC_K) r[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = performance.now() - t0; c.list = [{ sig: sg, r }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(r)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; if (had) tpSlowNote(tp, c.ms); }
+function tpRun(tp) { const had = !!tp.moves, sig = tpSig(tp), h = tpHit(tp, sig); if (h) { for (const k of TPC_K) tp[k] = h.r[k]; tp.stale = false; tp._sig = sig; tpRepApply(tp); return; } const t0 = performance.now(); computeTP(tp); const sg = tpSig(tp), r = {}; for (const k of TPC_K) r[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = performance.now() - t0; c.list = [{ sig: sg, r }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(r)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; tpRepApply(tp); if (had) tpSlowNote(tp, c.ms); }
 const tpTodo = force => S.tps.filter(tp => force || !tp.moves || tp._sig !== tpSig(tp));
 const tpManual = () => LS.get('copo.tpAuto') === 'manual';
 let TP_BUSY = 0;
@@ -1137,7 +1137,7 @@ function tpRunWorker(tp) {
     if (!S.tps.includes(tp)) return;
     if (tpSig(tp) !== sig) { tp.stale = true; if (!tpManual()) tpLater(); return; } /* modifié pendant le calcul : refait plus tard */
     const r = res.r; for (const k of TPC_K) tp[k] = r[k]; tp.toolId = r.toolId; tp.face = r.face; if (tp.vclrOf) tp.p = r.p; else Object.assign(tp.p, r.p);
-    const sg = tpSig(tp), o = {}; for (const k of TPC_K) o[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = res.ms; c.list = [{ sig: sg, r: o }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(o)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; if (had) tpSlowNote(tp, c.ms);
+    const sg = tpSig(tp), o = {}; for (const k of TPC_K) o[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = res.ms; c.list = [{ sig: sg, r: o }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(o)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; tpRepApply(tp); if (had) tpSlowNote(tp, c.ms);
   }, e => { if (e && e.message === 'abort') { tp.stale = true; return; } if (e && e.message !== 'off') console.warn('COPO : calcul en tâche de fond impossible, calcul direct', e.message); if (S.tps.includes(tp)) tpRun(tp); });
 }
 function tpRunAsync(todo) { const run = ++TP_BUSY, bar = $('#tpProg'), tot = todo.reduce((a, tp) => a + Math.max(30, (TPC.get(tp.id) || {}).ms || 300), 0); let done = 0, k = 0; bar.hidden = false;
