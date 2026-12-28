@@ -17,10 +17,7 @@ rep('      <b>COPO</b>\n', '      <b>COPO</b>\n<span class="testbadge" title="Ve
 rep('<script src="lang/en.js', '<script src="js/version-test.js"></script>\n<script src="lang/en.js'); // un fichier : la règle de sécurité (CSP) refuse les scripts écrits dans la page
 for (const [a, b] of Object.entries(TEST_FILES)) rep('src="' + a + '?', 'src="' + b + '?');
 // essais réservés à la version test (scripts en plus, entrées de menu en plus)
-const TEST_EXTRA = [ // issue 108 : cotes pilotantes et contraintes sur les vecteurs, solveur de SolidCraft (lib/esquisse/)
-  { after: '<button data-act="import">Importer un SVG, DXF, PDF, AI ou Vectric…</button>', html: '<button data-act="scImport">Importer une esquisse SolidCraft…</button>' },
-  { after: '<button data-act="svgSel">Exporter la sélection en SVG</button>', html: '<button data-act="scExport">Exporter en esquisse SolidCraft (sélection, sinon tout)…</button>' },
-  { after: '</body>', before: true, html: '<script src="js/cotes-test.js"></script>\n' }];
+const TEST_EXTRA = []; // exemple : { after: '</body>', before: true, html: '<script src="js/essai.js"></script>' }
 for (const x of TEST_EXTRA) rep(x.after, x.before ? x.html + x.after : x.after + x.html);
 fs.writeFileSync(path.join(R, 'test.html'), s);
 console.log('test.html écrit');

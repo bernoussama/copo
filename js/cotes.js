@@ -1,4 +1,4 @@
-// ---------- Issue 108 : cotes pilotantes et contraintes sur les vecteurs — VERSION TEST SEULEMENT (chargé par test.html, tools/make-test.js) ----------
+// ---------- Issue 108 : cotes pilotantes et contraintes sur les vecteurs, échange d'esquisses avec SolidCraft (1.766) ----------
 // Les vecteurs restent des vecteurs ordinaires : ce sont eux qui font foi. Une cote « pilotante » (d.pilot, valeur visée d.val)
 // et les contraintes (S.meta.cons, enregistrées avec le projet) sont résolues par le solveur de SolidCraft (lib/esquisse/, WebAssembly).
 // Règles : un vecteur garde sa forme ; un vecteur fait de droites seulement se déforme quand une cote ou une contrainte porte sur
