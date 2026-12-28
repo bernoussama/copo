@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T08:20:53+01:00","m":"icône Enveloppe déplacée dans Dessin › Disposer","v":"1.754","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.754"},
+{"d":"2026-12-28T08:25:13+01:00","m":"cannelure avec l'illustration de profondeur du profil","v":"1.755","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.755"},
+{"d":"2026-12-28T08:20:53+01:00","m":"icône Enveloppe déplacée dans Dessin › Disposer","v":"1.754","u":"https://github.com/gbulleryahen-hash/copo/commit/cd62c52d00d9"},
 {"d":"2026-12-28T07:24:46+01:00","m":"parcours Cannelure et fondu de relief","v":"1.753","u":"https://github.com/gbulleryahen-hash/copo/commit/c2b314c88e71"},
 {"d":"2026-12-28T06:53:20+01:00","m":"extension Gravure d'une image en V","v":"1.752","u":"https://github.com/gbulleryahen-hash/copo/commit/99cf81b92606"},
 {"d":"2026-12-27T20:47:00+01:00","m":"sculpture du relief et enveloppe (issue 129)","v":"1.751","u":"https://github.com/gbulleryahen-hash/copo/commit/5c308cbeabac"},

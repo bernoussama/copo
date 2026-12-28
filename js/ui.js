@@ -2331,7 +2331,7 @@ const ILL = {
   oxy() { return (S.stock.rotary || {}).on ? FIG.oxy() : ''; },
   curtool() { const f = CURFIG[S.ui.tool]; return f ? f() : ''; },
   depth(F) {
-    if (F.type === 'profile' || F.type === 'pocket') return FIG.profDepth();
+    if (F.type === 'profile' || F.type === 'pocket' || F.type === 'flute') return FIG.profDepth();
     if (F.type === 'vcarve') return FIG.vDepth(!(+F.depth > 0));
     if (F.type === 'vcarve-old') {
       const st = +F.vstart > 0;
@@ -2870,7 +2870,7 @@ const TPINFO = {
   drill: { n: 'Perçage', fig: () => FIG.drill(true), d: 'Perce un trou au centre de chaque forme fermée, d’un trait ou avec débourrage.', need: 'Cercles ou formes fermées aux emplacements des trous.', tool: 'Foret ; ou fraise droite pour percer en hélice.', how: 'Sélectionnez les cercles, réglez la profondeur et le débourrage.', tip: 'Pour un trou débouchant, ajoutez la longueur de la pointe du foret.' },
   thread: { n: 'Filetage', fig: () => FIG.thread(false), d: 'Taraude un trou ou file une vis autour d’un cylindre.', need: 'Cercles au diamètre nominal (8 pour M8).', tool: 'Fraise à fileter.', how: 'Sélectionnez les cercles, choisissez intérieur ou extérieur, le pas et la longueur filetée.', tip: 'Dans le bois, un petit jeu radial aide la vis à entrer sans forcer.' },
   chamfer: { n: 'Chanfrein', fig: () => FIG.chamfer(), d: 'Chanfreine le bord supérieur des pièces ou des trous, avec la largeur de votre choix.', need: 'Vecteurs fermés : bords des pièces ou des trous.', tool: 'Fraise en V.', how: 'Sélectionnez les vecteurs, choisissez le bord (pièce ou trou), la largeur du chanfrein et le dégagement de la pointe.', tip: 'Le dégagement fait passer la pointe sous le bas du chanfrein : la face sort nette, sans marche en bas.' },
-  flute: { n: 'Cannelure', fig: () => '<svg viewBox="0 0 160 60" aria-hidden="true"><path d="M6 14H154" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M14 14C30 14 34 44 52 44H108C126 44 130 14 146 14" fill="none" stroke="var(--fl)" stroke-width="3" stroke-linecap="round"/><circle cx="80" cy="38" r="6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".7"/></svg>', d: 'Suit chaque vecteur en descendant progressivement jusqu’à la profondeur, puis remonte : cannelures de colonnes, rainures décoratives.', need: 'Vecteurs ouverts (ou fermés).', tool: 'Fraise hémisphérique ou en V.', how: 'Sélectionnez les lignes, réglez la profondeur, la longueur et la forme des rampes.', tip: 'Avec une fraise hémisphérique et des rampes arrondies, les bouts des cannelures sont nets, comme sur une colonne.' },
+  flute: { n: 'Cannelure', fig: () => FIG.profDepth(), d: 'Suit chaque vecteur en descendant progressivement jusqu’à la profondeur, puis remonte : cannelures de colonnes, rainures décoratives.', need: 'Vecteurs ouverts (ou fermés).', tool: 'Fraise hémisphérique ou en V.', how: 'Sélectionnez les lignes, réglez la profondeur, la longueur et la forme des rampes.', tip: 'Avec une fraise hémisphérique et des rampes arrondies, les bouts des cannelures sont nets, comme sur une colonne.' },
   relief: { n: 'Relief', fig: () => FIG.relf('rlFinish'), d: 'Usine les reliefs 3D (images en niveaux de gris, STL) : ébauche, finition ou détourage.', need: 'Un relief, ajouté dans l’onglet Relief.', tool: 'Fraise droite pour l’ébauche ; hémisphérique ou en V pour la finition.', how: 'Choisissez l’opération et les reliefs, puis la stratégie.', tip: 'Laissez une surépaisseur à l’ébauche : la finition enlève alors une épaisseur régulière.' },
 };
 (function tpCardInit() {
