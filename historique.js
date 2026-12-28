@@ -1,6 +1,9 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T10:44:40+01:00","m":"esquisse paramétrique (issue 108), étape 1 dans la version test","v":"1.758","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.758"},
+{"d":"2026-12-28T11:20:53+01:00","m":"esquisse paramétrique (version test), variables vers SolidCraft, anglais et allemand, glisser une courbe","v":"1.759","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.759"},
+{"d":"2026-12-28T11:02:42+01:00","m":"Esquisse paramétrique (issue 108), étape 3 dans la version test seulement","u":"https://github.com/gbulleryahen-hash/copo/commit/88df9f420f06"},
+{"d":"2026-12-28T10:53:01+01:00","m":"Esquisse paramétrique (issue 108), étape 2 dans la version test seulement","u":"https://github.com/gbulleryahen-hash/copo/commit/486efc7739af"},
+{"d":"2026-12-28T10:44:40+01:00","m":"esquisse paramétrique (issue 108), étape 1 dans la version test","v":"1.758","u":"https://github.com/gbulleryahen-hash/copo/commit/f6a3b77b0354"},
 {"d":"2026-12-28T10:20:53+01:00","m":"Essai solveur d'esquisse (issue 108) dans la version test seulement","u":"https://github.com/gbulleryahen-hash/copo/commit/8cd26682503d"},
 {"d":"2026-12-28T10:14:34+01:00","m":"Essai solveur d'esquisse : publication du .wasm sur une branche à part","u":"https://github.com/gbulleryahen-hash/copo/commit/32d8458f4cb4"},
 {"d":"2026-12-28T10:08:51+01:00","m":"Essai solveur d'esquisse (issue 108) : enveloppe Rust du solveur SolidCraft et compilation WebAssembly par la CI","u":"https://github.com/gbulleryahen-hash/copo/commit/e6a379f7a716"},
