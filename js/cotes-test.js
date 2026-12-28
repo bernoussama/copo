@@ -28,11 +28,15 @@ function cpDeform(items) { const D = new Set(), cnt = new Map(); for (const o of
 function cpBuild(fixed, keepRef, hold) { const it = cpItems(), def = cpDeform(it), sk = { points: [{ id: 'origin', pos: [0, 0], fixed: true }], curves: [], constraints: [], counters: {} }, M = new Map(), tag = new Map();
   let nk = 0; const P = (q, fx) => { sk.points.push({ id: 'p' + sk.points.length, pos: [q[0], q[1]], fixed: !!fx }); return sk.points.length - 1; }, C = o => { sk.curves.push({ id: 'c' + sk.curves.length, construction: false, ...o }); return sk.curves.length - 1; };
   const K = (type, f, owner) => { const id = 'k' + nk++; sk.constraints.push({ id, type, ...f }); if (owner) tag.set(id, owner); return id; };
+  // traits dont la direction n'est pas gardée d'office : ceux qu'une contrainte d'orientation vise, et ceux qui touchent un nœud qu'on vient de déplacer
+  const freeDir = new Set(), movedN = new Set(); for (const c of cpCons()) if (['hor', 'ver', 'par', 'perp', 'tan'].includes(c.t)) for (const r of c.r || []) if (r && r.k === 'seg') freeDir.add(r.sid + ':' + r.g);
+  for (const d of it.dims) if ((d.t || 'al') === 'ang' && d.rc && d.rc.k === 'x') { freeDir.add(d.rc.l1.sid + ':' + d.rc.l1.g); freeDir.add(d.rc.l2.sid + ':' + d.rc.l2.g); }
+  for (const kr of [].concat(keepRef || [])) if (kr && kr.k === 'end' && kr.moved) movedN.add(kr.sid + ':' + kr.i);
   const shape = sid => { if (M.has(sid)) return M.get(sid); const s = shapeById(sid); if (!s) return null; const fx = fixed.has(sid) || cpCons().some(c => c.t === 'fix' && c.r[0] && c.r[0].sid === sid);
     let kind = cpKind(s); if (kind === 'poly' && !def.has(sid)) kind = 'rigid'; const m = { s, kind, fx };
     if (kind === 'poly') { m.pts = s.nodes.map(n => P([n.x, n.y], fx)); m.lines = []; for (let g = 0; g < nseg(s); g++) { const a = m.pts[g], b = m.pts[(g + 1) % m.pts.length], l = C({ type: 'line', a, b }); m.lines[g] = l;
         // le trait garde sa direction : parallèle à un trait fixe de même direction
-        const A = sk.points[a].pos, B = sk.points[b].pos, L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L > 1e-9 && !fx) { const f0 = P(A, true), f1 = P([A[0] + (B[0] - A[0]) / L, A[1] + (B[1] - A[1]) / L], true), lf = C({ type: 'line', a: f0, b: f1, construction: true }); K('parallel', { a: l, b: lf }); } } }
+        const A = sk.points[a].pos, B = sk.points[b].pos, L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L > 1e-9 && !fx && !freeDir.has(sid + ':' + g) && !movedN.has(sid + ':' + g) && !movedN.has(sid + ':' + ((g + 1) % m.pts.length))) { const f0 = P(A, true), f1 = P([A[0] + (B[0] - A[0]) / L, A[1] + (B[1] - A[1]) / L], true), lf = C({ type: 'line', a: f0, b: f1, construction: true }); K('parallel', { a: l, b: lf }); } } }
     else if (kind === 'circle') { const c = cpCircleOf(s); m.c0 = c; m.anchor = P(c.c, fx); m.circ = C({ type: 'circle', c: m.anchor, r: c.r }); }
     else { m.anchor = P([s.nodes[0].x, s.nodes[0].y], fx); }
     M.set(sid, m); return m; };
@@ -58,7 +62,7 @@ function cpBuild(fixed, keepRef, hold) { const it = cpItems(), def = cpDeform(it
     if (c.t === 'par' || c.t === 'perp') { const a = line(R[0]), b = line(R[1]); if (a != null && b != null) K(c.t === 'par' ? 'parallel' : 'perpendicular', { a, b }, own); continue; }
     if (c.t === 'eq' || c.t === 'conc' || c.t === 'tan') { const a = c.t === 'conc' ? circle(R[0]) : lc(R[0]), b = c.t === 'conc' ? circle(R[1]) : lc(R[1]); if (a != null && b != null) K(c.t === 'eq' ? 'equal' : c.t === 'conc' ? 'concentric' : 'tangent', { a, b }, own); continue; }
     if (c.t === 'coin') { const a = point(R[0]), b = point(R[1]); if (a != null && b != null) K('coincident', { p: a, q: b }, own); } }
-  if (keepRef) { const i = point(keepRef); if (i != null) sk.points[i].fixed = true; }
+  for (const kr of [].concat(keepRef || [])) { const i = point(kr); if (i != null) sk.points[i].fixed = true; } // points tenus en place : le 1er point d'une cote modifiée, ou les nœuds qu'on vient de déplacer
   // essai « une seule direction » : une cote en X ne fait pas bouger les nœuds en Y (et l'inverse)
   if (hold) for (const m of B_M(M)) if (m.kind === 'poly' && !m.fx) m.pts.forEach(i => { const f = P(sk.points[i].pos, true); K(hold === 'y' ? 'horizontal_points' : 'vertical_points', { p: f, q: i }); });
   return { sk, M, tag }; }
@@ -79,7 +83,7 @@ function cpSolve(fixed, keepRef, hold) { if (!CPS.mod) return { ok: true, moved:
   return { ok: true, moved: cpApply(B, r.sketch) }; }
 const cpSigOf = s => s.nodes.map(n => n.x.toFixed(6) + ',' + n.y.toFixed(6) + (n.b || '') + (n.i || '') + (n.o || '')).join(';');
 function cpInvolved() { const it = cpItems(), ids = new Set(); for (const o of [...it.dims, ...it.cons]) for (const r of cpRefsOf(o)) if (r && r.sid) ids.add(r.sid); return ids; }
-function cpSnapSig() { CPS.sig.clear(); for (const id of cpInvolved()) { const s = shapeById(id); if (s) CPS.sig.set(id, cpSigOf(s)); } }
+function cpSnapSig() { CPS.sig.clear(); for (const id of cpInvolved()) { const s = shapeById(id); if (s) CPS.sig.set(id, { sig: cpSigOf(s), pos: s.nodes.map(n => [n.x, n.y]) }); } }
 // un changement voulu (valeur, contrainte) : on essaie de garder en place le vecteur « de départ », puis sans
 function cpRun(item) { CPS.busy = true; try { // d'abord : ce que l'élément ne vise pas reste en place, et son 1er point ; puis le 1er point seul ; puis rien
     const refs = item ? cpRefsOf(item).filter(r => r && r.sid) : [], mine = new Set(refs.map(r => r.sid)), others = new Set([...cpInvolved()].filter(id => !mine.has(id))), k0 = refs.find(r => r.k !== 'seg' && r.k !== 'arc' && r.k !== 'shape');
@@ -89,8 +93,11 @@ function cpRun(item) { CPS.busy = true; try { // d'abord : ce que l'élément ne
     CPS.bad.clear(); dimsSync(); cpSnapSig(); commit(); renderSel(); draw(); return true; } finally { CPS.busy = false; } }
 // ----- crochets : enregistrement (commit), retour en arrière (restore), dessin (render), clic de l'outil Cote (dimClick), panneau (dimUi)
 const _cpCommit = commit; window.commit = function (rc) { if (S.meta && Array.isArray(S.meta.cons) && S.meta.cons.length) S.meta.cons = S.meta.cons.filter(c => (c.r || []).every(r => r && shapeById(r.sid))); /* vecteur supprimé : ses contraintes partent avec lui */
-  if (!CPS.busy && CPS.mod) { const changed = new Set(); for (const [id, sg] of CPS.sig) { const s = shapeById(id); if (s && cpSigOf(s) !== sg) changed.add(id); }
-    if (changed.size) { CPS.busy = true; try { dimsSync(); for (const d of S.dims) if (d.pilot && cpRefsOf(d).some(r => r && changed.has(r.sid))) d.val = cpMeasure(d); const res = cpSolve(changed); CPS.bad = res.ok ? new Set() : (res.bad || new Set()); if (res.ok) dimsSync(); } finally { CPS.busy = false; } } cpSnapSig(); }
+  if (!CPS.busy && CPS.mod) { const changed = new Set(); for (const [id, sg] of CPS.sig) { const s = shapeById(id); if (s && cpSigOf(s) !== sg.sig) changed.add(id); }
+    if (changed.size) { CPS.busy = true; try { dimsSync(); for (const d of S.dims) if (d.pilot && cpRefsOf(d).some(r => r && changed.has(r.sid))) d.val = cpMeasure(d); // vecteur déplacé d'un bloc : il reste où on l'a mis ; nœuds édités d'un vecteur contraint : ces nœuds-là restent, les autres suivent les contraintes ; sinon les contraintes l'emportent
+      const whole = new Set(), moved = [], def = cpDeform(cpItems()); for (const id of changed) { const s = shapeById(id), old = CPS.sig.get(id).pos, mv = s.nodes.length === old.length ? s.nodes.map((n, i) => Math.hypot(n.x - old[i][0], n.y - old[i][1]) > 1e-9 ? i : -1).filter(i => i >= 0) : null;
+        if (cpKind(s) === 'poly' && def.has(id) && mv && mv.length < s.nodes.length) mv.forEach(i => moved.push({ sid: id, k: 'end', i, moved: true })); else whole.add(id); }
+      let res = null; for (const [fx, kr] of [[whole, moved], [whole, []], [new Set(), []]]) { res = cpSolve(fx, kr); if (res.ok) break; } CPS.bad = res.ok ? new Set() : (res.bad || new Set()); if (res.ok) dimsSync(); } finally { CPS.busy = false; } } cpSnapSig(); }
   return _cpCommit.apply(this, arguments); };
 const _cpRestore = restore; window.restore = function () { const r = _cpRestore.apply(this, arguments); cpSnapSig(); CPS.bad.clear(); CPS.sel = null; if (S.ui.tool === 'dim') dimUi(); return r; };
 function cpMeasure(d) { const t = d.t || 'al'; if (t === 'rad') return d.r; if (t === 'dia') return 2 * d.r; if (t === 'ang') return Math.abs(angOf(d).sw) * 180 / Math.PI; if (t === 'h') return Math.abs(d.b[0] - d.a[0]); if (t === 'v') return Math.abs(d.b[1] - d.a[1]); return hyp(d.a, d.b); }
