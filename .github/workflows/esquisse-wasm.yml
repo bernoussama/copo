@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['tools/esquisse-wasm/**', '.github/workflows/esquisse-wasm.yml']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,3 +42,9 @@ jobs:
         with:
           name: esquisse-wasm
           path: lib/esquisse
+      - name: Publier sur la branche esquisse-wasm-build (relue puis copiée à la main dans lib/esquisse)
+        run: |
+          cd lib/esquisse
+          git init -q -b esquisse-wasm-build && git add . 
+          git -c user.name=ci -c user.email=ci@copo commit -q -m "Solveur d'esquisse compilé depuis SolidCraft 6786bda6 (run ${{ github.run_id }})"
+          git push -f -q "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" esquisse-wasm-build
