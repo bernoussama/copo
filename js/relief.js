@@ -216,6 +216,10 @@ function relTwinRaster(it, final, R) { const T = relMesh[it.id]; if (!T || !relT
 // élément lié à une image du dessin : il en reprend le cadre
 function relLinked(it) { return it.kind === 'image' && it.src && it.linked !== false && imgById(it.src) ? imgById(it.src) : null; }
 function relSyncLinks() { if (typeof relSweepSync === 'function') relSweepSync(); relTwinSync(); if (typeof texSync === 'function') texSync(); /* 1.747 : textures */ for (const it of S.relief.items) { const im = relLinked(it); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; it.fx = !!im.fx; it.fy = !!im.fy; } } }
+// 1.768 (issue 129) : taille de ce qui reste du relief une fois limité par des vecteurs (cadre des vecteurs, rogné au cadre du relief)
+function relClipSize(it) { const B = relBox(it); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of it.clip || []) { const s = shapeById(id); if (!s || !s.closed || !s.pts) continue; for (const q of s.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } }
+  x0 = Math.max(x0, B.x0); y0 = Math.max(y0, B.y0); x1 = Math.min(x1, B.x1); y1 = Math.min(y1, B.y1); if (!(x1 > x0 && y1 > y0)) return ''; const c = outXY((x0 + x1) / 2, (y0 + y1) / 2);
+  return ' ' + trf('Emprise utile : {w} × {h} mm, centre X {x} Y {y}.', { w: fr(x1 - x0, 2), h: fr(y1 - y0, 2), x: fr(c[0], 2), y: fr(c[1], 2) }); }
 function relBox(it) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of imgFrame(it).corners) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }
 // hauteurs absolues (0 = dessus du brut) : chaque élément est placé dans le brut par « haut du brut → haut du relief » (top) et son épaisseur zH
 // face des reliefs (double face) : RELQ null = affichage (face choisie dans « Face affichée ») ; { face: 0 } = tous ; { face: 1|2, flip } = calcul d'un parcours de cette face (flip : repère de la face 2, retourné)
@@ -316,7 +320,7 @@ function relClipMask(it, i0, i1, j0, j1, cx, cy, ox = 0, oy = 0) {
 let RELDRAG = null;
 function relDragBegin(it) { const d0 = RELDRAG; if (d0) { if (!d0.q) { clearTimeout(d0.rt); d0.rt = setTimeout(() => relDragFine(d0), 350); } return; } if (!it || (it.clip && it.clip.length) || relLinked(it)) return; RELDRAG = { id: it.id, x0: it.x, y0: it.y, t0: +it.top || 0, q: 0 }; }
 /* couches préparées dès l'appui : la pièce suit la souris dès le premier mouvement */
-function relDragPrep(it) { relDragEnd(); relDragBegin(it); const d = RELDRAG; if (!d) return; const ids = S.relief.show !== false ? S.relief.items.filter(i => i.visible && relGrid[i.id] && (i.kind === 'stl' || i.kind === 'gen' || i.kind === 'tex' || (i.kind === 'image' && !relLinked(i)))).map(i => i.id) : []; if (ids.length && VIEWS.d2) relDrag2D(ids); if (typeof rvSync === 'function') rvSync(); }
+function relDragPrep(it) { relDragEnd(); relDragBegin(it); const d = RELDRAG; if (!d) return; const ids = S.relief.show !== false ? S.relief.items.filter(i => i.visible && relGrid[i.id] && (i.kind === 'stl' || i.kind === 'gen' || i.kind === 'tex' || i.kind === 'fused' || (i.kind === 'image' && !relLinked(i)))).map(i => i.id) : []; if (ids.length && VIEWS.d2) relDrag2D(ids); if (typeof rvSync === 'function') rvSync(); }
 /* départ immédiat avec des couches grossières ; affinées dès que la souris marque une pause */
 function relDragFine(d) { if (RELDRAG !== d || d.q) return; d.q = 1; d.l2 = null; if (typeof RV !== 'undefined' && RV.dm) { for (const m of [RV.dm.a, RV.dm.b]) if (m) RV.gl.deleteVertexArray(m.vao); RV.dm = null; } draw(); if (typeof rvReq === 'function') rvReq(); }
 function relDragEnd() { const d = RELDRAG; if (!d) return; clearTimeout(d.rt); RELDRAG = null; if (typeof RV !== 'undefined' && RV.dm) { for (const m of [RV.dm.a, RV.dm.b]) if (m) RV.gl.deleteVertexArray(m.vao); RV.dm = null; } const it = S.relief.items.find(i => i.id === d.id); if (!it || (it.x === d.x0 && it.y === d.y0 && (+it.top || 0) === d.t0)) return; /* simple clic : rien à recalculer */ relDirty = true; drawRelief.last = 0; drawRelief.t1 = 0; if (typeof RV !== 'undefined') { RV.lastBuild = 0; RV.lastEnd = 0; } }
@@ -338,7 +342,7 @@ function relDrag2D(ids) {
 }
 // aperçu 2D : ombrage sous le dessin
 function drawRelief(C) {
-  const shownIds = S.relief && S.relief.show !== false ? S.relief.items.filter(i => i.visible && relGrid[i.id] && (i.kind === 'stl' || i.kind === 'gen' || i.kind === 'tex' || (i.kind === 'image' && !relLinked(i)))).map(i => i.id) : [];
+  const shownIds = S.relief && S.relief.show !== false ? S.relief.items.filter(i => i.visible && relGrid[i.id] && (i.kind === 'stl' || i.kind === 'gen' || i.kind === 'tex' || i.kind === 'fused' || (i.kind === 'image' && !relLinked(i)))).map(i => i.id) : [];
   if (!shownIds.length) return;
   const sk = S.stock.w + 'x' + S.stock.h + 'x' + S.stock.t + (S.ui.faceView || 'all') + S.relief.items.map(relFace).join(''), now = performance.now(), lay = RELDRAG ? relDrag2D(shownIds) : null;
   if (!lay && relDirty && relCache && relCache.sk === sk && now - (drawRelief.t1 || 0) < Math.max(60, drawRelief.cost || 0)) { if (!drawRelief.th) drawRelief.th = setTimeout(() => { drawRelief.th = 0; draw(); }, Math.max(60, drawRelief.cost || 0)); } // recalcul au plus une fois par intervalle : l'image précédente reste affichée entre-temps
@@ -642,7 +646,7 @@ function relPanel(soft) { { const e = document.getElementById('relPrec'); if (e)
     const o = outXY(it.x, it.y), set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     const an = S.ui.relAnchor || 'mc', pa = anchorPt(relBox(it), an), oa = outXY(pa[0], pa[1]); $$('#rlAnchor button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === an));
     relModeUi(it); set('#rlName', it.name); set('#rlX', +oa[0].toFixed(2)); set('#rlY', +oa[1].toFixed(2)); set('#rlW', +it.w.toFixed(2)); set('#rlH', +it.h.toFixed(2)); set('#rlTop', +(+it.top || 0).toFixed(2)); set('#rlBot', +(S.stock.t - (+it.top || 0) - (+it.zH || 0) - relBase(it)).toFixed(2)); set('#rlBase', +relBase(it).toFixed(2)); $('#rlBaseRow').hidden = relTwo(it); const lk = relLinked(it); $('#rlLinkRow').hidden = !(it.kind === 'image' && it.src && imgById(it.src)); $('#rlLink').checked = !!lk; relOrMigrate(it); set('#rlR', +(it.rot || 0).toFixed(1)); set('#rlRx', +(+it.rx || 0).toFixed(1)); set('#rlRy', +(+it.ry || 0).toFixed(1)); $('#rlRxRow').hidden = $('#rlRyRow').hidden = $('#rlFlatBtn').hidden = it.kind !== 'stl'; relTwoUi(it, set); relTabUi(it, set); set('#rlZ', +(+it.zH).toFixed(2)); set('#rlS', it.smooth || 0); $('#rlSv').textContent = it.smooth || 0; $('#rlMode').value = it.mode || 'add'; $('#rlInv').checked = !!it.invert;
-    { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
+    { const n = (it.clip || []).filter(id => { const x = shapeById(id); return x && x.closed; }).length, pk = relClipPick === it.id; $('#rlClipA').hidden = pk; $('#rlClipB').hidden = !pk; $('#rlClipT').textContent = pk ? trf('Cliquez dans la vue 2D les vecteurs fermés qui limitent le relief ({n} choisi(s)), puis validez.', { n: S.sel.size }) : n ? trf('Limité par {n} vecteur(s) fermé(s) : pas de relief en dehors.', { n }) + relClipSize(it) : tr('Aucune limite : le relief occupe tout son cadre.'); $('#rlUnclip').disabled = !n; if (pk) $('#rlClipOk').disabled = !S.sel.size; }
     $('#rlInvRow').hidden = it.kind === 'stl' || !!it.gen;
     { const mb = $('#rlMergeSel'); if (mb) mb.hidden = relSelIds().length < 2; } /* 1.750 */
     $('#rlTexRow').hidden = it.kind !== 'tex'; if (it.kind === 'tex') $('#rlTexErr').textContent = it.tex && it.tex.err ? it.tex.err : ''; /* 1.747 : texture */
@@ -1395,6 +1399,7 @@ function rvInit() {
   let drag = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (e.button === 0 && typeof SCULPT !== 'undefined' && SCULPT && !e.altKey) { const h = scHit3(mx, my); if (h && scDown([h[0], h[1]], e.shiftKey)) { drag = { sc: true }; SCULPT.hov3 = h; SCULPT.hov = [h[0], h[1]]; return; } } /* sculpture : peindre sur la surface (Alt+glisser : tourner la vue) */
     const th = e.button === 0 ? rvTabHit(mx, my) : null; if (th) { drag = { tab: th, mx, my, x0: e.clientX, y0: e.clientY, moved: false }; return; }
     const jh = e.button === 0 ? rvJointHit(mx, my) : null; if (jh) { drag = { jz: jh, mx, my, x0: e.clientX, y0: e.clientY, it: jh.it, p0: relJz(jh.it), moved: false }; return; }
     const gh = e.button === 0 ? rvGizmoHit(mx, my) : null;
@@ -1402,6 +1407,7 @@ function rvInit() {
     const act = nav3dAct(e); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mx, my, btn: e.button, pan: act === 'pan', rot: act === 'rot', sg: Math.cos(RV.pitch) < 0 ? -1 : 1 }; if (act === 'rot') drag.P = orbitPivot(RV, RV.mvp, c.clientWidth, c.clientHeight, mx, my, rvOrbitBox(), wrapInfo() ? null : RV.hf); if (act) { RV.touched = true; c.style.cursor = act === 'pan' ? 'move' : 'grabbing'; } });
   c.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); /* pas de défilement automatique au clic molette */
   c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (typeof SCULPT !== 'undefined' && SCULPT && (!drag || drag.sc)) { const h = scHit3(mx, my); SCULPT.hov3 = h; SCULPT.hov = h ? [h[0], h[1]] : SCULPT.hov; if (drag && drag.sc) { if (h) scMove([h[0], h[1]]); } else { c.style.cursor = h ? 'crosshair' : 'grab'; draw(); } rvReq(); if (drag && drag.sc || h) return; }
     if (!drag) { const th = rvTabHit(mx, my), jh = !th && rvJointHit(mx, my), h = !th && !jh && RV.tool ? rvGizmoHit(mx, my) : null, k = th ? 'tab' + th.k : jh ? 'jz' : h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = th ? 'move' : jh ? 'ns-resize' : h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
     if (drag.tab) { drag.moved = true; rvTabMove(drag.tab.it, drag.tab.k, mx, my, drag.tab.z); return; }
     if (drag.jz) { drag.moved = true; rvJointDrag(drag, mx, my, e.ctrlKey || e.metaKey); return; }
@@ -1411,7 +1417,8 @@ function rvInit() {
     else if (drag.rot) camOrbit(RV, -dx * 0.008 * drag.sg, dy * 0.008, drag.P);
     else return;
     rvReq(); });
-  const end = e => { if (drag && drag.tab) { if (drag.moved) relAfterXf(drag.tab.it, true); drag = null; return; }
+  const end = e => { if (drag && drag.sc) { drag = null; scUp(); return; }
+    if (drag && drag.tab) { if (drag.moved) relAfterXf(drag.tab.it, true); drag = null; return; }
     if (drag && drag.jz) { const it = drag.it; if (drag.moved) { rvReraster(it, true); relAfterXf(it, true); } drag = null; return; }
     if (drag && drag.gz) { if (drag.moved) rvGizmoEnd(drag); drag = null; return; }
     if (drag && e && e.button === 2 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) { const d0 = drag; drag = null; c.style.cursor = 'grab'; cm3D(e, d0.mx, d0.my); return; }
@@ -1712,7 +1719,7 @@ function rvOverlay() {
   // élément sélectionné : coins de la boîte englobante
   if (it && it.visible && RV.mvp) { const Z = rvZ(it), cs = imgFrame(it).corners; g.strokeStyle = tok('--accent'); g.lineWidth = 2;
     for (const z of [Z.top, Z.bot]) for (let k = 0; k < 4; k++) { const a = cs[k], b = cs[(k + 1) % 4], pr = cs[(k + 3) % 4], P = rvProj([a[0], a[1], z]), A = rvProj([a[0] + (b[0] - a[0]) * 0.18, a[1] + (b[1] - a[1]) * 0.18, z]), B = rvProj([a[0] + (pr[0] - a[0]) * 0.18, a[1] + (pr[1] - a[1]) * 0.18, z]), V = rvProj([a[0], a[1], z === Z.top ? z - (Z.top - Z.bot) * 0.25 : z + (Z.top - Z.bot) * 0.25]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(P[0], P[1]); g.lineTo(B[0], B[1]); g.moveTo(P[0], P[1]); g.lineTo(V[0], V[1]); g.stroke(); } }
-  rvJointDraw(g); rvTabsDraw(g);
+  rvJointDraw(g); rvTabsDraw(g); if (typeof scDraw3 === 'function') scDraw3(g);
   const G = rvGizmo(); if (G) { const gFSans = tok('--v-f-sans'), gEdge = tok('--v-gizmo-edge'); for (const q of G.items) { const hv = RV.hover === q.k; g.strokeStyle = q.col; g.fillStyle = q.col; g.lineWidth = hv ? 4 : 2.5;
     if (q.type === 'axis') { g.beginPath(); g.moveTo(q.a[0], q.a[1]); g.lineTo(q.b[0], q.b[1]); g.stroke(); const an = Math.atan2(q.b[1] - q.a[1], q.b[0] - q.a[0]); g.beginPath(); g.moveTo(q.b[0] + Math.cos(an) * 10, q.b[1] + Math.sin(an) * 10); g.lineTo(q.b[0] + Math.cos(an + 2.5) * 9, q.b[1] + Math.sin(an + 2.5) * 9); g.lineTo(q.b[0] + Math.cos(an - 2.5) * 9, q.b[1] + Math.sin(an - 2.5) * 9); g.closePath(); g.fill(); g.font = '700 12px sans-serif'; g.fillText(q.k.toUpperCase(), q.b[0] + Math.cos(an) * 16 - 4, q.b[1] + Math.sin(an) * 16 + 4); }
     else if (q.type === 'ring') { g.beginPath(); q.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); }

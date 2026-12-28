@@ -1,4 +1,4 @@
-// ---------- 1.751 (issue 129) : sculpture du relief au pinceau, dans la vue 2D ----------
+// ---------- 1.751 (issue 129) : sculpture du relief au pinceau, dans la vue 2D (et dans la vue 3D depuis la 1.768) ----------
 // Le relief choisi devient une image de relief (« fusion » d'un seul élément, avec de la marge jusqu'au dessus du brut).
 // Chaque coup de pinceau écrit une nouvelle grille (nouvel identifiant) : Ctrl+Z revient au coup précédent.
 var SCULPT = null; // { id, brush, hov, g (grille de travail), old, last, flatV, inv }
@@ -9,7 +9,7 @@ const scSet = () => ({ r: Math.max(0.2, +S.ui.scR || 6), k: Math.max(0.01, Math.
 function scOpen() { const it = relCur(); if (!it) return toast(tr('Sélectionnez d’abord un relief.')); if (relTwo(it) || it.twin) return toast(tr('La sculpture n’est pas possible sur un modèle double face.')); if (!relGrid[it.id]) return toast(tr('Relief encore en chargement.'));
   let t = it; if (!(it.kind === 'fused' && it.scl)) { if (!confirm(tr('Pour être sculpté, ce relief devient une image de relief : ses réglages d’origine (forme, texture, modèle 3D…) ne seront plus modifiables. Ctrl+Z annule. Continuer ?'))) return;
     t = relFuse([it], it.name); if (!t) return toast(tr('Ce relief n’a pas d’emprise sur le brut.')); t.scl = 1; relDone(''); }
-  if (!SC_ORIG.has(t.id)) SC_ORIG.set(t.id, relGrid[t.id]); SCULPT = { id: t.id, hov: null }; bindSc(); fwOpen('scWin'); { const W = $('#scWin'); W.style.left = Math.max(8, innerWidth - W.offsetWidth - 16) + 'px'; W.style.top = '96px'; } /* sur la vue 3D : la vue 2D reste libre pour peindre */ scUi(); if (S.ui.tool !== 'select') setTool('select'); draw(); }
+  if (!SC_ORIG.has(t.id)) SC_ORIG.set(t.id, relGrid[t.id]); SCULPT = { id: t.id, hov: null }; bindSc(); fwOpen('scWin'); { const W = $('#scWin'), cw = $('#cw').getBoundingClientRect(); W.style.left = Math.max(8, Math.round(cw.left) + 12) + 'px'; W.style.top = Math.round(cw.top + 40) + 'px'; } /* 1.768 : en haut à gauche de la vue 2D — la vue 3D reste libre pour peindre sur la surface */ scUi(); if (S.ui.tool !== 'select') setTool('select'); draw(); }
 function scClose() { if (SCULPT && SCULPT.g) scUp(); SCULPT = null; fwClose('scWin'); draw(); }
 function scUi() { const v = scSet(); $$('#scBr button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === v.b)); for (const [k, x] of [['scR', v.r], ['scK', v.k], ['scH', v.h]]) $$('#scWin [data-k="' + k + '"]').forEach(e => { e.value = x; }); }
 function bindSc() { const W = $('#scWin'); if (W._b) return; W._b = 1;
@@ -46,3 +46,13 @@ function scUp() { const it = scItem(); if (!it || !SCULPT.g) return; const g = S
   for (const tp of S.tps) if (Array.isArray(tp.relIds) && tp.relIds.includes(old)) tp.relIds = tp.relIds.map(x => x === old ? nid : x);
   if (S.relSel === old) S.relSel = nid; if (relMulti.has(old)) { relMulti.delete(old); relMulti.add(nid); } relBump(); relDirty = true; commit(false); relPanel(); draw(); if (typeof rvReq === 'function') rvReq(); }
 function scDraw(C) { if (!SCULPT || !SCULPT.hov) return; const p = SCULPT.hov, r = scSet().r, R = Math.abs(sx(p[0] + r) - sx(p[0])); ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), R, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 0.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), R * scSet().h, 0, 2 * Math.PI); ctx.stroke(); ctx.restore(); }
+// 1.768 (issue 129) : peindre aussi dans la vue 3D — le pinceau suit la surface (rayon du pointeur contre la grille de hauteurs de la vue 3D)
+function scHit3(mx, my) { const hf = RV.hf, c = $('#rvc'); if (!SCULPT || !hf || !RV.mvp || !c) return null; const R = camRay(RV.mvp, c.clientWidth, c.clientHeight, mx, my); if (!R || Math.abs(R.d[2]) < 1e-6) return null;
+  const at = t => [R.o[0] + R.d[0] * t, R.o[1] + R.d[1] * t, R.o[2] + R.d[2] * t], H = (x, y) => { const i = Math.round((x - hf.ox) / hf.cx), j = Math.round((y - hf.oy) / hf.cy); if (i < 0 || j < 0 || i >= hf.nx || j >= hf.ny) return null; const q = j * hf.nx + i; return hf.M && !hf.M[q] ? null : hf.H[q]; };
+  let ta = (hf.max + 0.01 - R.o[2]) / R.d[2], tb = (hf.min - 0.01 - R.o[2]) / R.d[2]; if (ta > tb) [ta, tb] = [tb, ta]; ta = Math.max(0, ta); const stp = Math.max((tb - ta) / 6000, Math.min(hf.cx, hf.cy) * 0.5);
+  for (let t = ta; t <= tb; t += stp) { const p = at(t), z = H(p[0], p[1]); if (z != null && p[2] <= z) { let a = t - stp, b = t; for (let k = 0; k < 12; k++) { const m = (a + b) / 2, q = at(m), zm = H(q[0], q[1]); if (zm != null && q[2] <= zm) b = m; else a = m; } return at(b); } }
+  return null; }
+function scZ3(x, y) { const hf = RV.hf; if (!hf) return null; const i = Math.round((x - hf.ox) / hf.cx), j = Math.round((y - hf.oy) / hf.cy); if (i < 0 || j < 0 || i >= hf.nx || j >= hf.ny) return null; const q = j * hf.nx + i; return hf.M && !hf.M[q] ? null : hf.H[q]; }
+function scDraw3(g) { if (!SCULPT || !SCULPT.hov3) return; const p = SCULPT.hov3, v = scSet(); g.save(); g.strokeStyle = tok('--accent'); g.lineWidth = 2;
+  for (const [rr, dash] of [[v.r, []], [v.r * v.h, [3, 3]]]) { g.setLineDash(dash); g.globalAlpha = dash.length ? 0.6 : 1; g.beginPath(); let on = false; for (let k = 0; k <= 48; k++) { const a = k / 48 * 2 * Math.PI, x = p[0] + rr * Math.cos(a), y = p[1] + rr * Math.sin(a), z = scZ3(x, y), q = rvProj([x, y, (z != null ? z : p[2]) + 0.05]); if (q[2] > 0) { if (on) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); on = true; } else on = false; } g.stroke(); }
+  g.restore(); }
