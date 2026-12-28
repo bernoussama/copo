@@ -597,7 +597,7 @@ function vectricParse(buf) {
   gpos.sort((a, b) => a[0] - b[0]);
   const out = []; let curL = null, lastEnd = -1;
   for (let o = 4; o + 40 < n; o++) {
-    if (U32(o + 4) !== 0xFFFFFFFF || U32(o) < 5 || U32(o) > 15) continue; const tol = F64(o + 8); if (!(tol > 1e-9 && tol < 1)) continue;
+    const fl = U32(o + 4); if ((fl !== 0xFFFFFFFF && fl !== 0) || U32(o) < 5 || U32(o) > 15) continue; // 1.771 (issue 132) : drapeau 0 aussi (cercles d'Aspire 12.5) const tol = F64(o + 8); if (!(tol > 1e-9 && tol < 1)) continue;
     if (!(eq(o - 9, VDC) || (d[o - 1] >= 0x80 && d[o - 1] < 0xff))) continue;
     const cnt = U32(o + 26); if (cnt < 1 || cnt > 1e6) continue; let q = o + 30; const spans = []; let ok = true;
     for (let k = 0; k < cnt; k++) { if (q + 9 > n) { ok = false; break; } const kind = d[q], np = U32(q + 1); q += 9; if (np < 1 || np > 64 || kind > 2 || q + 24 * np + 4 > n) { ok = false; break; }
@@ -617,7 +617,7 @@ function vectricParse(buf) {
   let app = ''; const vs = F['/VersionData/Version']; if (vs) { const t = Array.from(vs, c => c >= 32 && c < 127 ? String.fromCharCode(c) : ' ').join('').replace(/\s+/g, ' '); const m = t.match(/(Aspire|VCarve|Cut2D|Cut3D|PhotoVCarve)[^\d]*([\d.]+)/i); if (m) app = m[1] + ' ' + m[2]; else { const u = new TextDecoder('utf-16le').decode(vs.subarray(4)); const m2 = u.match(/(Aspire|VCarve[\w ]*|Cut2D[\w ]*)\W+([\d.]+)/); if (m2) app = m2[1] + ' ' + m2[2]; } }
   return { items: out, box, app };
 }
-function vectricShape(it) {
+function vectricShape(it, box) {
   const nodes = [], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
   for (const sp of it.spans) { const a = sp.P[0], b = sp.P[sp.P.length - 1]; if (!nodes.length) nodes.push(NODE(a[0], a[1]));
     const pv = nodes[nodes.length - 1]; if (same(a, b) && sp.kind !== 1) continue; const nb = NODE(b[0], b[1]);
@@ -626,11 +626,13 @@ function vectricShape(it) {
   let closed = false; if (nodes.length > 2 && same([nodes[0].x, nodes[0].y], [nodes[nodes.length - 1].x, nodes[nodes.length - 1].y])) { const l = nodes.pop(); nodes[0].i = l.i; closed = true; }
   if (nodes.length < 2) return null; { const xs = nodes.map(q => q.x), ys = nodes.map(q => q.y); if (Math.max(...xs) - Math.min(...xs) < 1e-3 && Math.max(...ys) - Math.min(...ys) < 1e-3) return null; } /* point isolé */ const s = { nodes, closed };
   const m = it.M; if (m && !(m[0] === 1 && m[1] === 0 && m[3] === 0 && m[4] === 1 && !m[2] && !m[5] && !m[6] && !m[7])) { const T = (m[6] || m[7]) && !(m[2] || m[5]) ? [m[0], m[1], m[3], m[4], m[6], m[7]] : [m[0], m[3], m[1], m[4], m[2], m[5]], det = T[0] * T[3] - T[1] * T[2];
-    s.nodes = s.nodes.map(nd => { const r = dxfTN(nd, T); if (isArcB(nd.b)) r.b = det < 0 ? -nd.b : nd.b; return r; }); }
+    // 1.771 (issue 132) : dans Aspire 12.5, les points sont déjà à leur place et la matrice ne donne que le point d'ancrage de l'objet (centre d'une étoile, d'un polygone) ; on ne l'applique que si le contour tombe hors du brut sans elle et dedans avec
+    const tn = s.nodes.map(nd => { const r = dxfTN(nd, T); if (isArcB(nd.b)) r.b = det < 0 ? -nd.b : nd.b; return r; }), inB = N => { if (!box) return false; const c = N.reduce((a, q) => [a[0] + q.x / N.length, a[1] + q.y / N.length], [0, 0]), mx = box.w * 0.25, my = box.h * 0.25; return c[0] > box.x0 - mx && c[0] < box.x0 + box.w + mx && c[1] > box.y0 - my && c[1] < box.y0 + box.h + my; };
+    if (!box || (!inB(s.nodes) && inB(tn))) s.nodes = tn; }
   return s;
 }
 function importVectric(buf, name) {
-  const V = vectricParse(buf), raw = V.items.map(it => ({ s: vectricShape(it), layer: it.layer })).filter(x => x.s);
+  const V = vectricParse(buf), raw = V.items.map(it => ({ s: vectricShape(it, V.box), layer: it.layer })).filter(x => x.s);
   if (!raw.length) throw new Error(tr('Aucun vecteur trouvé dans ce fichier Vectric.'));
   const empty = !S.shapes.length && !S.tps.length, B = V.box; let adopt = false;
   if (B && empty && B.w > 0 && B.h > 0) { S.stock.w = +B.w.toFixed(3); S.stock.h = +B.h.toFixed(3); if (B.t > 0) S.stock.t = +B.t.toFixed(3); syncStock(); adopt = true; }
