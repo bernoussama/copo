@@ -173,14 +173,43 @@ function mvPuz(v, R) {
   return out;
 }
 // ---------- 7. bordure ----------
-function mvBordBases(v) { const ss = selShapes().filter(s => s.pts && s.pts.length > 1), out = [], m = +v.marge + (+v.lw) / 2, rc = Math.max(+v.coin, +v.lw * 0.55); /* rayon au milieu de la bordure : le bord intérieur ne se replie pas */
-  const loopsIn = P => { let L = loopsOf(cOffsetJ([toCP(P)], -m, false)); if (rc > 0.01) { L = loopsOf(cOffsetJ(L.map(toCP), rc, false)); L = loopsOf(cOffsetJ(L.map(toCP), -2 * rc, false)); L = loopsOf(cOffsetJ(L.map(toCP), rc, false)); } return L.map(l => (area(l) < 0 ? l.slice().reverse() : l)); };
+function mvBordBases(v) { const ss = selShapes().filter(s => s.pts && s.pts.length > 1), out = [], m = +v.marge + (+v.lw) / 2, sharp = !(+v.coin >= 0.01), rc = sharp ? 0 : Math.max(+v.coin, +v.lw * 0.55); /* arrondi : rayon au milieu de la bordure, le bord intérieur ne se replie pas ; 0 : coins vifs (pièces d'angle) */
+  const loopsIn = P => { let L = loopsOf(cOffsetJ([toCP(P)], -m, sharp)); if (rc > 0.01) { L = loopsOf(cOffsetJ(L.map(toCP), rc, false)); L = loopsOf(cOffsetJ(L.map(toCP), -2 * rc, false)); L = loopsOf(cOffsetJ(L.map(toCP), rc, false)); } return L.map(l => (area(l) < 0 ? l.slice().reverse() : l)); };
   if (!ss.length) { const w = S.stock.w, h = S.stock.h; for (const l of loopsIn([[0, 0], [w, 0], [w, h], [0, h]])) out.push({ P: l, closed: true }); return out; }
   for (const s of ss) { if (s.closed) { let P = s.pts.slice(); if (area(P) < 0) P.reverse(); for (const l of loopsIn(P)) out.push({ P: l, closed: true }); } else out.push({ P: mvChaikin(s.pts, false, rc > 0.01 ? 2 : 0), closed: false }); }
   return out; }
+// 1.757 : coins vifs — la ligne est découpée en côtés droits ; le motif est posé sur chaque côté sans déformation, et une pièce d'angle carrée remplit chaque coin
+function mvBordCorners(B) { const P = B.closed ? B.P.concat([B.P[0]]) : B.P, Q = mvDP(P, 0.03); if (B.closed) Q.pop(); if (Q.length < (B.closed ? 3 : 2) || Q.length > 64) return null;
+  const L = []; for (let i = 0; i < Q.length; i++) { const a = Q[(i - 1 + Q.length) % Q.length], b = Q[i], c = Q[(i + 1) % Q.length]; if (!B.closed && (i === 0 || i === Q.length - 1)) { L.push(b); continue; } const t1 = Math.atan2(b[1] - a[1], b[0] - a[0]), t2 = Math.atan2(c[1] - b[1], c[0] - b[0]); let d = Math.abs(t2 - t1); if (d > Math.PI) d = 2 * Math.PI - d; if (d > 0.2) L.push(b); }
+  return L.length >= (B.closed ? 3 : 2) ? L : null; }
+function mvBordPoly(B, Q, v, out) { const w = Math.max(0.5, +v.lw), h = w / 2, p0 = Math.max(0.5, +v.pas), mo = v.motif, nE = B.closed ? Q.length : Q.length - 1;
+  const sq = (C, u, s) => { const nn = [-u[1], u[0]], P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [C[0] + (u[0] * a + nn[0] * b) * s, C[1] + (u[1] * a + nn[1] * b) * s]); return mvLoop(P); };
+  const dia = (C, u, s) => { const nn = [-u[1], u[0]], P = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => [C[0] + (u[0] * a + nn[0] * b) * s, C[1] + (u[1] * a + nn[1] * b) * s]); return mvLoop(P); };
+  const lines = mo === 'filets' || mo === 'cordage'; /* traits continus des bords : décalages à onglet, exacts dans les angles */
+  if (lines) { if (B.closed) { for (const d of [-h, h]) for (const l of loopsOf(cOffsetJ([toCP(Q)], d, true))) out.push(mvLoop(l)); } }
+  for (let e = 0; e < nE; e++) { const A = Q[e], Bp = Q[(e + 1) % Q.length], dx = Bp[0] - A[0], dy = Bp[1] - A[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue; const u = [dx / L, dy / L], nn = [-u[1], u[0]];
+    const cA = B.closed || e > 0, cB = B.closed || e < nE - 1, trim = i => { const a = Q[(i - 1 + Q.length) % Q.length], b = Q[i], c = Q[(i + 1) % Q.length], v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]], th = Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1)))); return Math.min(h * 4, h / Math.max(0.25, Math.tan(th / 2))); } /* angle aigu : le motif s'arrête plus loin du coin */, a0 = cA ? trim(e) : 0, a1 = cB ? trim((e + 1) % Q.length) : 0, Lu = L - a0 - a1; if (Lu < p0 * 0.3) continue;
+    const n = v.fit ? Math.max(1, Math.round(Lu / p0)) : Math.max(1, Math.floor(Lu / p0)), p = v.fit ? Lu / n : p0, st = a0 + (Lu - n * p) / 2;
+    const M = (x, s) => [A[0] + u[0] * (st + x) + nn[0] * s * h, A[1] + u[1] * (st + x) + nn[1] * s * h], curve = (fn, m) => { const R = []; for (let q = 0; q <= m; q++) R.push(M(...fn(q / m))); return R; }, res = Math.max(8, Math.ceil(p / (Math.min(p, w) / 16)));
+    if (lines && !B.closed) out.push(mvLine([M(-st, -1), M(L - st, -1)]), mvLine([M(-st, 1), M(L - st, 1)]));
+    if (mo === 'grecque') { const K = [[0, 0], [0, 4], [4, 4], [4, 1], [2, 1], [2, 2], [3, 2], [3, 3], [1, 3], [1, 0]], R = []; for (let k = 0; k < n; k++) for (const [x, y] of K) R.push(M((k + x / 5) * p, y / 2 - 1)); R.push(M(n * p, -1)); out.push(mvLine(R)); }
+    else if (mo === 'perles') { const r = Math.min(w, p * 0.85) / 2; for (let k = 0; k < n; k++) out.push({ nodes: ellipseNodes(M((k + 0.5) * p, 0), r, r), closed: true }); }
+    else if (mo === 'vagues') out.push(mvLine(curve(t => [t * n * p, 0.9 * Math.sin(2 * Math.PI * t * n)], n * res)));
+    else if (mo === 'entrelacs') { out.push(mvLine(curve(t => [t * n * p, 0.9 * Math.sin(2 * Math.PI * t * n)], n * res))); out.push(mvLine(curve(t => [t * n * p, -0.9 * Math.sin(2 * Math.PI * t * n)], n * res))); }
+    else if (mo === 'chevrons') { const R = []; for (let k = 0; k <= 2 * n; k++) R.push(M(k * p / 2, k % 2 ? 1 : -1)); out.push(mvLine(R)); }
+    else if (mo === 'cordage') { for (let k = 0; k < n; k++) out.push(mvLine(curve(t => [(k + 0.15 + t * 0.7) * p, -Math.cos(Math.PI * t) * 0.92 + 0.12 * Math.sin(2 * Math.PI * t)], 24))); }
+    else if (mo === 'denticules') for (let k = 0; k < n; k++) { const x0 = (k + 0.2) * p, x1 = (k + 0.8) * p; out.push(mvLoop([M(x0, -0.8), M(x1, -0.8), M(x1, 0.8), M(x0, 0.8)])); }
+    if (cB && mo !== 'filets' && mo !== 'cordage') { const C = Bp, uu = u; /* pièce d'angle */
+      if (mo === 'grecque') { out.push(sq(C, uu, h)); out.push(sq(C, uu, h * 0.4)); }
+      else if (mo === 'perles') { const r = Math.min(w, p * 0.85) / 2; out.push({ nodes: ellipseNodes(C, r, r), closed: true }); }
+      else if (mo === 'denticules') out.push(sq(C, uu, h * 0.8));
+      else out.push(dia(C, uu, h * 0.8)); } }
+}
 function mvBord(v) {
   const out = [], w = Math.max(0.5, +v.lw), p0 = Math.max(0.5, +v.pas);
+  const sharp = !(+v.coin >= 0.01);
   for (const B of mvBordBases(v)) {
+    if (sharp) { const Q = mvBordCorners(B); if (Q) { mvBordPoly(B, Q, v, out); continue; } } /* coins vifs : chaque côté droit à part, une pièce dans chaque angle */
     let P = mvDens(B.closed ? B.P.concat([B.P[0]]) : B.P, Math.min(p0, w) / 24); const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const L = cum[cum.length - 1]; if (L < p0 * 0.5) continue;
     const Nn = P.map((_, i) => { const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)]; let dx = b[0] - a[0], dy = b[1] - a[1]; if (B.closed && (i < 2 || i > P.length - 3)) { const a2 = P[(i - 2 + P.length - 1) % (P.length - 1)], b2 = P[(i + 2) % (P.length - 1)]; dx = b2[0] - a2[0]; dy = b2[1] - a2[1]; } const l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
     const n = v.fit || B.closed ? Math.max(1, Math.round(L / p0)) : Math.max(1, Math.floor(L / p0)), p = v.fit || B.closed ? L / n : p0, total = n * p;
