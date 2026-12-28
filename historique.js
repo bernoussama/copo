@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T13:52:21+01:00","m":"l'origine comme point de cote et de contrainte (version test, issue 108)","v":"1.764","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.764"},
+{"d":"2026-12-28T14:02:07+01:00","m":"import SolidCraft complet pour les cotes et contraintes courantes (version test, issue 108)","v":"1.765","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.765"},
+{"d":"2026-12-28T13:52:21+01:00","m":"l'origine comme point de cote et de contrainte (version test, issue 108)","v":"1.764","u":"https://github.com/gbulleryahen-hash/copo/commit/27ef1a145089"},
 {"d":"2026-12-28T13:42:43+01:00","m":"contraintes tenues pendant l'édition des nœuds (version test, issue 108)","v":"1.763","u":"https://github.com/gbulleryahen-hash/copo/commit/238877773996"},
 {"d":"2026-12-28T13:11:14+01:00","m":"cotes pilotantes et contraintes sur les vecteurs (version test, issue 108)","v":"1.762","u":"https://github.com/gbulleryahen-hash/copo/commit/ddd100f7e81f"},
 {"d":"2026-12-28T12:51:45+01:00","m":"retrait du mode esquisse de la version test (issue 108)","v":"1.761","u":"https://github.com/gbulleryahen-hash/copo/commit/fa4ca9aa4d4c"},
