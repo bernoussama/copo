@@ -904,3 +904,8 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 
 .fwin-env{width:380px;top:96px}.env-body{display:grid;gap:var(--sp-10)}.env-pre{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-6)}
 :is(.env-pre button){background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-5) var(--sp-8);font-weight:var(--fw-medium);cursor:pointer;min-height:28px}.env-pre button:hover{border-color:var(--accent)}
+
+/* 1.752 : gravure d'une image en V */
+.fwin-iv{width:780px;left:max(8px,calc(50vw - 390px));top:64px}.iv-body{display:grid;gap:var(--sp-10)}
+.iv-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--sp-14);align-items:start}
+.iv-form{display:grid;gap:var(--sp-8)}.iv-form>label:not(.chk),.iv-g label{display:grid;gap:var(--sp-3)}.iv-g{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8)}
