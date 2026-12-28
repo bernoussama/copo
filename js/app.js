@@ -205,7 +205,7 @@ function render() {
   // cadre de sélection
   const ss = selShapes();
   if (ss.length && S.ui.tool !== 'nodes' && !tpMode && !xfOn()) { const b = bbox(ss); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(sx(b.x0) - 4, sy(b.y1) - 4, b.w * S.view.s + 8, b.h * S.view.s + 8); ctx.setLineDash([]); ctx.globalAlpha = 1; const pa = anchorPt(b, S.ui.selAnchor), AX = sx(pa[0]), AY = sy(pa[1]); ctx.fillStyle = C.acc; ctx.beginPath(); ctx.moveTo(AX, AY - 6); ctx.lineTo(AX + 6, AY); ctx.lineTo(AX, AY + 6); ctx.lineTo(AX - 6, AY); ctx.closePath(); ctx.fill(); ctx.strokeStyle = C.white; ctx.lineWidth = 1.5; ctx.stroke(); }
-  drawImgHandles(C); drawRelHandles(C); if (SCULPT) scDraw(C); if (ENV) envDraw(C);
+  drawImgHandles(C); drawRelHandles(C); if (SCULPT) scDraw(C); if (ENV) envDraw(C); if (window.SKHOOK) SKHOOK.draw(C);
   drawXf(C); drawTxGhost(C);
   drawFitPrev(C);
   // cotes
@@ -857,7 +857,7 @@ function previewShape(D) {
 
 // ---------- historique ----------
 let hist = [], hi = -1;
-const snapObj = () => ({ meta: S.meta || {}, stock: S.stock, shapes: S.shapes.map(({ pts, map, ...r }) => r), tps: S.tps.map(tpDef), tools: S.tools, layers: S.layers, layerActive: S.layerActive, guides: S.guides, dims: S.dims, dimsOff: !!S.dimsOff, images: S.images, relief: S.relief, probe: S.probe && S.probe.grids && S.probe.grids.length ? S.probe : undefined, joints: S.joints && S.joints.length ? S.joints : undefined });
+const snapObj = () => ({ meta: S.meta || {}, stock: S.stock, shapes: S.shapes.map(({ pts, map, ...r }) => r), tps: S.tps.map(tpDef), tools: S.tools, layers: S.layers, layerActive: S.layerActive, guides: S.guides, dims: S.dims, dimsOff: !!S.dimsOff, images: S.images, relief: S.relief, probe: S.probe && S.probe.grids && S.probe.grids.length ? S.probe : undefined, joints: S.joints && S.joints.length ? S.joints : undefined, sketches: S.sketches && S.sketches.length ? S.sketches : undefined });
 const snapState = () => JSON.stringify(snapObj());
 /* historique compact : un état est rangé en morceaux de texte (une forme, un parcours, un bloc...) dont la mise bout à bout redonne exactement le texte complet. Les morceaux inchangés sont partagés avec l'état précédent au lieu d'être recopiés. Si la mise bout à bout ne redonne pas le texte exact, on garde le texte complet (comme avant) */
 function snapParts(v, d, out, pool) {
@@ -901,6 +901,7 @@ function restore(s) {
   for (const it of S.relief.items) { if (it.top === undefined) it.top = 0; if (it.kind === 'image' && it.src && it.linked !== false) { const im = S.images.find(x => x.id === it.src); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; it.fx = !!im.fx; it.fy = !!im.fy; S.images = S.images.filter(x => x !== im); } it.linked = false; delete it.src; } } if (S.relSel && !S.relief.items.some(i => i.id === S.relSel)) S.relSel = null; relDirty = true; if (typeof relPanel === 'function') relPanel();
   S.probe = o.probe && Array.isArray(o.probe.grids) ? { grids: o.probe.grids.map(g => ({ ...g })) } : { grids: [] }; /* palpages d'une surface */
   S.joints = Array.isArray(o.joints) ? o.joints.map(j => ({ ...j })) : []; /* 1.718 : entures entre deux bords */
+  S.sketches = Array.isArray(o.sketches) ? JSON.parse(JSON.stringify(o.sketches)) : []; /* issue 108 : esquisses paramétriques (version test) */
   S.guides = o.guides || { x: [], y: [] }; S.dims = o.dims || []; S.dimsOff = !!o.dimsOff; S.images = (o.images || []).map(i => ({ ...i })); if (S.imgSel && !imgById(S.imgSel)) S.imgSel = null; if (typeof renderImgPanel === 'function') renderImgPanel();
   for (const id of [...S.sel]) if (!shapeById(id)) S.sel.delete(id); if (S.ne && !shapeById(S.ne.sid)) S.ne = null;
   if (typeof libLinkProject === 'function') libLinkProject(); syncStock(); recomputeAll(); renderTools(); renderSel(); renderLayers(); renderGuides(); autosave();

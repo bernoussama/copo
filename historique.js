@@ -1,6 +1,10 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T09:46:31+01:00","m":"bordure à coins vifs quand l'arrondi vaut 0","v":"1.757","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.757"},
+{"d":"2026-12-28T10:44:40+01:00","m":"esquisse paramétrique (issue 108), étape 1 dans la version test","v":"1.758","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.758"},
+{"d":"2026-12-28T10:20:53+01:00","m":"Essai solveur d'esquisse (issue 108) dans la version test seulement","u":"https://github.com/gbulleryahen-hash/copo/commit/8cd26682503d"},
+{"d":"2026-12-28T10:14:34+01:00","m":"Essai solveur d'esquisse : publication du .wasm sur une branche à part","u":"https://github.com/gbulleryahen-hash/copo/commit/32d8458f4cb4"},
+{"d":"2026-12-28T10:08:51+01:00","m":"Essai solveur d'esquisse (issue 108) : enveloppe Rust du solveur SolidCraft et compilation WebAssembly par la CI","u":"https://github.com/gbulleryahen-hash/copo/commit/e6a379f7a716"},
+{"d":"2026-12-28T09:46:31+01:00","m":"bordure à coins vifs quand l'arrondi vaut 0","v":"1.757","u":"https://github.com/gbulleryahen-hash/copo/commit/e4f8e4594b47"},
 {"d":"2026-12-28T09:40:02+01:00","m":"placer les origines de travail","v":"1.756","u":"https://github.com/gbulleryahen-hash/copo/commit/86fbe8ab0f0b"},
 {"d":"2026-12-28T08:25:13+01:00","m":"cannelure avec l'illustration de profondeur du profil","v":"1.755","u":"https://github.com/gbulleryahen-hash/copo/commit/ccd145392949"},
 {"d":"2026-12-28T08:20:53+01:00","m":"icône Enveloppe déplacée dans Dessin › Disposer","v":"1.754","u":"https://github.com/gbulleryahen-hash/copo/commit/cd62c52d00d9"},

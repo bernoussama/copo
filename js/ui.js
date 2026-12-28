@@ -35,6 +35,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button === 1 || t === 'pan' || spaceDown) { drag = { mode: 'pan', X, Y, ox: S.view.ox, oy: S.view.oy }; cv.style.cursor = 'grabbing'; return; }
   if (e.button !== 0) return;
   if (X < RB || Y < RB) { if (X < RB && Y < RB) return; const axis = Y < RB ? 'y' : 'x'; S.guides[axis].push(axis === 'x' ? p[0] : p[1]); guideLk(axis); drag = { mode: 'guide', axis, i: S.guides[axis].length - 1 }; draw(); return; }
+  if (window.SKHOOK && SKHOOK.down(p, e, X, Y)) { drag = { mode: 'skh' }; return; } /* issue 108 : esquisse (version test) */
   if (ORGPICK) { orgPickAt(p); return; } /* 1.756 : point d'une origine de travail (avant les poignées de la sélection) */
   if (ENV) { const k = envHit(X, Y); if (k) { drag = { mode: 'env', k }; return; } } /* 1.751 : poignées de l'enveloppe */
   if (SCULPT) { if (scDown(p, e.shiftKey)) { drag = { mode: 'sculpt' }; return; } } /* 1.751 : sculpture au pinceau */
@@ -172,7 +173,7 @@ let NE_HOV = null; cv.addEventListener('pointerleave', () => { NE_HOV = null; })
 cv.addEventListener('pointermove', e => {
   const [X, Y] = evPt(e); if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [X, Y]);
   if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const s = Math.max(0.05, Math.min(200, pinch.s * d / pinch.d)); const wx0 = (pinch.c[0] - pinch.ox) / pinch.s, wy0 = (pinch.oy - pinch.c[1]) / pinch.s; S.view.s = s; S.view.ox = c[0] - wx0 * s; S.view.oy = c[1] + wy0 * s; draw(); return; }
-  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; if (ORGPICK && !D) { snap(p); draw(); return; } if (ENV && D && D.mode === 'env') { envDrag(D.k, p); return; } if (ENV && !D) cv.style.cursor = envHit(X, Y) ? 'grab' : ''; if (SCULPT && (!D || D.mode === 'sculpt')) { SCULPT.hov = p; if (D) scMove(p); cv.style.cursor = 'none'; draw(); return; } // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
+  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; if (window.SKHOOK && (!D || D.mode === 'skh')) { SKHOOK.move(p, e, X, Y, !!D); return; } if (ORGPICK && !D) { snap(p); draw(); return; } if (ENV && D && D.mode === 'env') { envDrag(D.k, p); return; } if (ENV && !D) cv.style.cursor = envHit(X, Y) ? 'grab' : ''; if (SCULPT && (!D || D.mode === 'sculpt')) { SCULPT.hov = p; if (D) scMove(p); cv.style.cursor = 'none'; draw(); return; } // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
   if (!D && t === 'text') txGhostReq(p);
   if (D) {
     if (D.mode === 'pan') { S.view.ox = D.ox + X - D.X; S.view.oy = D.oy + Y - D.Y; draw(); return; }
@@ -265,7 +266,7 @@ cv.addEventListener('pointermove', e => {
 });
 function endPointer(e) {
   pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (trimDrag) { if (trimDrag.n) commit(); trimDrag = null; }
-  const D = drag; drag = null; if (!D) return; if (D.mode === 'sculpt') { scUp(); return; } if (D.mode === 'env') return;
+  const D = drag; drag = null; if (!D) return; if (D.mode === 'skh') { SKHOOK && SKHOOK.up(); return; } if (D.mode === 'sculpt') { scUp(); return; } if (D.mode === 'env') return;
   const [X, Y] = evPt(e);
   if (D.mode === 'pan') cv.style.cursor = restCursor();
   else if (D.mode === 'swEnd') { cv.style.cursor = 'default'; relSwDragEnd(D); }
@@ -296,10 +297,11 @@ function endPointer(e) {
   else if (D.mode === 'dimPt') { hover = null; snapMark = null; if (D.moved) commit(false); draw(); }
   snapMark = null; cenHint = []; draw();
 }
-$('#cw').addEventListener('contextmenu', e => { if (e.target.closest('input, select, textarea')) return; e.preventDefault(); if (lastPtrType === 'touch' || pointers.size > 1) return; if (e.target === cv && S.ui.tool === 'select' && !pen.length && !arcSt.length && !dimSt.length && !drag) { cm2D(e); return; } rightClick(); });
+$('#cw').addEventListener('contextmenu', e => { if (e.target.closest('input, select, textarea')) return; e.preventDefault(); if (window.SKHOOK) { SKHOOK.rclick && SKHOOK.rclick(e); return; } if (lastPtrType === 'touch' || pointers.size > 1) return; if (e.target === cv && S.ui.tool === 'select' && !pen.length && !arcSt.length && !dimSt.length && !drag) { cm2D(e); return; } rightClick(); });
 cv.addEventListener('pointerup', endPointer); cv.addEventListener('pointercancel', endPointer);
 cv.addEventListener('pointerleave', () => { hover = null; if (txGhost) { txGhost = null; txGhP = null; } if (!drag) { hoverCorner = null; hoverEdge = null; snapMark = null; cenHint = []; draw(); } });
 cv.addEventListener('dblclick', e => {
+  if (window.SKHOOK) { SKHOOK.dbl && SKHOOK.dbl(e); return; }
   const [X, Y] = evPt(e), p = [wx(X), wy(Y)];
   if (S.ui.tool === 'select' && !hitShape(p)) { const gd = hitGuide(X, Y, true); if (gd) { guideOpen(gd); return; } }
   if (S.ui.tool === 'select' && !hitShape(p)) { const hr = relHit(p); if (hr && !imgHit(p)) { selectRel(hr.id); setTab('relief'); return; } }
@@ -710,6 +712,7 @@ function measUi() { const el = $('#measOut'); if (!el) return; const L = v => di
 window.addEventListener('keydown', e => {
   const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
   const k = e.key, mod = e.ctrlKey || e.metaKey;
+  if (window.SKHOOK && SKHOOK.key(e)) return; /* issue 108 : esquisse (version test) */
   if (typeof kbRun === 'function' && kbRun(e)) return; // raccourcis (personnalisables : Paramètres › Raccourcis clavier)
   if (typeof kbRun !== 'function') { // (secours : raccourcis d'origine)
   if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
