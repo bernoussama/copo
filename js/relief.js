@@ -731,6 +731,7 @@ function relMenu(x, cx, cy) { const A = S.relief.items, i = A.indexOf(x), n = A.
     { label: 'Copie en réseau…', fn: () => { if (!relSelIds().includes(x.id)) sel(); act('relArray'); } },
     { label: 'Coupe…', fn: () => relPickStart('sec') },
     { label: 'Sculpter…', fn: () => { sel(); scOpen(); } },
+    { label: 'Fondu…', fn: () => { sel(); fadeOpen(); } },
     { label: 'Enveloppe…', fn: () => { if (!relSelIds().includes(x.id)) sel(); envOpen(); } },
     ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', fn: () => { sel(); relPanel(); act('relLevels'); } }, { label: 'Trancher le modèle…', fn: () => { sel(); relPanel(); slOpen(); } }] : []),
     { label: 'Exporter en STL', fn: () => relExportStl(x) },
@@ -1546,7 +1547,7 @@ function rvBuildLines() {
   RV.lDraw = mk(D2);
   // parcours d'outils visibles : passes en couleur du type, déplacements rapides en gris
   if (keepTp) return; RV.tsig = tsig;
-  const col = { profile: hex3(tok('--pf')), pocket: hex3(tok('--pk')), vcarve: hex3(tok('--vc')), drill: hex3(tok('--dr')), thread: hex3(tok('--th')), chamfer: hex3(tok('--ch')), moulding: hex3(tok('--ml')), relief: hex3(tok('--rl')) }, rg = g.map(v => v * 0.8), ce = hex3(tok('--warn')), T2 = [];
+  const col = { profile: hex3(tok('--pf')), pocket: hex3(tok('--pk')), vcarve: hex3(tok('--vc')), drill: hex3(tok('--dr')), thread: hex3(tok('--th')), chamfer: hex3(tok('--ch')), moulding: hex3(tok('--ml')), flute: hex3(tok('--fl')), relief: hex3(tok('--rl')) }, rg = g.map(v => v * 0.8), ce = hex3(tok('--warn')), T2 = [];
   for (const tp of S.tps) { if (!tp.visible || tp.err) continue; const cf = (typeof cncFace === 'function' ? cncFace() : 0); if (cf && (tp.face === 2 ? 2 : 1) !== cf) continue; const f2 = tp.face === 2 && !cf, mv = (f2 || (st.rotary || {}).on) && tp.dmoves ? tp.dmoves : tp.moves; if (!mv) continue; const c = col[tp.type] || [0.3, 0.5, 1]; let pr = null;
     for (const m of mv) { if (typeof m.x !== 'number' || (m.g !== 0 && m.g !== 1)) continue; const q = [m.x, m.y, f2 ? -st.t - m.z : m.z]; if (pr) { const cc = m.g === 0 ? rg : m.e ? ce : c; T2.push([...pr, ...cc], [...q, ...cc]); } pr = q; } }
   RV.lTp = mk(T2);
@@ -1558,7 +1559,7 @@ function rvFocusSync() {
   const tp = rvFocusTp(), sig = tp ? tp.id + '|' + (tp.moves ? tp.moves.length : 0) + '|' + (tp.face || 1) + '|' + S.stock.t + '|' + JSON.stringify(wrapInfo()) : '';
   if (sig === RV.fsig) return; RV.fsig = sig; const gl = RV.gl; if (RV.lTpX) { gl.deleteVertexArray(RV.lTpX.vao); RV.lTpX = null; } if (!tp) return;
   const st = S.stock, f2 = tp.face === 2 && !(typeof cncFace === 'function' ? cncFace() : 0), mv = (f2 || (st.rotary || {}).on) && tp.dmoves ? tp.dmoves : tp.moves; if (!mv) return;
-  const c = hex3(tok({ profile: '--pf', pocket: '--pk', vcarve: '--vc', drill: '--dr', thread: '--th', chamfer: '--ch', moulding: '--ml', relief: '--rl' }[tp.type] || '--accent')), rg = hex3(tok('--muted')).map(v => v * 0.8), ce = hex3(tok('--warn')), T = []; let pr = null;
+  const c = hex3(tok({ profile: '--pf', pocket: '--pk', vcarve: '--vc', drill: '--dr', thread: '--th', chamfer: '--ch', moulding: '--ml', flute: '--fl', relief: '--rl' }[tp.type] || '--accent')), rg = hex3(tok('--muted')).map(v => v * 0.8), ce = hex3(tok('--warn')), T = []; let pr = null;
   for (const m of mv) { if (typeof m.x !== 'number' || (m.g !== 0 && m.g !== 1)) continue; const q = [m.x, m.y, f2 ? -st.t - m.z : m.z]; if (pr) { const cc = m.g === 0 ? rg : m.e ? ce : c; T.push([...pr, ...cc], [...q, ...cc]); } pr = q; }
   if (!T.length) return; const T2 = wrapSegs(T, 6), d = new Float32Array(T2.length * 6); T2.forEach((v, k) => d.set(v, k * 6)); RV.lTpX = { vao: rvBuf([[RV.lprog, 3, 'aP'], [RV.lprog, 3, 'aC']], d), n: T.length };
 }

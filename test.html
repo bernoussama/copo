@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.752">
-<link rel="stylesheet" href="css/machine.css?v=1.752">
-<link rel="stylesheet" href="css/copo.css?v=1.752">
-<script src="js/demarrage.js?v=1.752"></script>
+<link rel="stylesheet" href="css/tokens.css?v=1.753">
+<link rel="stylesheet" href="css/machine.css?v=1.753">
+<link rel="stylesheet" href="css/copo.css?v=1.753">
+<script src="js/demarrage.js?v=1.753"></script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
 </head>
 <body>
@@ -599,7 +599,7 @@
             <div class="rlclip"><span id="rlClipT" class="hint"></span><div class="row" id="rlClipA"><button data-act="relClip" title="Limite le relief à l’intérieur des vecteurs fermés choisis (vecteurs intérieurs : trous)">Limiter par des vecteurs…</button><button data-act="relUnclip" id="rlUnclip">Retirer la limite</button></div><div class="row" id="rlClipB" hidden><button data-act="relClipOk" class="primary" id="rlClipOk">Valider la limite</button><button data-act="relClipNo">Annuler</button></div></div>
             <div class="row rloutrow"><button data-act="relOutline" class="primary" title="Crée un vecteur fermé sur le pourtour du relief sélectionné, pour le détourer">Créer le contour</button><label class="inl" title="0 : contour à la base du relief ; au-dessus : contour de la tranche du relief à cette hauteur, mesurée depuis sa base">à <input data-u="len" type="number" id="rlOutZ" step="0.5" min="0" value="0" aria-label="Hauteur du contour depuis la base du relief"><span class="u">mm</span></label></div>
             <div class="row"><button data-act="relFit">Ajuster au brut</button><button data-act="relCenter">Centrer</button><button data-act="relArray" title="Copie en réseau des reliefs sélectionnés (grille ou cercle), avec les réglages de Dessin › Copie en réseau">Copie en réseau…</button></div>
-            <div class="row"><button data-act="relMirLine" title="Retourne les reliefs sélectionnés par rapport à une ligne du dessin">Miroir sur une ligne…</button><button data-act="relMirLineCopy" title="Crée une copie en miroir des reliefs sélectionnés par rapport à une ligne du dessin">Copie en miroir…</button><button data-act="relSection" title="Crée le profil du relief le long d’une ligne ou d’une courbe du dessin">Coupe…</button><button data-act="relSculpt" title="Ajouter, creuser, lisser, étaler, aplanir ou effacer au pinceau dans la vue 2D">Sculpter…</button><button data-act="envOpen" title="Déforme le relief sélectionné avec une enveloppe à quatre côtés courbes">Enveloppe…</button><button data-act="relMergeSel" id="rlMergeSel" hidden title="Fusionne les reliefs sélectionnés (Maj+clic) en un seul relief">Fusionner la sélection</button></div>
+            <div class="row"><button data-act="relMirLine" title="Retourne les reliefs sélectionnés par rapport à une ligne du dessin">Miroir sur une ligne…</button><button data-act="relMirLineCopy" title="Crée une copie en miroir des reliefs sélectionnés par rapport à une ligne du dessin">Copie en miroir…</button><button data-act="relSection" title="Crée le profil du relief le long d’une ligne ou d’une courbe du dessin">Coupe…</button><button data-act="relSculpt" title="Ajouter, creuser, lisser, étaler, aplanir ou effacer au pinceau dans la vue 2D">Sculpter…</button><button data-act="envOpen" title="Déforme le relief sélectionné avec une enveloppe à quatre côtés courbes">Enveloppe…</button><button data-act="relFade" title="Abaisse progressivement le relief vers sa base : en ligne, depuis le centre ou en s’éloignant d’un vecteur">Fondu…</button><button data-act="relMergeSel" id="rlMergeSel" hidden title="Fusionne les reliefs sélectionnés (Maj+clic) en un seul relief">Fusionner la sélection</button></div>
             <p class="hint" id="rlInfo"></p>
           </div>
         </section>
@@ -610,7 +610,7 @@
       <div class="pane" data-pane="parcours" hidden>
         <div class="peekrow"><button type="button" class="setx" data-act="tpCancel" title="Fermer (ou clic droit dans le dessin)" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <section class="blk"><h3>Nouveau parcours<span class="tipw" style="margin-left:auto"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip">Sélectionnez les vecteurs dans la vue 2D, puis choisissez l'opération : ses réglages s'affichent dans ce panneau. Survolez une opération pour voir à quoi elle sert.</span></span></h3>
-          <div class="seg ico tpnew" id="tpNew"><button data-newtp="profile">Profil</button><button data-newtp="pocket">Poche</button><button data-newtp="vcarve">V-carve</button><button data-newtp="drill">Perçage</button><button data-newtp="thread">Filetage</button><button data-newtp="chamfer">Chanfrein</button><button data-newtp="moulding">Moulure</button><button data-newtp="relief">Relief</button><button type="button" class="tpsv-open" id="tpsvOpen" title="Parcours gardés par clic droit › « Enregistrer ce parcours… » : un clic les ouvre pour les formes sélectionnées"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Parcours enregistrés</span><small></small></button></div>
+          <div class="seg ico tpnew" id="tpNew"><button data-newtp="profile">Profil</button><button data-newtp="pocket">Poche</button><button data-newtp="vcarve">V-carve</button><button data-newtp="drill">Perçage</button><button data-newtp="thread">Filetage</button><button data-newtp="chamfer">Chanfrein</button><button data-newtp="moulding">Moulure</button><button data-newtp="relief">Relief</button><button data-newtp="flute">Cannelure</button><button type="button" class="tpsv-open" id="tpsvOpen" title="Parcours enregistrés : gardés par clic droit › « Enregistrer ce parcours… » ; un clic les ouvre pour les formes sélectionnées"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Enregistrés</span><small></small></button></div>
         </section>
         <section class="blk"><h3>Outils</h3>
           <button type="button" class="libcard" data-act="libOpen"><span class="lc-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h4v5l-2 2-2-2z"/><path d="M9 10v11"/><path d="M15 3h3v9l-1.5 3-1.5-3z"/><path d="M16.5 15v6"/></svg></span><span class="lc-t"><b>Bibliothèque d’outils</b><small id="libCardSub"></small></span><span class="lc-go" aria-hidden="true">›</span></button>
@@ -936,7 +936,7 @@
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.752</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.753</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -980,7 +980,7 @@
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="tpFormTitle">Nouveau parcours</b><button class="iconbtn fwin-x" data-act="tpCancel" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <section class="fwin-body" id="tpForm">
           <p class="tptype" id="tpTypeLine"></p>
-          <div class="seg" data-f="type"><button value="profile">Profil</button><button value="pocket">Poche</button><button value="vcarve">V-carve</button><button value="drill">Perçage</button><button value="thread">Filetage</button><button value="chamfer">Chanfrein</button><button value="moulding">Moulure</button><button value="relief">Relief</button></div>
+          <div class="seg" data-f="type"><button value="profile">Profil</button><button value="pocket">Poche</button><button value="vcarve">V-carve</button><button value="drill">Perçage</button><button value="thread">Filetage</button><button value="chamfer">Chanfrein</button><button value="moulding">Moulure</button><button value="flute">Cannelure</button><button value="relief">Relief</button></div>
           <div class="g2">
             <label>Nom<input type="text" data-f="name" placeholder="automatique"></label>
             <label>Face<select data-f="face"><option value="auto">Selon le calque</option><option value="1">Face 1 (dessus)</option><option value="2">Face 2 (dessous)</option></select></label>
@@ -1007,11 +1007,17 @@
           </div>
           <label class="chk" data-show="moulding" title="Le pas est mesuré sur le profil : les passes se resserrent dans les parties en pente, pour un fini régulier"><input type="checkbox" data-f="mlVary"> Pas variable (mesuré sur le profil)</label>
           <label class="chk" data-show="moulding" title="Coins vifs aux angles du rail, au lieu de tourner autour"><input type="checkbox" data-f="mlSharp"> Angles vifs</label>
+          <div class="g2" data-show="flute">
+            <label title="Longueur de la descente et de la remontée, en % de la longueur de chaque cannelure">Rampe (% de la longueur)<input type="number" data-f="flRamp" step="1" min="0" max="50"></label>
+            <label title="Profil de la descente">Forme de la rampe<select data-f="flShape"><option value="round">Arrondie</option><option value="lin">Droite</option><option value="s">Douce (en S)</option></select></label>
+            <label class="span2" title="Où la fraise descend et remonte progressivement">Rampes<select data-f="flEnds"><option value="both">Au début et à la fin</option><option value="start">Au début seulement</option><option value="end">À la fin seulement</option><option value="none">Aucune (profondeur constante)</option></select></label>
+          </div>
+          <p class="hint" data-show="flute">La fraise suit chaque vecteur (ouvert ou fermé) en descendant jusqu’à la profondeur, puis remonte : cannelures de colonnes, rainures décoratives, rayons de roue.</p>
           <label data-show="profile" id="openSideRow">Lignes ouvertes<select data-f="openSide"><option value="on">Sur la ligne</option><option value="left">À gauche du tracé</option><option value="right">À droite du tracé</option></select></label>
-          <div class="figrow fdepth" data-show="profile pocket vcarve drill thread"><span class="ill" data-ill="depth"></span><div class="ipf">
+          <div class="figrow fdepth" data-show="profile pocket vcarve drill thread flute"><span class="ill" data-ill="depth"></span><div class="ipf">
             <label title="Début de l’usinage : 0 = dessus du brut, positive = dessous, négative = au-dessus">Prof. départ (D) (mm)<input data-u="len" type="number" data-f="vstart" step="0.1" placeholder="0"></label>
             <label><span id="depthLbl">Prof. coupe (C) (mm)</span><input data-u="len" type="number" data-f="depth" step="0.1" min="0"></label>
-            <label data-show="profile pocket vcarve">Profondeur de passe (mm)<input data-u="len" type="number" data-f="pass" step="0.1" min="0.05" placeholder="celle de l'outil"></label>
+            <label data-show="profile pocket vcarve flute">Profondeur de passe (mm)<input data-u="len" type="number" data-f="pass" step="0.1" min="0.05" placeholder="celle de l'outil"></label>
             <label data-show="pocket">Pas latéral (% du diamètre)<input type="number" data-f="stepPct" step="1" min="5" max="95" placeholder="celui de l’outil"></label>
             <p class="hint" id="ilFormHint" hidden></p>
             <label data-show="vcarve">Précision du calcul (mm)<input data-u="len" type="number" data-f="vstep" step="0.05" min="0.05"></label>
@@ -1298,6 +1304,21 @@
     </div>
   </div>
 </div>
+<div class="fwin fwin-fd" id="fdWin" hidden role="dialog" aria-labelledby="fdTt">
+  <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="fdTt">Fondu du relief</b><button class="iconbtn fwin-x" id="fdX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="fwin-body fd-body">
+    <div class="seg" id="fdMode" role="group" aria-label="Sens du fondu"><button type="button" data-m="lin">En ligne</button><button type="button" data-m="rad">Depuis le centre</button><button type="button" data-m="vec">Depuis un vecteur</button></div>
+    <div class="fd-cols"><div class="fd-form">
+      <label id="fdAngRow">Direction (°)<input type="number" id="fdAng" step="5" value="0"></label>
+      <div id="fdVecRow" hidden><button type="button" id="fdPick">Choisir le vecteur…</button> <span class="hint" id="fdVecInfo"></span></div>
+      <div class="fd-g"><label>Début du fondu<span class="inl"><input type="number" id="fdA" step="1" value="0"><span class="u" id="fdU0">%</span></span></label><label>Fin du fondu<span class="inl"><input type="number" id="fdB" step="1" value="100"><span class="u" id="fdU1">%</span></span></label></div>
+      <label>Hauteur gardée à la fin (%)<input type="number" id="fdKeep" step="5" min="0" max="100" value="0"></label>
+      <label>Courbe<select id="fdCurve"><option value="lin">Régulière</option><option value="doux">Douce au début</option><option value="s">En S</option></select></label>
+    </div><div class="tex-pv fd-pv"><canvas id="fdPv" width="260" height="200" aria-label="Aperçu du fondu"></canvas><span class="hint" id="fdInfo" aria-live="polite"></span></div></div>
+    <p class="hint">Le relief garde toute sa hauteur avant le début et s’abaisse jusqu’à la fin. Il devient une image de relief (ses réglages d’origine ne sont plus modifiables) ; Ctrl+Z annule.</p>
+    <div class="row"><button type="button" class="primary" id="fdOk">Appliquer</button><button type="button" id="fdNo">Annuler</button></div>
+  </div>
+</div>
 <div class="fwin fwin-iv" id="ivWin" hidden role="dialog" aria-labelledby="ivTt">
   <div class="fwin-head"><span class="grip" aria-hidden="true"></span><b id="ivTt">Gravure d’une image en V</b><button class="iconbtn fwin-x" id="ivX" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="fwin-body iv-body">
@@ -1579,31 +1600,31 @@
 <script src="lib/d3-delaunay.js"></script>
 <script src="lib/vor-wasm.js"></script>
 <script src="lib/adaptive-wasm.js"></script>
-<script src="js/langues.js?v=1.752"></script>
+<script src="js/langues.js?v=1.753"></script>
 <script src="js/version-test.js"></script>
-<script src="lang/en.js?v=1.752"></script>
-<script src="data/post-processeurs.js?v=1.752"></script>
-<script src="data/outils-defaut.js?v=1.752"></script>
-<script src="data/exemples.js?v=1.752"></script>
-<script src="data/icones-relief.js?v=1.752"></script>
-<script src="data/machines.js?v=1.752"></script>
-<script src="js/core.js?v=1.752"></script>
-<script src="js/geometry.js?v=1.752"></script>
-<script src="js/toolpaths.js?v=1.752"></script>
-<script src="js/gcode.js?v=1.752"></script>
-<script src="js/shapes.js?v=1.752"></script>
-<script src="js/app.js?v=1.752"></script>
-<script src="js/drawing.js?v=1.752"></script>
-<script src="js/pcb.js?v=1.752"></script>
-<script src="js/ui.js?v=1.752"></script>
-<script src="js/gadgets.js?v=1.752"></script>
-<script src="js/panels.js?v=1.752"></script>
-<script src="js/simulation.js?v=1.752"></script>
-<script src="js/relief.js?v=1.752"></script>
-<script src="js/texture.js?v=1.752"></script><script src="js/relief2.js?v=1.752"></script><script src="js/repete.js?v=1.752"></script><script src="js/sculpt.js?v=1.752"></script><script src="js/enveloppe.js?v=1.752"></script><script src="js/imagev.js?v=1.752"></script><script src="js/motifs.js?v=1.752"></script>
-<script src="js/startup.js?v=1.752"></script>
-<script src="js/machine.js?v=1.752"></script>
-<script src="js/ia.js?v=1.752"></script>
+<script src="lang/en.js?v=1.753"></script>
+<script src="data/post-processeurs.js?v=1.753"></script>
+<script src="data/outils-defaut.js?v=1.753"></script>
+<script src="data/exemples.js?v=1.753"></script>
+<script src="data/icones-relief.js?v=1.753"></script>
+<script src="data/machines.js?v=1.753"></script>
+<script src="js/core.js?v=1.753"></script>
+<script src="js/geometry.js?v=1.753"></script>
+<script src="js/toolpaths.js?v=1.753"></script>
+<script src="js/gcode.js?v=1.753"></script>
+<script src="js/shapes.js?v=1.753"></script>
+<script src="js/app.js?v=1.753"></script>
+<script src="js/drawing.js?v=1.753"></script>
+<script src="js/pcb.js?v=1.753"></script>
+<script src="js/ui.js?v=1.753"></script>
+<script src="js/gadgets.js?v=1.753"></script>
+<script src="js/panels.js?v=1.753"></script>
+<script src="js/simulation.js?v=1.753"></script>
+<script src="js/relief.js?v=1.753"></script>
+<script src="js/texture.js?v=1.753"></script><script src="js/relief2.js?v=1.753"></script><script src="js/repete.js?v=1.753"></script><script src="js/sculpt.js?v=1.753"></script><script src="js/enveloppe.js?v=1.753"></script><script src="js/imagev.js?v=1.753"></script><script src="js/motifs.js?v=1.753"></script>
+<script src="js/startup.js?v=1.753"></script>
+<script src="js/machine.js?v=1.753"></script>
+<script src="js/ia.js?v=1.753"></script>
 
 </body>
 </html>

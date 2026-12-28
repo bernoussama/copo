@@ -1920,3 +1920,26 @@ function ilRelMale(tp, tool, M) {
 }
 try { vorInit(false); } catch (e) { } // 1.590 : module Voronoï préparé dès le chargement (compilation asynchrone sur le fil principal)
 try { adpInit(false); } catch (e) { } // 1.591 : moteur adaptatif préparé dès le chargement
+
+// ---------- 1.753 : cannelures — la fraise suit chaque vecteur, descend en rampe jusqu'à la profondeur puis remonte ----------
+function buildFlute(p, tool, shapes, M) {
+  const D = +p.depth; if (!(D > 0)) throw new Error(tr('Indiquez une profondeur.'));
+  const z0 = -(+p.vstart || 0), ends = p.flEnds || 'both', pct = Math.max(0, Math.min(50, +p.flRamp || 0)) / 100, shp = p.flShape || 'round';
+  const ease = t => shp === 'lin' ? t : shp === 's' ? t * t * (3 - 2 * t) : Math.sin(t * Math.PI / 2); /* arrondie : quart de cercle (bout net à la fraise hémisphérique) */
+  const pass = +p.pass > 0 && +p.pass < D ? +p.pass : D, nP = Math.max(1, Math.ceil(D / pass - 1e-9)), warns = [];
+  const paths = shapes.filter(s => s.pts && s.pts.length > 1).map(s => ({ P: s.closed ? s.pts.concat([s.pts[0]]) : s.pts.slice(), closed: !!s.closed })); if (!paths.length) throw new Error(tr('Sélectionnez les lignes à canneler.'));
+  const mb = new MB(M); let n = 0, short = 0;
+  for (const it of orderNN(paths, o => o.P[0])) {
+    const P0 = it.P, cum = [0]; for (let i = 1; i < P0.length; i++) cum.push(cum[i - 1] + Math.hypot(P0[i][0] - P0[i - 1][0], P0[i][1] - P0[i - 1][1])); const L = cum[cum.length - 1]; if (L < 1e-6) continue;
+    const r = ends === 'none' ? 0 : Math.min(L / (ends === 'both' ? 2 : 1), pct * L), st = Math.max(0.05, Math.min(0.5, r > 0 ? r / 24 : 0.5)), Q = [], S = [];
+    for (let i = 0; i < P0.length; i++) { if (i) { const a = P0[i - 1], b = P0[i], m = Math.max(1, Math.ceil((cum[i] - cum[i - 1]) / st)); for (let k = 1; k < m; k++) { Q.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); S.push(cum[i - 1] + (cum[i] - cum[i - 1]) * k / m); } } Q.push(P0[i]); S.push(cum[i]); }
+    const e = s => { if (r <= 1e-9) return 1; let k = 1; if (ends === 'both' || ends === 'start') k = Math.min(k, s / r); if (ends === 'both' || ends === 'end') k = Math.min(k, (L - s) / r); return ease(Math.max(0, Math.min(1, k))); };
+    if (pct * L > r + 1e-6 && ends === 'both') short++;
+    for (let k = 1; k <= nP; k++) { const dk = Math.min(D, k * pass), back = k % 2 === 0, idx = back ? Q.map((_, i) => Q.length - 1 - i) : Q.map((_, i) => i);
+      const i0 = idx[0]; if (k === 1) mb.approach(Q[i0][0], Q[i0][1], z0 - dk * e(S[i0]), tool.plunge); else mb.g1(Q[i0][0], Q[i0][1], z0 - dk * e(S[i0]), tool.plunge);
+      for (let j = 1; j < idx.length; j++) { const i = idx[j]; mb.g1(Q[i][0], Q[i][1], z0 - dk * e(S[i]), tool.feed); } }
+    mb.up(M.clearZ); n++; }
+  mb.up(M.safeZ); if (short) warns.push(trf('{n} cannelure(s) trop courte(s) pour la rampe demandée : rampe réduite à la moitié de la longueur.', { n: short }));
+  if (tool.type === 'flat') warns.push(tr('Fraise droite : les bouts des cannelures seront en escalier. Une fraise hémisphérique ou en V donne des bouts nets.'));
+  return { moves: mb.m, warns, info: trf('{n} cannelure(s)', { n }) + (nP > 1 ? ' · ' + trf('{n} passes', { n: nP }) : '') };
+}

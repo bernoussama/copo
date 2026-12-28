@@ -120,6 +120,7 @@ function imgAct(a) {
   if (a === 'relMirLine' || a === 'relMirLineCopy') { relPickStart('mir', a === 'relMirLineCopy'); return true; }
   if (a === 'relSection') { relPickStart('sec'); return true; }
   if (a === 'relSculpt') { scOpen(); return true; }
+  if (a === 'relFade') { fadeOpen(); return true; }
   if (a === 'relMergeSel') { relSelMerge(); return true; }
   if (a === 'relOutline') { const it = relCur(); if (!it) { toast(tr('Sélectionnez d’abord un relief.')); return true; } relOutline(it); return true; }
   if (a === 'relCenter') { const its = relItems(); if (its.length > 1) { const b = boxOf(its.map(relBox)), dx = S.stock.w / 2 - (b.x0 + b.x1) / 2, dy = S.stock.h / 2 - (b.y0 + b.y1) / 2; its.forEach(it => relMoveBy(it, dx, dy)); relOrgDone(); return true; } relSet(i => { i.x = S.stock.w / 2; i.y = S.stock.h / 2; }); return true; }

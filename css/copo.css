@@ -819,7 +819,7 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 @media (max-width:920px){.work.ia-on{grid-template-columns:1fr}.iapane{max-height:70vh}}
 .ia-mcp{flex:none;font:var(--fw-semibold) var(--fs-11) var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:var(--r-10);padding:0 var(--sp-6)}.ia-mcp.on{color:var(--ok);border-color:var(--ok)}.ia-mcp[hidden]{display:none}
 /* 1.735 : parcours enregistrés */
-.seg.tpnew .tpsv-open{grid-column:span 2} /* 1.737 : dans la grille des nouveaux parcours, sur deux largeurs */
+.seg.tpnew .tpsv-open{grid-column:span 1} /* 1.753 : une seule largeur, la place libérée va à Cannelure */
 .seg.tpnew .tpsv-open{position:relative;white-space:normal;text-align:center}.tpsv-open small{position:absolute;top:var(--sp-4);right:var(--sp-6);color:var(--muted);font-size:var(--fs-11)}
 #tpsvWin{width:min(440px,94vw)}.tpsv-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--sp-8);margin:var(--sp-8) 0}
 .tpsv-t{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);padding:var(--sp-10) var(--sp-6) var(--sp-8);border:1px solid var(--line);border-radius:var(--r-8);background:var(--raised);color:var(--ink);cursor:pointer;font:var(--fs-12-5) var(--f-ui);min-width:0}
@@ -909,3 +909,10 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .fwin-iv{width:780px;left:max(8px,calc(50vw - 390px));top:64px}.iv-body{display:grid;gap:var(--sp-10)}
 .iv-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--sp-14);align-items:start}
 .iv-form{display:grid;gap:var(--sp-8)}.iv-form>label:not(.chk),.iv-g label{display:grid;gap:var(--sp-3)}.iv-g{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8)}
+
+/* 1.753 : fondu du relief */
+.fwin-fd{width:560px;left:max(8px,calc(50vw - 280px));top:80px}.fd-body{display:grid;gap:var(--sp-10)}
+.fd-cols{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:var(--sp-12);align-items:start}.fd-form{display:grid;gap:var(--sp-8)}.fd-form label{display:grid;gap:var(--sp-3)}.fd-g{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8)}
+.fd-pv canvas{width:260px;height:200px}
+.fd-g .inl{display:flex;align-items:center;gap:var(--sp-6)}.fd-g .inl input{flex:1;min-width:0}
+#fdPick{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-5) var(--sp-10);font-weight:var(--fw-medium);min-height:28px;cursor:pointer}#fdPick:hover{border-color:var(--accent)}
