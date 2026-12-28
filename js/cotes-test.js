@@ -9,6 +9,10 @@
 const CPS = { mod: null, busy: false, sig: new Map(), bad: new Set(), lab: [], sel: null, pick: [], msg: '' };
 async function cpLoad() { if (CPS.mod) return CPS.mod; const base = new URL('lib/esquisse/', location.href), m = await import(new URL('copo_esquisse.js', base).href);
   await m.default({ module_or_path: new URL('copo_esquisse_bg.wasm', base) }); CPS.mod = m; return m; }
+// origines comme points de cote et de contrainte : { k: 'org', o: id d'une origine de travail, ou null pour l'origine X0 Y0 }
+const cpOrgPos = o => { const O = originOf(S.stock); if (!o) return O; const w = orgList(S.stock).find(x => x.id === o); return w ? [O[0] + (+w.dx || 0), O[1] + (+w.dy || 0)] : null; };
+const _cpSnapRefOf = snapRefOf; window.snapRefOf = function (m) { if (m && m.k === 'org' && m.p) { const O = originOf(S.stock); if (hyp(m.p, O) < 1e-6) return { k: 'org', o: null }; const w = orgList(S.stock).find(x => hyp(m.p, [O[0] + (+x.dx || 0), O[1] + (+x.dy || 0)]) < 1e-6); if (w) return { k: 'org', o: w.id }; } return _cpSnapRefOf.apply(this, arguments); };
+const _cpRefPt = refPt; window.refPt = function (r) { if (r && r.k === 'org') return cpOrgPos(r.o); return _cpRefPt.apply(this, arguments); };
 const cpCons = () => { S.meta = S.meta || {}; if (!Array.isArray(S.meta.cons)) S.meta.cons = []; return S.meta.cons; };
 const CP_T = { hor: ['Horizontal', 'H', 'Clic sur une ligne droite'], ver: ['Vertical', 'V', 'Clic sur une ligne droite'], par: ['Parallèle', '∥', 'Clic sur une ligne · clic sur une autre ligne'],
   perp: ['Perpendiculaire', '⊥', 'Clic sur une ligne · clic sur une autre ligne'], eq: ['Égal', '=', 'Clic sur deux lignes (même longueur) ou deux cercles (même diamètre)'],
@@ -41,7 +45,7 @@ function cpBuild(fixed, keepRef, hold) { const it = cpItems(), def = cpDeform(it
     else { m.anchor = P([s.nodes[0].x, s.nodes[0].y], fx); }
     M.set(sid, m); return m; };
   const derived = (m, q) => { const A = sk.points[m.anchor].pos; if (Math.hypot(q[0] - A[0], q[1] - A[1]) < 1e-9) return m.anchor; const h = P(q, m.fx); if (!m.fx) { K('distance_x', { p: m.anchor, q: h, value: Math.abs(q[0] - A[0]) }); K('distance_y', { p: m.anchor, q: h, value: Math.abs(q[1] - A[1]) }); } return h; };
-  const point = r => { if (!r) return null; if (r.k === 'x') { const q = refPt(r); if (!q) return null; const i = P(q), a = line(r.l1), b = line(r.l2); if (a == null || b == null) return null; K('point_on_curve', { p: i, c: a }); K('point_on_curve', { p: i, c: b }); return i; }
+  const point = r => { if (!r) return null; if (r.k === 'org') { const q = cpOrgPos(r.o); return q ? P(q, true) : null; } if (r.k === 'x') { const q = refPt(r); if (!q) return null; const i = P(q), a = line(r.l1), b = line(r.l2); if (a == null || b == null) return null; K('point_on_curve', { p: i, c: a }); K('point_on_curve', { p: i, c: b }); return i; }
     const m = shape(r.sid); if (!m) return null; const q = refPt(r); if (!q) return null;
     if (m.kind === 'poly') { if (r.k === 'end') return m.pts[r.i]; if (r.k === 'mid') { const i = P(q); K('midpoint', { p: i, l: m.lines[r.g] }); return i; } if (r.k === 'on') { const g = Math.min(nseg(m.s) - 1, Math.floor(r.u)), i = P(q); K('point_on_curve', { p: i, c: m.lines[g] }); return i; } }
     if (m.kind === 'circle' && r.k === 'cen') return m.anchor;
@@ -83,17 +87,21 @@ function cpSolve(fixed, keepRef, hold) { if (!CPS.mod) return { ok: true, moved:
   return { ok: true, moved: cpApply(B, r.sketch) }; }
 const cpSigOf = s => s.nodes.map(n => n.x.toFixed(6) + ',' + n.y.toFixed(6) + (n.b || '') + (n.i || '') + (n.o || '')).join(';');
 function cpInvolved() { const it = cpItems(), ids = new Set(); for (const o of [...it.dims, ...it.cons]) for (const r of cpRefsOf(o)) if (r && r.sid) ids.add(r.sid); return ids; }
-function cpSnapSig() { CPS.sig.clear(); for (const id of cpInvolved()) { const s = shapeById(id); if (s) CPS.sig.set(id, { sig: cpSigOf(s), pos: s.nodes.map(n => [n.x, n.y]) }); } }
+const cpOrgSig = () => JSON.stringify([originOf(S.stock), orgList(S.stock).map(o => [o.id, +o.dx || 0, +o.dy || 0])]);
+function cpSnapSig() { CPS.orgSig = cpOrgSig(); CPS.sig.clear(); for (const id of cpInvolved()) { const s = shapeById(id); if (s) CPS.sig.set(id, { sig: cpSigOf(s), pos: s.nodes.map(n => [n.x, n.y]) }); } }
 // un changement voulu (valeur, contrainte) : on essaie de garder en place le vecteur « de départ », puis sans
-function cpRun(item) { CPS.busy = true; try { // d'abord : ce que l'élément ne vise pas reste en place, et son 1er point ; puis le 1er point seul ; puis rien
-    const refs = item ? cpRefsOf(item).filter(r => r && r.sid) : [], mine = new Set(refs.map(r => r.sid)), others = new Set([...cpInvolved()].filter(id => !mine.has(id))), k0 = refs.find(r => r.k !== 'seg' && r.k !== 'arc' && r.k !== 'shape');
+function cpRun(item) { if (!CPS.mod) { cpLoad().then(() => { if (!cpRun(item) && item && CP_T[item.t]) { const i = cpCons().indexOf(item); if (i >= 0) cpCons().splice(i, 1); draw(); } }); return true; } // solveur pas encore chargé : on attend
+  CPS.busy = true; try { // d'abord : ce que l'élément ne vise pas reste en place, et son 1er point ; puis le 1er point seul ; puis rien
+    const refs = item ? cpRefsOf(item).filter(r => r && r.sid) : [], mine = new Set(refs.map(r => r.sid)), others = new Set([...cpInvolved()].filter(id => !mine.has(id))), hasOrg = item && cpRefsOf(item).some(r => r && r.k === 'org'), k0 = hasOrg ? null : refs.find(r => r.k !== 'seg' && r.k !== 'arc' && r.k !== 'shape'); // accroché à une origine : c'est le vecteur qui bouge
     const t = item && item.t, hold = t === 'h' ? 'y' : t === 'v' ? 'x' : null, first = refs.length && mine.size > 1 ? new Set([...others, refs[0].sid]) : null, tries = [...(first ? [[first, null]] : []), [others, k0], [new Set(), k0], [others, null], [new Set(), null]];
     let res = null; for (const [fx, kr, hd] of [...(hold ? tries.map(x => [...x, hold]) : []), ...tries]) { res = cpSolve(fx, kr, hd); if (res.ok) break; }
     if (!res.ok) { CPS.bad = res.bad || new Set(); toast(tr('Impossible à tenir : cette cote ou contrainte contredit les autres (en rouge).')); draw(); return false; }
     CPS.bad.clear(); dimsSync(); cpSnapSig(); commit(); renderSel(); draw(); return true; } finally { CPS.busy = false; } }
 // ----- crochets : enregistrement (commit), retour en arrière (restore), dessin (render), clic de l'outil Cote (dimClick), panneau (dimUi)
-const _cpCommit = commit; window.commit = function (rc) { if (S.meta && Array.isArray(S.meta.cons) && S.meta.cons.length) S.meta.cons = S.meta.cons.filter(c => (c.r || []).every(r => r && shapeById(r.sid))); /* vecteur supprimé : ses contraintes partent avec lui */
+const _cpCommit = commit; window.commit = function (rc) { if (S.meta && Array.isArray(S.meta.cons) && S.meta.cons.length) S.meta.cons = S.meta.cons.filter(c => (c.r || []).every(r => r && (r.k === 'org' ? cpOrgPos(r.o) : shapeById(r.sid)))); /* vecteur supprimé : ses contraintes partent avec lui */
   if (!CPS.busy && CPS.mod) { const changed = new Set(); for (const [id, sg] of CPS.sig) { const s = shapeById(id); if (s && cpSigOf(s) !== sg.sig) changed.add(id); }
+    const orgMoved = CPS.orgSig && CPS.orgSig !== cpOrgSig() && cpItems().dims.concat(cpCons()).some(o => cpRefsOf(o).some(r => r && r.k === 'org')); // origine déplacée : ce qui y est accroché suit
+    if (orgMoved && !changed.size) { CPS.busy = true; try { const res = cpSolve(new Set()); CPS.bad = res.ok ? new Set() : (res.bad || new Set()); if (res.ok) dimsSync(); } finally { CPS.busy = false; } }
     if (changed.size) { CPS.busy = true; try { dimsSync(); for (const d of S.dims) if (d.pilot && cpRefsOf(d).some(r => r && changed.has(r.sid))) d.val = cpMeasure(d); // vecteur déplacé d'un bloc : il reste où on l'a mis ; nœuds édités d'un vecteur contraint : ces nœuds-là restent, les autres suivent les contraintes ; sinon les contraintes l'emportent
       const whole = new Set(), moved = [], def = cpDeform(cpItems()); for (const id of changed) { const s = shapeById(id), old = CPS.sig.get(id).pos, mv = s.nodes.length === old.length ? s.nodes.map((n, i) => Math.hypot(n.x - old[i][0], n.y - old[i][1]) > 1e-9 ? i : -1).filter(i => i >= 0) : null;
         if (cpKind(s) === 'poly' && def.has(id) && mv && mv.length < s.nodes.length) mv.forEach(i => moved.push({ sid: id, k: 'end', i, moved: true })); else whole.add(id); }
@@ -145,7 +153,7 @@ const _cpDimUi = dimUi; window.dimUi = function () { _cpDimUi.apply(this, argume
   else D.innerHTML = '<p class="hint">' + escHtml(tr('Cliquez sur une cote pour la sélectionner : tapez sa valeur, la géométrie suit.')) + '</p>';
   const c = cpCons().find(x => x.id === CPS.sel), Sl = $('#cpSel');
   Sl.innerHTML = c ? '<div class="cprow"><span>' + escHtml(tr('Contrainte sélectionnée')) + ' : <b>' + escHtml(tr(CP_T[c.t][0])) + '</b></span><button type="button" id="cpDelC">' + escHtml(tr('Supprimer')) + '</button></div>' : S.ui.conT ? '<p class="hint">' + escHtml(tr(CP_T[S.ui.conT][2])) + (CPS.pick.length ? ' (' + CPS.pick.length + '/' + CP_PICK[S.ui.conT].length + ')' : '') + '. ' + escHtml(tr('Échap : annuler.')) + '</p>' : cpCons().length ? '<p class="hint">' + escHtml(trf('{n} contrainte(s). Cliquez sur un symbole pour le sélectionner.', { n: cpCons().length })) + '</p>' : '';
-  if (cpCons().length || S.dims.some(x => x.pilot)) cpLoad().then(() => { if (!CPS.sig.size) cpSnapSig(); }); };
+  cpLoad().then(() => { if (!CPS.sig.size) cpSnapSig(); }); }; // l'outil Cote ouvert : le solveur se charge (une fois)
 // touches : Échap annule le choix en cours, Suppr enlève la contrainte sélectionnée
 document.addEventListener('keydown', e => { if (S.ui.tool !== 'dim' || (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) return;
   if (e.key === 'Escape' && (S.ui.conT || CPS.pick.length)) { e.stopPropagation(); e.preventDefault(); if (CPS.pick.length) CPS.pick = []; else S.ui.conT = null; dimUi(); draw(); }
@@ -167,8 +175,8 @@ function scExportSketch(shapes) { const sk = { points: [{ id: 'origin', pos: [0,
       const A = segArcOf(G); if (A) { const ci = P([A.x, A.y]); cenP.get(s.id)[g] = ci; segC.get(s.id)[g] = C(A.sw > 0 ? { type: 'arc', c: ci, a, b, construction: cons } : { type: 'arc', c: ci, a: b, b: a, construction: cons }); continue; }
       approx++; let q = a; for (let j = 1; j <= 8; j++) { const w = j === 8 ? b : P(bez(G, j / 8)); const l = C({ type: 'line', a: q, b: w, construction: cons }); if (j === 1) segC.get(s.id)[g] = l; q = w; } } }
   { const seen = new Map(); for (const s of shapes) nodeP.get(s.id).forEach((i, j, A) => { if (s.closed || (j && j !== A.length - 1)) { if (!seen.has(sk.points[i].pos[0].toFixed(6) + ',' + sk.points[i].pos[1].toFixed(6))) seen.set(sk.points[i].pos[0].toFixed(6) + ',' + sk.points[i].pos[1].toFixed(6), { sid: s.id, i }); return; } const q = sk.points[i].pos, k = q[0].toFixed(6) + ',' + q[1].toFixed(6), o = seen.get(k); if (o && o.sid !== s.id) K('coincident', { p: o.i, q: i }); else if (!o) seen.set(k, { sid: s.id, i }); }); } // bout d'un vecteur ouvert posé sur un nœud d'un autre vecteur : coïncidence
-  const ids = new Set(shapes.map(s => s.id)), ok = r => r && (r.k === 'x' ? ids.has(r.l1.sid) && ids.has(r.l2.sid) : ids.has(r.sid));
-  const pt = r => { if (!ok(r)) return null; if (r.k === 'end') return nodeP.get(r.sid)[r.i]; if (r.k === 'cen') return cenP.get(r.sid)[r.g]; if (r.k === 'mid' || r.k === 'on') { const q = refPt(r); if (!q) return null; const i = P(q), l = segC.get(r.sid)[r.k === 'mid' ? r.g : Math.floor(r.u)]; K(r.k === 'mid' ? 'midpoint' : 'point_on_curve', r.k === 'mid' ? { p: i, l } : { p: i, c: l }); return i; } return null; };
+  const ids = new Set(shapes.map(s => s.id)), ok = r => r && (r.k === 'org' ? !!cpOrgPos(r.o) : r.k === 'x' ? ids.has(r.l1.sid) && ids.has(r.l2.sid) : ids.has(r.sid));
+  const pt = r => { if (!ok(r)) return null; if (r.k === 'org') { if (!r.o) return 0; const i = P(cpOrgPos(r.o)); K('fix', { p: i }); return i; } if (r.k === 'end') return nodeP.get(r.sid)[r.i]; if (r.k === 'cen') return cenP.get(r.sid)[r.g]; if (r.k === 'mid' || r.k === 'on') { const q = refPt(r); if (!q) return null; const i = P(q), l = segC.get(r.sid)[r.k === 'mid' ? r.g : Math.floor(r.u)]; K(r.k === 'mid' ? 'midpoint' : 'point_on_curve', r.k === 'mid' ? { p: i, l } : { p: i, c: l }); return i; } return null; };
   const cv = r => ok(r) && r.g != null ? segC.get(r.sid)[r.g] : null;
   let dn = 1; for (const d of S.dims) { const t = d.t || 'al', drv = !d.pilot, ex = { ...(drv ? { driven: true } : {}), ...(d.scParam ? { param: d.scParam.name } : {}) }; if (d.scParam) params.push({ name: d.scParam.name, expr: d.scParam.expr, unit: t === 'ang' ? 'deg' : 'mm', model: true });
     if (t === 'al' || t === 'h' || t === 'v') { const a = pt(d.ra), b = pt(d.rb); if (a == null || b == null) continue; K(t === 'h' ? 'distance_x' : t === 'v' ? 'distance_y' : 'distance', { p: a, q: b, value: d.pilot && d.val != null ? d.val : cpMeasure(d) }, ex); }
@@ -178,13 +186,15 @@ function scExportSketch(shapes) { const sk = { points: [{ id: 'origin', pos: [0,
   for (const c of cpCons()) { const R = c.r || []; if (c.t === 'fix') { if (ok(R[0])) for (const i of nodeP.get(R[0].sid)) K('fix', { p: i }); continue; }
     if (c.t === 'hor' || c.t === 'ver') { const l = cv(R[0]); if (l != null) K(MAPT[c.t], { l }); } else if (c.t === 'coin') { const a = pt(R[0]), b = pt(R[1]); if (a != null && b != null) K('coincident', { p: a, q: b }); } else { const a = cv(R[0]), b = cv(R[1]); if (a != null && b != null) K(MAPT[c.t], { a, b }); } }
   for (const x of (S.meta.scx || [])) { const f = {}; let good = true; for (const [k, r] of Object.entries(x.refs)) { const v = r.free ? P(r.free) : r.pt ? pt(r.pt) : cv(r.cv); if (v == null) { good = false; break; } f[k] = v; } if (good) K(x.type, { ...f, ...x.rest }); }
+  // repère : l'origine X0 Y0 de COPO devient l'origine de l'esquisse SolidCraft
+  const O = originOf(S.stock); sk.points.forEach((p, i) => { if (i) p.pos = [p.pos[0] - O[0], p.pos[1] - O[1]]; });
   return { sk, params, approx }; }
 function scExport() { const sel = S.shapes.filter(s => S.sel.has(s.id)), shapes = sel.length ? sel : S.shapes.filter(s => { const L = S.layers.find(l => l.id === s.layer); return !L || L.visible !== false; }); if (!shapes.length) return toast(tr('Rien à exporter : le dessin est vide.'));
   const o = scExportSketch(shapes), name = projBase() || 'copo', doc = { format: 'solidcraft/40', name, units: 'mm', params: o.params, next_id: 2, features: [{ id: 1, name: tr('Esquisse') + ' COPO', suppressed: false, type: 'sketch', plane: { type: 'origin', name: 'XY' }, sketch: o.sk }] };
   saveFile(fnSafe(name) + '.solidcraft', new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }), 'JSON');
   if (o.approx) toast(trf('{n} courbe(s) de Bézier approchée(s) par des segments.', { n: o.approx })); }
 // import : chaque esquisse devient des vecteurs (un par contour), ses cotes des cotes pilotantes, ses cotes « driven » des cotes de mesure, ses contraintes des contraintes
-function scImportSketch(sk, name, params) { const P = sk.points.map(p => p.pos), n = P.length, par = new Map((params || []).map(p => [p.name, p]));
+function scImportSketch(sk, name, params) { const O0 = originOf(S.stock), P = sk.points.map(p => [p.pos[0] + O0[0], p.pos[1] + O0[1]]), n = P.length, par = new Map((params || []).map(p => [p.name, p]));
   // points confondus (coïncidence, ou même position) : une seule identité
   const U = [...Array(n).keys()], f = i => U[i] === i ? i : (U[i] = f(U[i])), un = (a, b) => { a = f(a); b = f(b); if (a !== b) U[b] = a; };
   for (const k of sk.constraints) if (k.type === 'coincident') un(k.p, k.q); { const key = new Map(); P.forEach((q, i) => { const s = q[0].toFixed(6) + ',' + q[1].toFixed(6); if (key.has(s)) un(key.get(s), i); else key.set(s, i); }); }
@@ -203,7 +213,7 @@ function scImportSketch(sk, name, params) { const P = sk.points.map(p => p.pos),
     out.push(refresh({ id: sid, nodes, closed, layer: layerOf(cons) })); }
   sk.curves.forEach((c, ci) => { if (c.type !== 'circle') return; const sid = uid(); out.push(refresh({ id: sid, nodes: ellipseNodes(P[c.c], c.r, c.r), closed: true, layer: layerOf(!!c.construction) })); curveAt.set(ci, { sid, g: 0 }); cenAt.set(f(c.c), cenAt.get(f(c.c)) || { sid, g: 0 }); });
   S.shapes.push(...out);
-  const ptRef = i => { const r = f(i), nA = nodeAt.get(r); if (nA) return { sid: nA.sid, k: 'end', i: nA.i }; const c = cenAt.get(r); if (c) return { sid: c.sid, k: 'cen', g: c.g }; return null; };
+  const ptRef = i => { const r = f(i); if (r === f(0) && sk.points[0] && sk.points[0].id === 'origin') { const nA0 = nodeAt.get(r); if (!nA0 && !cenAt.get(r)) return { k: 'org', o: null }; } const nA = nodeAt.get(r); if (nA) return { sid: nA.sid, k: 'end', i: nA.i }; const c = cenAt.get(r); if (c) return { sid: c.sid, k: 'cen', g: c.g }; return null; };
   const segRef = (ci, k) => { const c = curveAt.get(ci); return c ? { sid: c.sid, g: c.g, k: k || (sk.curves[ci].type === 'line' ? 'seg' : 'arc') } : null; };
   const BACK = { horizontal: 'hor', vertical: 'ver', parallel: 'par', perpendicular: 'perp', equal: 'eq', concentric: 'conc', tangent: 'tan' }, kept = [], extra = S.meta.scx = S.meta.scx || [];
   let nd = 0, nc = 0, nx = 0, fixedS = new Set(); const lost = [];
@@ -211,7 +221,7 @@ function scImportSketch(sk, name, params) { const P = sk.points.map(p => p.pos),
     if (k.type === 'length' && sk.curves[k.l] && sk.curves[k.l].type === 'line') { k = { ...k, type: 'distance', p: sk.curves[k.l].a, q: sk.curves[k.l].b }; }
     if (['distance', 'distance_x', 'distance_y'].includes(k.type)) { const ra = ptRef(k.p), rb = ptRef(k.q); if (ra && rb) { const t = k.type === 'distance' ? 'al' : k.type === 'distance_x' ? 'h' : 'v', a = refPt(ra), b = refPt(rb); if (a && b) { const d = { id: uid(), t, a, b, ra, rb, off: -6, ...(k.driven ? {} : { pilot: true, val: k.value }), ...(scParam ? { scParam } : {}) }; S.dims.push(d); nd++; continue; } } }
     if (k.type === 'radius' || k.type === 'diameter') { const rs = segRef(k.c); if (rs) { const A = arcRefOf(rs); if (A) { S.dims.push({ id: uid(), t: k.type === 'radius' ? 'rad' : 'dia', c: A.c, r: A.r, dp: [A.r * 1.4, A.r * 1.4], rs: { sid: rs.sid, g: rs.g }, ...(k.driven ? {} : { pilot: true, val: k.value }), ...(scParam ? { scParam } : {}) }); nd++; continue; } } }
-    if (k.type === 'coincident') continue; // déjà tenue : les points sont confondus
+    if (k.type === 'coincident') { const o = k.p === 0 ? k.q : k.q === 0 ? k.p : null; if (o != null && sk.points[0] && sk.points[0].id === 'origin') { const nA = nodeAt.get(f(o)), cA = cenAt.get(f(o)), r = nA ? { sid: nA.sid, k: 'end', i: nA.i } : cA ? { sid: cA.sid, k: 'cen', g: cA.g } : null; if (r) { cpCons().push({ id: uid(), t: 'coin', r: [r, { k: 'org', o: null }] }); nc++; } } continue; } // entre deux points de l'esquisse : déjà tenue (points confondus) ; avec l'origine : contrainte
     if (BACK[k.type]) { const a = segRef(k.l != null ? k.l : k.a), b = k.b != null ? segRef(k.b) : null; if (a && (k.l != null || b)) { cpCons().push({ id: uid(), t: BACK[k.type], r: b ? [a, b] : [a] }); nc++; continue; } }
     if (k.type === 'fix') { const r = ptRef(k.p); if (r && !fixedS.has(r.sid)) { fixedS.add(r.sid); cpCons().push({ id: uid(), t: 'fix', r: [{ sid: r.sid, k: 'shape' }] }); nc++; } continue; }
     // le reste : gardé tel quel pour l'aller-retour
