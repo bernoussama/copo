@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T12:51:45+01:00","m":"retrait du mode esquisse de la version test (issue 108)","v":"1.761","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.761"},
+{"d":"2026-12-28T13:11:14+01:00","m":"cotes pilotantes et contraintes sur les vecteurs (version test, issue 108)","v":"1.762","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.762"},
+{"d":"2026-12-28T12:51:45+01:00","m":"retrait du mode esquisse de la version test (issue 108)","v":"1.761","u":"https://github.com/gbulleryahen-hash/copo/commit/fa4ca9aa4d4c"},
 {"d":"2026-12-28T12:36:11+01:00","m":"esquisse (version test), accès depuis Dessin › Créer, le menu Dessin et le double-clic","v":"1.760","u":"https://github.com/gbulleryahen-hash/copo/commit/8510171c8fd0"},
 {"d":"2026-12-28T11:20:53+01:00","m":"esquisse paramétrique (version test), variables vers SolidCraft, anglais et allemand, glisser une courbe","v":"1.759","u":"https://github.com/gbulleryahen-hash/copo/commit/b1a3ac3bf72d"},
 {"d":"2026-12-28T11:02:42+01:00","m":"Esquisse paramétrique (issue 108), étape 3 dans la version test seulement","u":"https://github.com/gbulleryahen-hash/copo/commit/88df9f420f06"},
