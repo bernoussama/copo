@@ -17,9 +17,7 @@ rep('      <b>COPO</b>\n', '      <b>COPO</b>\n<span class="testbadge" title="Ve
 rep('<script src="lang/en.js', '<script src="js/version-test.js"></script>\n<script src="lang/en.js'); // un fichier : la règle de sécurité (CSP) refuse les scripts écrits dans la page
 for (const [a, b] of Object.entries(TEST_FILES)) rep('src="' + a + '?', 'src="' + b + '?');
 // essais réservés à la version test (scripts en plus, entrées de menu en plus)
-const TEST_EXTRA = [ // issue 108 : solveur d'esquisse de SolidCraft (lib/esquisse/, compilé par la CI)
-  { after: '<button data-act="pcbOpen">Circuit imprimé (Gerber)…</button>', html: '<button data-act="esqOpen">Esquisse paramétrique (essai)…</button>' },
-  { after: '</body>', before: true, html: '<script src="js/esquisse-test.js"></script>\n' }];
+const TEST_EXTRA = []; // { after: '</body>', before: true, html: '<script src="js/essai.js"></script>\n' } ; le solveur de SolidCraft (issue 108) reste dans lib/esquisse/
 for (const x of TEST_EXTRA) rep(x.after, x.before ? x.html + x.after : x.after + x.html);
 fs.writeFileSync(path.join(R, 'test.html'), s);
 console.log('test.html écrit');
