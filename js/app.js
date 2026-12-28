@@ -824,7 +824,7 @@ function cmRelief(in3d) {
 function cm2D(e) {
   const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, p = [wx(X), wy(Y)];
   const h = hitShape(p) || hitSelInside(p);
-  if (h) { if (!S.sel.has(h.id)) { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel) { S.relSel = null; relPanel(); } S.sel.clear(); groupIds(h).forEach(id => S.sel.add(id)); renderSel(); dRefresh(); draw(); } const [t, L] = cmVector(false); cmOpen(L, e.clientX, e.clientY, t); return; }
+  if (h) { if (!S.sel.has(h.id)) { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel) { S.relSel = null; relPanel(); } S.sel.clear(); groupIds(h).forEach(id => S.sel.add(id)); renderSel(); dRefresh(); draw(); } const [t, L] = cmVector(false); cmOpen(L.concat(['-'], orgCmItems(p)), e.clientX, e.clientY, t); return; }
   const hi = imgHit(p); if (hi) { if (S.imgSel !== hi.id) selectImg(hi.id); const c = cmImage(); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
   const hr = relHit(p); if (hr) { if (relCmPick(hr.id, e)) return; const c = cmRelief(false); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
   const hl = hitLocked(p); if (hl) { const nL = S.shapes.filter(x => x.locked).length; cmOpen([{ label: 'Déverrouiller', ico: 'lock', fn: () => vecLock([hl], false) }, { label: trf('Déverrouiller tous les vecteurs ({n})', { n: nL }), fn: () => vecLock(S.shapes.filter(x => x.locked), false), off: nL < 2 }], e.clientX, e.clientY, tr('Vecteur verrouillé')); return; }

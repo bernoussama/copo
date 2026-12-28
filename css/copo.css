@@ -916,3 +916,10 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .fd-pv canvas{width:260px;height:200px}
 .fd-g .inl{display:flex;align-items:center;gap:var(--sp-6)}.fd-g .inl input{flex:1;min-width:0}
 #fdPick{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-5) var(--sp-10);font-weight:var(--fw-medium);min-height:28px;cursor:pointer}#fdPick:hover{border-color:var(--accent)}
+
+/* 1.756 : placement des origines */
+.orgtools{display:flex;align-items:center;gap:var(--sp-8);flex-basis:100%;margin-top:var(--sp-3)}
+.ogrid.ogsm{grid-template-columns:repeat(3,14px);grid-template-rows:repeat(3,14px);padding:var(--sp-3)}
+.ogrid.ogsm button[aria-pressed="true"]{background:var(--accent)}
+.orgtools .olink{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-12)}.orgtools .olkinfo{font-size:var(--fs-11)}
+.orgtools .olink input{width:auto;margin:0}.orgtools .olink{white-space:nowrap}

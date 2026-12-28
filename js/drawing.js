@@ -180,7 +180,7 @@ function snap(p, excl, opt) {
   const consider = (q, k, ref) => { if (!dimM && SNAP_KEY[k] && S.ui[SNAP_KEY[k]] === false) return; const d = hyp(q, p) + pen0[k] / S.view.s; if (d < bd) { bd = d; best = { p: q, k, ref: ref || null }; } };
   if (S.ui.snapStock) for (const q of stockPts()) consider(q, 'stk');
   if (S.ui.snapStock) { const w = S.stock.w, h = S.stock.h, gs = S.ui.snapGrid ? S.ui.gridStep : 0, gr = v => gs ? Math.round(v / gs) * gs : v, cx = Math.max(0, Math.min(w, gr(p[0]))), cy = Math.max(0, Math.min(h, gr(p[1]))); for (const q of [[cx, 0], [cx, h], [0, cy], [w, cy]]) consider(q, 'stkL'); } // n'importe quel point des bords du brut (1.559)
-  if (S.ui.snapVert || S.ui.snapStock || S.ui.snapGuide !== false) consider(originOf(S.stock), 'org'); // l'origine (X0 Y0) est toujours un point d'accroche
+  if (S.ui.snapVert || S.ui.snapStock || S.ui.snapGuide !== false) { const O = originOf(S.stock); consider(O, 'org'); for (const o of orgList(S.stock)) consider([O[0] + (+o.dx || 0), O[1] + (+o.dy || 0)], 'org'); } // l'origine (X0 Y0) et les origines O2… sont toujours des points d'accroche
   cenHint = [];
   if (S.ui.snapVert || dimM) {
     const C = getSnapCache();

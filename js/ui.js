@@ -35,6 +35,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button === 1 || t === 'pan' || spaceDown) { drag = { mode: 'pan', X, Y, ox: S.view.ox, oy: S.view.oy }; cv.style.cursor = 'grabbing'; return; }
   if (e.button !== 0) return;
   if (X < RB || Y < RB) { if (X < RB && Y < RB) return; const axis = Y < RB ? 'y' : 'x'; S.guides[axis].push(axis === 'x' ? p[0] : p[1]); guideLk(axis); drag = { mode: 'guide', axis, i: S.guides[axis].length - 1 }; draw(); return; }
+  if (ORGPICK) { orgPickAt(p); return; } /* 1.756 : point d'une origine de travail (avant les poignées de la sélection) */
   if (ENV) { const k = envHit(X, Y); if (k) { drag = { mode: 'env', k }; return; } } /* 1.751 : poignées de l'enveloppe */
   if (SCULPT) { if (scDown(p, e.shiftKey)) { drag = { mode: 'sculpt' }; return; } } /* 1.751 : sculpture au pinceau */
   if (t === 'select' && jtPick) { jtPickClick(p); return; }
@@ -171,7 +172,7 @@ let NE_HOV = null; cv.addEventListener('pointerleave', () => { NE_HOV = null; })
 cv.addEventListener('pointermove', e => {
   const [X, Y] = evPt(e); if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [X, Y]);
   if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const s = Math.max(0.05, Math.min(200, pinch.s * d / pinch.d)); const wx0 = (pinch.c[0] - pinch.ox) / pinch.s, wy0 = (pinch.oy - pinch.c[1]) / pinch.s; S.view.s = s; S.view.ox = c[0] - wx0 * s; S.view.oy = c[1] + wy0 * s; draw(); return; }
-  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; if (ENV && D && D.mode === 'env') { envDrag(D.k, p); return; } if (ENV && !D) cv.style.cursor = envHit(X, Y) ? 'grab' : ''; if (SCULPT && (!D || D.mode === 'sculpt')) { SCULPT.hov = p; if (D) scMove(p); cv.style.cursor = 'none'; draw(); return; } // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
+  const p = [wx(X), wy(Y)], t = S.ui.tool, D = drag; NE_HOV = t === 'nodes' ? p : null; if (ORGPICK && !D) { snap(p); draw(); return; } if (ENV && D && D.mode === 'env') { envDrag(D.k, p); return; } if (ENV && !D) cv.style.cursor = envHit(X, Y) ? 'grab' : ''; if (SCULPT && (!D || D.mode === 'sculpt')) { SCULPT.hov = p; if (D) scMove(p); cv.style.cursor = 'none'; draw(); return; } // 1.613 : point sous la souris (raccourcis de l'outil Nœuds, comme Aspire)
   if (!D && t === 'text') txGhostReq(p);
   if (D) {
     if (D.mode === 'pan') { S.view.ox = D.ox + X - D.X; S.view.oy = D.oy + Y - D.Y; draw(); return; }
@@ -733,6 +734,7 @@ window.addEventListener('keydown', e => {
   if (k === 'Escape' && relVecPick) { relVecPick = null; relPanel(true); return; }
   if (k === 'Escape' && relSwPick) { relSwPick = null; relPanel(true); draw(); return; }
   if (k === 'Escape' && relClipPick) { act('relClipNo'); return; }
+  if (k === 'Escape' && ORGPICK) { ORGPICK = null; snapMark = null; draw(); toast(tr('Annulé.')); return; }
   if (k === 'Escape' && SCULPT) { scClose(); return; }
   if (k === 'Escape' && ENV) { envClose(); return; }
   if (k === 'Escape' && RELPICK) { relPickEnd(); toast(tr('Annulé.')); return; }
