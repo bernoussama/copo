@@ -7,7 +7,15 @@ const ESQ = { mod: null, ms: 0 };
 async function esqLoad() { if (ESQ.mod) return ESQ.mod; const t0 = performance.now(), base = new URL('lib/esquisse/', location.href);
   const m = await import(new URL('copo_esquisse.js', base).href); await m.default({ module_or_path: new URL('copo_esquisse_bg.wasm', base) }); ESQ.mod = m; ESQ.ms = performance.now() - t0; return m; }
 var SKM = null; // mode esquisse : { id, tool, sel: Set('p3', 'c1', 'k4'), st (état de l'outil), hov, drag, lab: [] }
-const SK_NAMES = { coincident: 'coïncidence', horizontal: 'horizontale', vertical: 'verticale', horizontal_points: 'points alignés horizontalement', vertical_points: 'points alignés verticalement', fix: 'point fixe', distance: 'distance', distance_x: 'distance en X', distance_y: 'distance en Y', length: 'longueur', radius: 'rayon', diameter: 'diamètre', equal: 'égalité', parallel: 'parallèles', perpendicular: 'perpendiculaires', tangent: 'tangence', midpoint: 'milieu', concentric: 'concentriques', point_line_distance: 'distance point-ligne', point_on_curve: 'point sur la courbe', angle: 'angle' };
+const SK_NAMES = { coincident: 'coïncidence', horizontal: 'horizontale', vertical: 'verticale', horizontal_points: 'points alignés horizontalement', vertical_points: 'points alignés verticalement', fix: 'point fixe', distance: 'distance', distance_x: 'distance en X', distance_y: 'distance en Y', length: 'longueur', radius: 'rayon', diameter: 'diamètre', equal: 'égalité', parallel: 'parallèles', perpendicular: 'perpendiculaires', tangent: 'tangence', midpoint: 'milieu', concentric: 'concentriques', point_line_distance: 'distance point-ligne', point_on_curve: 'point sur la courbe', angle: 'angle', symmetric: 'symétrie', collinear: 'alignées' };
+const skDeg = v => String(+(v * 180 / Math.PI).toFixed(3));
+// calcul simple pour les cotes : nombres, + − × ÷, parenthèses (rien d'autre n'est évalué)
+function skExpr(t) { const s = String(t).replace(/,/g, '.').replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/'); if (!s || !/^[-+*/().0-9]+$/.test(s)) return null; let i = 0;
+  const num = () => { const m = /^\d*\.?\d+(?:e[-+]?\d+)?/.exec(s.slice(i)) || /^\d+\.?/.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; return parseFloat(m[0]); };
+  const fac = () => { if (s[i] === '-') { i++; return -fac(); } if (s[i] === '+') { i++; return fac(); } if (s[i] === '(') { i++; const v = sum(); if (s[i++] !== ')') throw 0; return v; } return num(); };
+  const prod = () => { let v = fac(); while (s[i] === '*' || s[i] === '/') { const o = s[i++], w = fac(); v = o === '*' ? v * w : v / w; } return v; };
+  const sum = () => { let v = prod(); while (s[i] === '+' || s[i] === '-') { const o = s[i++], w = prod(); v = o === '+' ? v + w : v - w; } return v; };
+  try { const v = sum(); return i === s.length && isFinite(v) ? v : null; } catch (e) { return null; } }
 const SK_DIM = new Set(['distance', 'distance_x', 'distance_y', 'length', 'radius', 'diameter', 'point_line_distance', 'angle']);
 const skRec = () => SKM && (S.sketches || []).find(r => r.id === SKM.id);
 const skId = (sk, pre) => { sk.counters = sk.counters || {}; sk.counters[pre] = (sk.counters[pre] || 0) + 1; return pre + sk.counters[pre]; };
@@ -46,11 +54,37 @@ function skHit(X, Y) { const rec = skRec(); if (!rec) return null; const sk = re
     if (d < bd) { bd = d; best = 'c' + i; } });
   return best; }
 // un clic de tracé : point existant de l'esquisse sous le curseur (coïncidence par partage), sinon nouveau point accroché au dessin
-function skPick(sk, p, X, Y) { const h = skHit(X, Y); if (h && h[0] === 'p') return +h.slice(1); return skP(sk, snap(p)); }
+function skPick(sk, p, X, Y) { const h = skHit(X, Y); if (h && h[0] === 'p') return +h.slice(1);
+  if (h && h[0] === 'c' && !SKM.alt) { const ci = +h.slice(1), c = sk.curves[ci];
+    if (c.type === 'line') { const A = skPos(sk, c.a), B = skPos(sk, c.b), M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      if (Math.hypot(sx(M[0]) - X, sy(M[1]) - Y) < SKR + 2) { const i = skP(sk, M); skK(sk, 'midpoint', { p: i, l: ci }); return i; }
+      const d = [B[0] - A[0], B[1] - A[1]], L2 = d[0] * d[0] + d[1] * d[1] || 1, t = ((p[0] - A[0]) * d[0] + (p[1] - A[1]) * d[1]) / L2, i = skP(sk, [A[0] + t * d[0], A[1] + t * d[1]]); skK(sk, 'point_on_curve', { p: i, c: ci }); return i; }
+    const C = skPos(sk, c.c), r = c.type === 'circle' ? c.r : Math.hypot(skPos(sk, c.a)[0] - C[0], skPos(sk, c.a)[1] - C[1]), g = Math.atan2(p[1] - C[1], p[0] - C[0]), i = skP(sk, [C[0] + r * Math.cos(g), C[1] + r * Math.sin(g)]); skK(sk, 'point_on_curve', { p: i, c: ci }); return i; }
+  return skP(sk, snap(p)); }
+// ----- oblong (deux centres puis un point du bord) et congé (sur un coin de deux lignes)
+function skSlot(sk, c1, c2, r) { const d = [c2[0] - c1[0], c2[1] - c1[1]], L = Math.hypot(d[0], d[1]); if (L < 1e-6 || r < 1e-6) return; const n = [-d[1] / L * r, d[0] / L * r];
+  const C1 = skP(sk, c1), C2 = skP(sk, c2), P1 = skP(sk, [c1[0] - n[0], c1[1] - n[1]]), P2 = skP(sk, [c2[0] - n[0], c2[1] - n[1]]), P3 = skP(sk, [c2[0] + n[0], c2[1] + n[1]]), P4 = skP(sk, [c1[0] + n[0], c1[1] + n[1]]);
+  const l0 = skC(sk, { type: 'line', a: P1, b: P2 }), a2 = skC(sk, { type: 'arc', c: C2, a: P2, b: P3 }), l1 = skC(sk, { type: 'line', a: P3, b: P4 }), a1 = skC(sk, { type: 'arc', c: C1, a: P4, b: P1 });
+  skK(sk, 'tangent', { a: l0, b: a2 }); skK(sk, 'tangent', { a: a2, b: l1 }); skK(sk, 'tangent', { a: l1, b: a1 }); skK(sk, 'tangent', { a: a1, b: l0 }); skK(sk, 'equal', { a: a1, b: a2 });
+  if (!SKM.alt) skHV(sk, l0); }
+function skFillet(sk, pi, r) { const L = sk.curves.map((c, i) => [c, i]).filter(([c]) => c.type === 'line' && !c.construction && (c.a === pi || c.b === pi)); if (L.length !== 2) return 'il faut un coin où se rejoignent exactement deux lignes';
+  const P = skPos(sk, pi), far = ([c]) => skPos(sk, c.a === pi ? c.b : c.a), A = far(L[0]), B = far(L[1]), u = [A[0] - P[0], A[1] - P[1]], v = [B[0] - P[0], B[1] - P[1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
+  const cs = (u[0] * v[0] + u[1] * v[1]) / (lu * lv), th = Math.acos(Math.max(-1, Math.min(1, cs))); if (th < 1e-3 || th > Math.PI - 1e-3) return 'les deux lignes sont alignées';
+  const t = r / Math.tan(th / 2); if (t >= lu || t >= lv) return 'rayon trop grand pour ces lignes';
+  const T1 = [P[0] + u[0] / lu * t, P[1] + u[1] / lu * t], T2 = [P[0] + v[0] / lv * t, P[1] + v[1] / lv * t], bis = [u[0] / lu + v[0] / lv, u[1] / lu + v[1] / lv], lb = Math.hypot(...bis), h = r / Math.sin(th / 2), Cc = [P[0] + bis[0] / lb * h, P[1] + bis[1] / lb * h];
+  const i1 = skP(sk, T1), i2 = skP(sk, T2), ic = skP(sk, Cc); for (const [[c], j] of [[L[0], i1], [L[1], i2]]) { if (c.a === pi) c.a = j; else c.b = j; }
+  const cr = (T1[0] - Cc[0]) * (T2[1] - Cc[1]) - (T1[1] - Cc[1]) * (T2[0] - Cc[0]), arc = skC(sk, cr > 0 ? { type: 'arc', c: ic, a: i1, b: i2 } : { type: 'arc', c: ic, a: i2, b: i1 });
+  skK(sk, 'tangent', { a: L[0][1], b: arc }); skK(sk, 'tangent', { a: L[1][1], b: arc }); skK(sk, 'radius', { c: arc, value: r });
+  // l'ancien coin reste un point virtuel, à l'intersection des deux lignes : ses cotes tiennent toujours
+  skK(sk, 'point_on_curve', { p: pi, c: L[0][1] }); skK(sk, 'point_on_curve', { p: pi, c: L[1][1] }); return null; }
 function skHV(sk, l) { const c = sk.curves[l], A = skPos(sk, c.a), B = skPos(sk, c.b), a = Math.abs(Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI); if (a < 2.5 || a > 177.5) skK(sk, 'horizontal', { l }); else if (Math.abs(a - 90) < 2.5) skK(sk, 'vertical', { l }); }
 // ----- souris
 const HOOK = {
-  down(p, e, X, Y) { const rec = skRec(); if (!rec) return true; const t = SKM.tool, st = SKM.st;
+  down(p, e, X, Y) { const rec = skRec(); if (!rec) return true; const t = SKM.tool, st = SKM.st; SKM.alt = e.altKey;
+    if (t === 'slot') { if (!st.a) { st.a = snap(p); return true; } if (!st.b) { st.b = snap(p); return true; } const a = st.a, b = st.b, q = snap(p); SKM.st = {};
+      const d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...d) || 1, r = Math.abs((q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0]) / L; skChange(sk => skSlot(sk, a, b, r)); return true; }
+    if (t === 'fillet') { const h = skHit(X, Y); if (!h || h[0] !== 'p') { toast('Cliquez sur le coin à arrondir.'); return true; } const r = parseFloat(String($('#skFr').value).replace(',', '.')); if (!(r > 0)) return true; let why = null;
+      skChange(sk => { why = skFillet(sk, +h.slice(1), r); }, !!0) ; if (why) toast('Congé impossible : ' + why + '.'); return true; }
     if (t === 'sel') { const h = skHit(X, Y); if (!h) { if (!e.shiftKey) SKM.sel.clear(); skPanel(); draw(); return true; }
       if (e.shiftKey) { SKM.sel.has(h) ? SKM.sel.delete(h) : SKM.sel.add(h); } else if (!SKM.sel.has(h)) { SKM.sel.clear(); SKM.sel.add(h); }
       if (h[0] === 'p' && h !== 'p0') SKM.drag = { i: +h.slice(1), before: JSON.stringify(rec.sk), moved: false };
@@ -76,8 +110,8 @@ const HOOK = {
     if (k === 'Escape') { if (SKM.tool !== 'sel' && Object.keys(SKM.st).some(x => SKM.st[x] != null)) { SKM.st = {}; draw(); } else if (SKM.tool !== 'sel') skTool('sel'); else skExit(); return true; }
     if (k === 'Delete' || k === 'Backspace') { skDelete(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const T = { l: 'line', r: 'rect', c: 'circle', a: 'arc', p: 'pt', s: 'sel' }[k.toLowerCase()]; if (T && !e.shiftKey) { skTool(T); return true; }
-    const K = { h: 'horizontal', v: 'vertical', f: 'fix', d: 'distance', x: 'distance_x', y: 'distance_y', o: 'coincident', e: 'equal', t: 'tangent' }[k.toLowerCase()]; if (K && e.shiftKey) { skCon(K); return true; }
+    const T = { l: 'line', r: 'rect', c: 'circle', a: 'arc', p: 'pt', s: 'sel', o: 'slot', g: 'fillet' }[k.toLowerCase()]; if (T && !e.shiftKey) { skTool(T); return true; }
+    const K = { h: 'horizontal', v: 'vertical', f: 'fix', d: 'distance', x: 'distance_x', y: 'distance_y', o: 'coincident', e: 'equal', t: 'tangent', s: 'symmetric', a: 'angle', p: 'parallel', n: 'perpendicular', m: 'midpoint', c: 'point_on_curve' }[k.toLowerCase()]; if (K && e.shiftKey) { skCon(K); return true; }
     return false; },
   draw(C) { skDraw(C); } };
 // ----- dessin du mode esquisse
@@ -92,7 +126,7 @@ function skDraw(C) { const rec = skRec(); if (!rec) return; const sk = rec.sk, R
   sk.points.forEach((p, i) => { const q = P(i), on = SKM.sel.has('p' + i); ctx.fillStyle = on ? sel : i === 0 ? C.muted : base; ctx.fillRect(q[0] - 3, q[1] - 3, 6, 6); });
   // contraintes : symboles et cotes (repérables au clic)
   SKM.lab = []; ctx.font = '600 11px ' + C.mono; ctx.textBaseline = 'top';
-  const mid = l => { const c = sk.curves[l], a = P(c.a), b = P(c.b); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, tag = (i, x, y, txt, dim) => { const w = ctx.measureText(txt).width + 6, on = SKM.sel.has('k' + i), bad = R && R.failing && R.failing.includes(sk.constraints[i].id); ctx.fillStyle = on ? sel : bad ? '#e5484d' : dim ? 'rgba(20,24,32,.85)' : 'rgba(20,24,32,.6)'; ctx.fillRect(x, y, w, 15); ctx.fillStyle = '#fff'; ctx.fillText(txt, x + 3, y + 2); SKM.lab.push({ i, x, y, w, h: 15 }); };
+  const mid = l => { const c = sk.curves[l], a = P(c.a), b = P(c.b); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, tag = (i, x, y, txt, dim) => { if (!dim && SKM.noGlyph) return; const w = ctx.measureText(txt).width + 6, on = SKM.sel.has('k' + i), bad = R && R.failing && R.failing.includes(sk.constraints[i].id); ctx.fillStyle = on ? sel : bad ? '#e5484d' : dim ? 'rgba(20,24,32,.85)' : 'rgba(20,24,32,.6)'; ctx.fillRect(x, y, w, 15); ctx.fillStyle = '#fff'; ctx.fillText(txt, x + 3, y + 2); SKM.lab.push({ i, x, y, w, h: 15 }); };
   const used = new Map(), slot = key => { const n = used.get(key) || 0; used.set(key, n + 1); return n * 17; };
   sk.constraints.forEach((k, i) => { const v = k.value != null ? String(+(+k.value).toFixed(3)).replace('.', LANG === 'fr' ? ',' : '.') : '';
     if (k.type === 'horizontal' || k.type === 'vertical' || k.type === 'length') { const m = mid(k.l), o = slot('l' + k.l); tag(i, m[0] + 6, m[1] + 6 + o, k.type === 'horizontal' ? 'H' : k.type === 'vertical' ? 'V' : v, k.type === 'length'); }
@@ -101,12 +135,17 @@ function skDraw(C) { const rec = skRec(); if (!rec) return; const sk = rec.sk, R
       const m = k.type === 'distance_x' ? [(a[0] + b[0]) / 2, a[1]] : k.type === 'distance_y' ? [a[0], (a[1] + b[1]) / 2] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; tag(i, m[0] - 12, m[1] - 18 - slot('d' + Math.round(m[0]) + ',' + Math.round(m[1])), (k.type === 'distance_x' ? '↔' : k.type === 'distance_y' ? '↕' : '') + v, true); }
     else if (k.type === 'radius' || k.type === 'diameter') { const c = sk.curves[k.c], q = P(c.c), r = c.type === 'circle' ? c.r * S.view.s : Math.hypot(P(c.a)[0] - q[0], P(c.a)[1] - q[1]); tag(i, q[0] + r * 0.7 + 4, q[1] - r * 0.7 - 16, (k.type === 'radius' ? 'R' : '⌀') + v, true); }
     else if (k.type === 'point_line_distance') { const q = P(k.p); tag(i, q[0] + 6, q[1] - 18, v, true); }
+    else if (k.type === 'angle') { const m = mid(k.b); tag(i, m[0] + 6, m[1] - 18 - slot('l' + k.b), '∠' + skDeg(k.value) + '°', true); }
+    else if (k.type === 'symmetric') { const a = P(k.p), b = P(k.q); tag(i, (a[0] + b[0]) / 2 + 4, (a[1] + b[1]) / 2 - 18, '⇌', false); }
+    else if (k.type === 'point_on_curve') { const q = P(k.p); tag(i, q[0] + 5, q[1] - 18 - slot('p' + k.p), '∈', false); }
+    else if (k.type === 'collinear') { const m = mid(k.a); tag(i, m[0] - 14, m[1] + 6 + slot('l' + k.a), '≡', false); }
     else if (['parallel', 'perpendicular', 'equal', 'tangent', 'concentric'].includes(k.type)) { const g = { parallel: '∥', perpendicular: '⊥', equal: '=', tangent: 'T', concentric: '◎' }[k.type]; for (const j of [k.a, k.b]) { const c = sk.curves[j]; if (!c) continue; const m = c.type === 'line' ? mid(j) : P(c.c); tag(i, m[0] - 14, m[1] + 6 + slot('l' + j), g, false); } }
     else if (k.type === 'midpoint') { const q = P(k.p); tag(i, q[0] + 5, q[1] + 5, 'M', false); }
     else if (k.type === 'horizontal_points' || k.type === 'vertical_points') { const a = P(k.p), b = P(k.q); tag(i, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 4, k.type === 'horizontal_points' ? 'H·' : 'V·', false); } });
   // tracé en cours
   const st = SKM.st, h = SKM.hov; if (h && SKM.tool !== 'sel') { const q = snapMark ? snapMark.p : h; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath();
     if (SKM.tool === 'line' && st.last != null) { const a = P(st.last); ctx.moveTo(a[0], a[1]); ctx.lineTo(sx(q[0]), sy(q[1])); }
+    if (SKM.tool === 'slot' && st.a) { const b = st.b || q; ctx.moveTo(sx(st.a[0]), sy(st.a[1])); ctx.lineTo(sx(b[0]), sy(b[1])); if (st.b) { const d = [b[0] - st.a[0], b[1] - st.a[1]], L = Math.hypot(...d) || 1, r = Math.abs((q[0] - st.a[0]) * d[1] - (q[1] - st.a[1]) * d[0]) / L * S.view.s; for (const c of [st.a, b]) { ctx.moveTo(sx(c[0]) + r, sy(c[1])); ctx.arc(sx(c[0]), sy(c[1]), r, 0, 2 * Math.PI); } } }
     if (SKM.tool === 'rect' && st.a) { ctx.rect(sx(st.a[0]), sy(st.a[1]), sx(q[0]) - sx(st.a[0]), sy(q[1]) - sy(st.a[1])); }
     if ((SKM.tool === 'circle' || SKM.tool === 'arc') && st.c != null) { const c = P(st.c), r = Math.hypot(sx(q[0]) - c[0], sy(q[1]) - c[1]); if (SKM.tool === 'circle' || st.a == null) ctx.arc(c[0], c[1], r, 0, 2 * Math.PI); else { const a = P(st.a), ra = Math.hypot(a[0] - c[0], a[1] - c[1]); ctx.arc(c[0], c[1], ra, Math.atan2(a[1] - c[1], a[0] - c[0]), Math.atan2(sy(q[1]) - c[1], sx(q[0]) - c[0]), true); } }
     ctx.stroke(); ctx.setLineDash([]); }
@@ -118,7 +157,8 @@ function skCan(type) { if (!SKM) return false; const { pts, lines, round } = skS
   return { coincident: np === 2 && n === 2, horizontal: (nl >= 1 && n === nl) || (np === 2 && n === 2), vertical: (nl >= 1 && n === nl) || (np === 2 && n === 2), fix: np >= 1 && n === np,
     distance: (np === 2 && n === 2) || (nl === 1 && n === 1) || (np === 1 && nl === 1 && n === 2), distance_x: (np === 2 && n === 2) || (nl === 1 && n === 1), distance_y: (np === 2 && n === 2) || (nl === 1 && n === 1),
     radius: nr >= 1 && n === nr, diameter: nr >= 1 && n === nr, equal: (nl === 2 && n === 2) || (nr === 2 && n === 2), parallel: nl === 2 && n === 2, perpendicular: nl === 2 && n === 2,
-    tangent: n === 2 && nr >= 1, midpoint: np === 1 && nl === 1 && n === 2, concentric: nr === 2 && n === 2 }[type]; }
+    tangent: n === 2 && nr >= 1, midpoint: np === 1 && nl === 1 && n === 2, concentric: nr === 2 && n === 2,
+    symmetric: np === 2 && nl === 1 && n === 3, point_on_curve: np >= 1 && nl + nr === 1, angle: nl === 2 && n === 2, collinear: nl === 2 && n === 2 }[type]; }
 function skCon(type) { if (!skCan(type)) return toast('Sélection qui ne convient pas à cette contrainte (Maj+clic pour sélectionner plusieurs éléments).');
   const ok = skChange(sk => { const { pts, lines, round } = skSelParts(), L = sk.curves, d2 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), Pp = i => skPos(sk, i);
     const pair = () => pts.length === 2 ? pts : [L[lines[0]].a, L[lines[0]].b];
@@ -130,7 +170,11 @@ function skCon(type) { if (!skCan(type)) return toast('Sélection qui ne convien
     else if (type === 'radius' || type === 'diameter') for (const c of round) { const cv = L[c], r = cv.type === 'circle' ? cv.r : d2(Pp(cv.c), Pp(cv.a)); skK(sk, type, { c, value: +(type === 'radius' ? r : 2 * r).toFixed(3) }); }
     else if (type === 'equal' || type === 'parallel' || type === 'perpendicular' || type === 'concentric') { const [a, b] = lines.length === 2 ? lines : round; skK(sk, type, { a, b }); }
     else if (type === 'tangent') { const all = lines.concat(round); skK(sk, 'tangent', { a: all[0], b: all[1] }); }
-    else if (type === 'midpoint') skK(sk, 'midpoint', { p: pts[0], l: lines[0] }); });
+    else if (type === 'midpoint') skK(sk, 'midpoint', { p: pts[0], l: lines[0] });
+    else if (type === 'symmetric') skK(sk, 'symmetric', { p: pts[0], q: pts[1], l: lines[0] });
+    else if (type === 'point_on_curve') { const c = lines.length ? lines[0] : round[0]; for (const p of pts) skK(sk, 'point_on_curve', { p, c }); }
+    else if (type === 'collinear') skK(sk, 'collinear', { a: lines[0], b: lines[1] });
+    else if (type === 'angle') { const dir = l => { const c = L[l], A = Pp(c.a), B = Pp(c.b); return Math.atan2(B[1] - A[1], B[0] - A[0]); }; let v = dir(lines[1]) - dir(lines[0]); while (v <= -Math.PI) v += 2 * Math.PI; while (v > Math.PI) v -= 2 * Math.PI; skK(sk, 'angle', { a: lines[0], b: lines[1], value: v }); } });
   if (ok) { SKM.sel.clear(); skPanel(); draw(); } }
 // ----- suppression (avec renumérotation des indices)
 function skDelete() { const rec = skRec(); if (!rec || !SKM.sel.size) return; const sk = rec.sk, dP = new Set(), dC = new Set(), dK = new Set();
@@ -144,28 +188,30 @@ function skDelete() { const rec = skRec(); if (!rec || !SKM.sel.size) return; co
     sk2.constraints = sk2.constraints.filter((_, i) => !dK.has(i)).map(k => { const o = { ...k }; for (const f of ['p', 'q']) if (o[f] != null) o[f] = pm.get(o[f]); for (const f of ['l', 'a', 'b', 'c']) if (o[f] != null) o[f] = cm.get(o[f]); return o; }); });
   SKM.sel.clear(); skPanel(); draw(); }
 // ----- panneau
-const SK_TOOLS = [['sel', 'Sélection', 'S'], ['pt', 'Point', 'P'], ['line', 'Ligne', 'L'], ['rect', 'Rectangle', 'R'], ['circle', 'Cercle', 'C'], ['arc', 'Arc', 'A']];
-const SK_CONS = [['coincident', 'Coïncidence', 'Maj+O'], ['horizontal', 'Horizontal', 'Maj+H'], ['vertical', 'Vertical', 'Maj+V'], ['fix', 'Fixe', 'Maj+F'], ['distance', 'Distance', 'Maj+D'], ['distance_x', 'Distance X', 'Maj+X'], ['distance_y', 'Distance Y', 'Maj+Y'], ['radius', 'Rayon', ''], ['diameter', 'Diamètre', ''], ['equal', 'Égal', 'Maj+E'], ['parallel', 'Parallèle', ''], ['perpendicular', 'Perpendiculaire', ''], ['tangent', 'Tangent', 'Maj+T'], ['midpoint', 'Milieu', ''], ['concentric', 'Concentrique', '']];
+const SK_TOOLS = [['sel', 'Sélection', 'S'], ['pt', 'Point', 'P'], ['line', 'Ligne', 'L'], ['rect', 'Rectangle', 'R'], ['circle', 'Cercle', 'C'], ['arc', 'Arc', 'A'], ['slot', 'Oblong', 'O'], ['fillet', 'Congé', 'G']];
+const SK_CONS = [['coincident', 'Coïncidence', 'Maj+O'], ['horizontal', 'Horizontal', 'Maj+H'], ['vertical', 'Vertical', 'Maj+V'], ['fix', 'Fixe', 'Maj+F'], ['distance', 'Distance', 'Maj+D'], ['distance_x', 'Distance X', 'Maj+X'], ['distance_y', 'Distance Y', 'Maj+Y'], ['radius', 'Rayon', ''], ['diameter', 'Diamètre', ''], ['equal', 'Égal', 'Maj+E'], ['parallel', 'Parallèle', ''], ['perpendicular', 'Perpendiculaire', ''], ['tangent', 'Tangent', 'Maj+T'], ['midpoint', 'Milieu', 'Maj+M'], ['concentric', 'Concentrique', ''], ['symmetric', 'Symétrie', 'Maj+S'], ['point_on_curve', 'Sur la courbe', 'Maj+C'], ['angle', 'Angle', 'Maj+A'], ['collinear', 'Alignées', '']];
 function skTool(t) { if (!SKM) return; SKM.tool = t; SKM.st = {}; if (t !== 'sel') SKM.sel.clear(); skPanel(); draw(); }
 function skPanel() { const W = $('#skWin'); if (!W || W.hidden || !SKM) return; const rec = skRec(); if (!rec) return skExit(); const R = rec.rep;
-  $$('#skTools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === SKM.tool)); $('#skCons').setAttribute('aria-pressed', !!SKM.cons);
+  $$('#skTools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === SKM.tool)); $('#skFrRow').hidden = SKM.tool !== 'fillet'; $('#skCons').setAttribute('aria-pressed', !!SKM.cons); $('#skGly').setAttribute('aria-pressed', !SKM.noGlyph);
   $$('#skConsList button').forEach(b => { b.disabled = !skCan(b.dataset.k); });
   $('#skName').value = rec.name; $('#skState').textContent = !R ? '' : (R.dof ? R.dof + ' degré(s) de liberté' : 'Entièrement contrainte') + ' · ' + R.profiles + ' profil(s) fermé(s) · ' + rec.sk.constraints.length + ' contrainte(s)'; $('#skState').style.color = R && !R.dof ? '#30a46c' : '';
-  const box = $('#skDims'), ae = document.activeElement; if (box.contains(ae)) return; box.innerHTML = rec.sk.constraints.map((k, i) => SK_DIM.has(k.type) ? '<label class="skdim"><span>' + escHtml(SK_NAMES[k.type]) + '</span><input type="number" step="0.1" id="skDim_' + i + '" data-i="' + i + '" value="' + (+k.value).toFixed(3).replace(/\.?0+$/, '') + '"><button type="button" class="iconbtn" data-del="' + i + '" title="Supprimer la cote" aria-label="Supprimer la cote">×</button></label>' : '').join('') || '<span class="hint">Aucune cote : sélectionnez des points ou une ligne, puis « Distance ».</span>'; }
+  const box = $('#skDims'), ae = document.activeElement; if (box.contains(ae)) return; box.innerHTML = rec.sk.constraints.map((k, i) => SK_DIM.has(k.type) ? '<label class="skdim"><span>' + escHtml(SK_NAMES[k.type]) + '</span><input type="text" inputmode="decimal" id="skDim_' + i + '" data-i="' + i + '" value="' + (k.type === 'angle' ? skDeg(k.value) : (+k.value).toFixed(3).replace(/\.?0+$/, '')) + '" title="Valeur ou calcul (40+2*1.5)"><button type="button" class="iconbtn" data-del="' + i + '" title="Supprimer la cote" aria-label="Supprimer la cote">×</button></label>' : '').join('') || '<span class="hint">Aucune cote : sélectionnez des points ou une ligne, puis « Distance ».</span>'; }
 function skEnter(rec) { if (!ESQ.mod) return; SKM = { id: rec.id, tool: 'line', sel: new Set(), st: {}, lab: [] }; window.SKHOOK = HOOK; S.sel.clear(); renderSel(); skSolve(rec);
   let W = $('#skWin'); if (!W) { W = document.createElement('div'); W.className = 'fwin'; W.id = 'skWin'; W.hidden = true; W.style.cssText = 'width:330px;top:80px';
-    W.innerHTML = '<div class="fwin-head"><span class="grip" aria-hidden="true"></span><b>Esquisse (version test)</b><button class="iconbtn fwin-x" id="skX" type="button" aria-label="Terminer">×</button></div><div class="fwin-body" style="display:grid;gap:10px">'
+    W.innerHTML = '<div class="fwin-head"><span class="grip" aria-hidden="true"></span><b>Esquisse (version test)</b><button class="iconbtn fwin-x" id="skX" type="button" aria-label="Terminer">×</button></div><div class="fwin-body" style="display:grid;gap:10px;max-height:calc(100vh - 130px);overflow:auto">'
       + '<input type="text" id="skName" aria-label="Nom de l’esquisse" maxlength="40">'
-      + '<div class="seg" id="skTools" style="display:grid;grid-template-columns:repeat(3,1fr)">' + SK_TOOLS.map(([k, l, s]) => '<button type="button" data-t="' + k + '" title="' + l + ' (' + s + ')">' + l + '</button>').join('') + '</div>'
-      + '<button type="button" id="skCons" title="Les lignes, cercles et arcs tracés ensuite sont des lignes d’aide : contraignables, jamais usinées">Construction</button>'
+      + '<div class="seg" id="skTools" style="display:grid;grid-template-columns:repeat(4,1fr)">' + SK_TOOLS.map(([k, l, s]) => '<button type="button" data-t="' + k + '" title="' + l + ' (' + s + ')">' + l + '</button>').join('') + '</div>'
+      + '<label class="skdim" id="skFrRow" hidden><span>Rayon du congé</span><input type="text" inputmode="decimal" id="skFr" value="3"><span></span></label>'
+      + '<div class="row" style="gap:6px"><button type="button" id="skGly" style="flex:1" title="Afficher ou masquer les symboles des contraintes (les cotes restent)">Symboles</button>' + '<button type="button" id="skCons" style="flex:1" title="Les lignes, cercles et arcs tracés ensuite sont des lignes d’aide : contraignables, jamais usinées">Construction</button></div>'
       + '<b style="font-size:12px">Contraintes (sur la sélection)</b><div id="skConsList" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">' + SK_CONS.map(([k, l, s]) => '<button type="button" data-k="' + k + '" title="' + l + (s ? ' (' + s + ')' : '') + '" style="padding:4px 2px;font-size:12px">' + l + '</button>').join('') + '</div>'
       + '<p class="hint" id="skState" aria-live="polite"></p><b style="font-size:12px">Cotes</b><div id="skDims" style="display:grid;gap:4px;max-height:220px;overflow:auto"></div>'
-      + '<p class="hint">Cliquez pour tracer (un point existant est repris : coïncidence). Maj+clic : sélection multiple. Glissez un point : l’esquisse suit ses contraintes. Suppr : effacer la sélection. Échap : arrêter l’outil, puis quitter.</p>'
+      + '<p class="hint">Cliquez pour tracer : un point existant est repris (coïncidence), un clic sur une courbe y pose le point (milieu près du milieu d’une ligne) ; Alt : sans contrainte automatique. Oblong : deux centres puis le bord. Congé : un clic sur le coin. Maj+clic : sélection multiple. Glissez un point : l’esquisse suit ses contraintes. Suppr : effacer la sélection. Échap : arrêter l’outil, puis quitter.</p>'
       + '<div class="row"><button type="button" class="primary" id="skDone">Terminer</button><button type="button" id="skDel">Supprimer la sélection</button><button type="button" id="skSave">Enregistrer en .solidcraft</button></div></div>';
     document.body.appendChild(W);
     $('#skTools').onclick = e => { const b = e.target.closest('[data-t]'); if (b) skTool(b.dataset.t); }; $('#skConsList').onclick = e => { const b = e.target.closest('[data-k]'); if (b) skCon(b.dataset.k); };
+    $('#skGly').onclick = () => { SKM.noGlyph = !SKM.noGlyph; skPanel(); draw(); };
     $('#skCons').onclick = () => { SKM.cons = !SKM.cons; const sel = [...SKM.sel].filter(s => s[0] === 'c'); if (sel.length) skChange(sk => { for (const s of sel) sk.curves[+s.slice(1)].construction = SKM.cons; }); skPanel(); };
-    $('#skDims').addEventListener('change', e => { const i = +e.target.dataset.i; if (!(i >= 0)) return; const v = parseFloat(String(e.target.value).replace(',', '.')); if (!(v > 0)) return skPanel(); skChange(sk => { sk.constraints[i].value = v; }); });
+    $('#skDims').addEventListener('change', e => { const i = +e.target.dataset.i; if (!(i >= 0)) return; const k0 = skRec().sk.constraints[i], x = skExpr(e.target.value); if (x == null || (k0.type !== 'angle' && !(x > 0))) { toast('Valeur non comprise : un nombre ou un calcul comme 40+2*1.5.'); return skPanel(); } skChange(sk => { sk.constraints[i].value = k0.type === 'angle' ? x * Math.PI / 180 : x; }); });
     $('#skDims').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; SKM.sel = new Set(['k' + b.dataset.del]); skDelete(); });
     $('#skName').addEventListener('change', e => { const r = skRec(); if (r) { r.name = e.target.value.trim() || r.name; commit(); skList(); } });
     $('#skDone').onclick = $('#skX').onclick = skExit; $('#skDel').onclick = skDelete; $('#skSave').onclick = () => { const r = skRec(); if (r) skSaveFile(r); }; }
@@ -189,5 +235,5 @@ async function esqOpen() { closeMenus(); let W = $('#esqWin');
     $('#esqList').onclick = async e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.ed || b.dataset.sv || b.dataset.rm, rec = (S.sketches || []).find(r => r.id === id); if (!rec) return; await esqLoad();
       if (b.dataset.ed) { fwClose('esqWin'); skEnter(rec); } else if (b.dataset.sv) skSaveFile(rec); else { S.sketches = S.sketches.filter(r => r !== rec); S.shapes = S.shapes.filter(s => s.sk !== rec.id); commit(); draw(); skList(); } }; }
   fwOpen('esqWin'); skList(); $('#esqInfo').textContent = 'Chargement du solveur…'; try { await esqLoad(); $('#esqInfo').textContent = 'Solveur prêt (' + Math.round(ESQ.ms) + ' ms).'; for (const r of S.sketches || []) if (!r.rep) skSolve(r); skList(); } catch (e) { $('#esqInfo').textContent = 'Solveur introuvable : ' + (e.message || e); } }
-{ const st = document.createElement('style'); st.textContent = '.skdim{display:grid;grid-template-columns:1fr 90px 24px;align-items:center;gap:6px;font-size:12px}#skWin .seg button,#skConsList button,#skCons{min-height:28px}#skCons[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}'; document.head.appendChild(st); }
+{ const st = document.createElement('style'); st.textContent = '.skdim{display:grid;grid-template-columns:1fr 90px 24px;align-items:center;gap:6px;font-size:12px}#skWin .seg button,#skConsList button,#skCons{min-height:28px}#skCons[aria-pressed="true"],#skGly[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}'; document.head.appendChild(st); }
 Object.assign(ACTS, { esqOpen: () => esqOpen() });
