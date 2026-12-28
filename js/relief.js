@@ -150,6 +150,12 @@ function renderImgPanel(soft) {
 // ---------- RELIEF (modélisation 2,5D : carte des hauteurs) ----------
 // chaque élément garde sa grille source (Uint16 : 0 = vide, 1..65535 = hauteur 0..1), posée dans un cadre x, y, w, h, rot comme une image
 var relGrid = {}, relMesh = {}, relSm = new Map(), relDirty = true, relCache = null;
+// 1.770 (issue 129) : hauteur de la surface en (x, y) — reliefs combinés (aperçu 2D, sinon vue 3D), sinon dessus du brut ; null hors du brut. relZOut : dans le repère Z du G-code (dessus ou dessous du brut)
+function relZAt(x, y) { const st = S.stock; if (!st || (st.rotary && st.rotary.on) || x < 0 || y < 0 || x > st.w || y > st.h) return null;
+  const look = (R, node) => { if (!R || !R.H || !R.nx) return undefined; const kx = R.cx || R.dw / R.nx, ky = R.cy || R.dh / R.ny, rd = node ? Math.round : Math.floor, i = rd((x - R.ox) / kx), j = rd((y - R.oy) / ky); /* aperçu 2D : cellules ; vue 3D : sommets */ if (i < 0 || j < 0 || i >= R.nx || j >= R.ny) return null; const q = j * R.nx + i; return R.M && !R.M[q] ? null : R.H[q]; };
+  if (S.relief && S.relief.show !== false && S.relief.items.some(i => i.visible !== false)) { const z = relCache && !relDirty ? look(relCache.R) : typeof RV !== 'undefined' && RV.hf ? look(RV.hf, true) : undefined; if (z != null) return z; }
+  return 0; }
+function relZOut(x, y) { const z = relZAt(x, y); if (z == null) return null; return z + (S.stock.originZ === 'bottom' ? +S.stock.t || 0 : 0); }
 var relCur = () => { const id = S.relSel && relMain(S.relSel); return id && S.relief.items.find(i => i.id === id); };
 function relPack(g) { const b = new Uint8Array(g.d.buffer, g.d.byteOffset, g.d.byteLength); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return g.tsig ? { nx: g.nx, ny: g.ny, b64: btoa(s), ts: g.tsig } : { nx: g.nx, ny: g.ny, b64: btoa(s) }; } // ts : signature d'une texture (1.747)
 function relUnpack(o) { if (!o || !o.b64) return null; const s = atob(o.b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); const g = { nx: o.nx, ny: o.ny, d: new Uint16Array(b.buffer) }; if (o.ts) g.tsig = o.ts; return g; }
@@ -1403,6 +1409,7 @@ function rvInit() {
     const act = nav3dAct(e); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mx, my, btn: e.button, pan: act === 'pan', rot: act === 'rot', sg: Math.cos(RV.pitch) < 0 ? -1 : 1 }; if (act === 'rot') drag.P = orbitPivot(RV, RV.mvp, c.clientWidth, c.clientHeight, mx, my, rvOrbitBox(), wrapInfo() ? null : RV.hf); if (act) { RV.touched = true; c.style.cursor = act === 'pan' ? 'move' : 'grabbing'; } });
   c.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); /* pas de défilement automatique au clic molette */
   c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (!drag) rvXYZ(mx, my); /* 1.770 (issue 129) : X Y Z du point de surface sous la souris */
     if (typeof SCULPT !== 'undefined' && SCULPT && (!drag || drag.sc)) { const h = scHit3(mx, my); SCULPT.hov3 = h; SCULPT.hov = h ? [h[0], h[1]] : SCULPT.hov; if (drag && drag.sc) { if (h) scMove([h[0], h[1]]); } else { c.style.cursor = h ? 'crosshair' : 'grab'; draw(); } rvReq(); if (drag && drag.sc || h) return; }
     if (!drag) { const th = rvTabHit(mx, my), jh = !th && rvJointHit(mx, my), h = !th && !jh && RV.tool ? rvGizmoHit(mx, my) : null, k = th ? 'tab' + th.k : jh ? 'jz' : h ? h.k : null; if (k !== RV.hover) { RV.hover = k; rvReq(); } c.style.cursor = th ? 'move' : jh ? 'ns-resize' : h || rvPickShape(mx, my) ? 'pointer' : 'grab'; return; }
     if (drag.tab) { drag.moved = true; rvTabMove(drag.tab.it, drag.tab.k, mx, my, drag.tab.z); return; }
@@ -1894,3 +1901,7 @@ function vzCenter(G, t, inv, l) {
   return res;
 }
 
+
+function rvXYZ(mx, my) { const el = $('#rvXYZ'); if (!el) return; const h = typeof scHit3Any === 'function' ? scHit3Any(mx, my) : null; if (!h) { el.textContent = ''; return; } const o = outXY(h[0], h[1]), z = relZOut(h[0], h[1]), f = v => fr(v, 2);
+  el.textContent = 'X ' + f(o[0]) + '  Y ' + f(o[1]) + (z != null ? '  Z ' + f(z) : ''); }
+{ const c = $('#rvc'); if (c) c.addEventListener('pointerleave', () => { const el = $('#rvXYZ'); if (el) el.textContent = ''; }); }

@@ -152,7 +152,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #rvcube{position:absolute;left:auto;bottom:auto;top:8px;right:8px;width:120px;height:120px;cursor:pointer;touch-action:none}
 .rvtools{position:absolute;left:10px;bottom:10px}
 
-.v3stat{position:absolute;left:12px;top:10px;z-index:3;font:var(--fw-medium) var(--fs-13)/var(--lh-1-5) var(--f-mono);color:var(--ink);text-shadow:var(--text-shadow-v3);pointer-events:none;white-space:pre;font-variant-numeric:tabular-nums}.rvinfo{position:absolute;left:10px;top:8px;font:var(--fs-12)/var(--lh-1-5) var(--f-mono);color:var(--ink);text-shadow:var(--text-shadow-rv);pointer-events:none;white-space:pre}
+.v3stat{position:absolute;left:12px;top:10px;z-index:3;font:var(--fw-medium) var(--fs-13)/var(--lh-1-5) var(--f-mono);color:var(--ink);text-shadow:var(--text-shadow-v3);pointer-events:none;white-space:pre;font-variant-numeric:tabular-nums}.rvxyz{position:absolute;left:10px;bottom:64px;font:var(--fs-12)/var(--lh-1-5) var(--f-mono);color:var(--ink);text-shadow:var(--text-shadow-rv);pointer-events:none;white-space:pre;font-variant-numeric:tabular-nums}.rvinfo{position:absolute;left:10px;top:8px;font:var(--fs-12)/var(--lh-1-5) var(--f-mono);color:var(--ink);text-shadow:var(--text-shadow-rv);pointer-events:none;white-space:pre}
 
 .simbtn{display:flex;align-items:center;justify-content:center;gap:var(--sp-8);width:100%;margin-top:var(--sp-6)}.simbtn svg{width:18px;height:18px}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
