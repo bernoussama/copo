@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T18:53:00+01:00","m":"reliefs fusionnés visibles en 2D, sculpture dans la vue 3D, L dans l'enveloppe, emprise utile (issue 129)","v":"1.768","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.768"},
+{"d":"2026-12-28T19:11:00+01:00","m":"« Rogner à la limite » pour un relief limité par des vecteurs (issue 129)","v":"1.769","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.769"},
+{"d":"2026-12-28T18:53:00+01:00","m":"reliefs fusionnés visibles en 2D, sculpture dans la vue 3D, L dans l'enveloppe, emprise utile (issue 129)","v":"1.768","u":"https://github.com/gbulleryahen-hash/copo/commit/ac359a22b2da"},
 {"d":"2026-12-28T14:19:43+01:00","m":"Fichier › Exporter regroupe les exports, comme Fichier › Importer","v":"1.767","u":"https://github.com/gbulleryahen-hash/copo/commit/82e163e2e42e"},
 {"d":"2026-12-28T14:14:36+01:00","m":"cotes pilotantes, contraintes et échange d'esquisses SolidCraft dans la version normale (issue 108)","v":"1.766","u":"https://github.com/gbulleryahen-hash/copo/commit/c3ff8c498988"},
 {"d":"2026-12-28T14:02:07+01:00","m":"import SolidCraft complet pour les cotes et contraintes courantes (version test, issue 108)","v":"1.765","u":"https://github.com/gbulleryahen-hash/copo/commit/60d9aa95c969"},
