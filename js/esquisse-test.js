@@ -328,3 +328,15 @@ async function esqOpen() { closeMenus(); let W = $('#esqWin');
   fwOpen('esqWin'); skList(); $('#esqInfo').textContent = 'Chargement du solveur…'; try { await esqLoad(); $('#esqInfo').textContent = trf('Solveur prêt ({n} ms).', { n: Math.round(ESQ.ms) }); for (const r of S.sketches || []) if (!r.rep) skSolve(r); skList(); } catch (e) { $('#esqInfo').textContent = trf('Solveur introuvable : {x}', { x: e.message || e }); } }
 { const st = document.createElement('style'); st.textContent = '.skvar{display:grid;grid-template-columns:1fr 1.3fr 60px 24px;align-items:center;gap:6px;font-size:12px}.skvar input,.skvar select{min-width:0}.skdim{display:grid;grid-template-columns:1fr 90px 24px;align-items:center;gap:6px;font-size:12px}#skWin .seg button,#skConsList button,#skCons{min-height:28px}#skCons[aria-pressed="true"],#skGly[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}'; document.head.appendChild(st); }
 Object.assign(ACTS, { esqOpen: () => esqOpen() });
+// accès (version test) : une icône dans Dessin › Créer, une entrée du menu Dessin, et le double-clic sur un vecteur d'esquisse
+(function skAccess() {
+  const ico = '<svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path class="bo" d="M4 18.5h11.5l4.5-9-6-4.5-7.5 3z"/><circle class="bo bd" cx="4" cy="18.5" r="1.4"/><circle class="bo bd" cx="15.5" cy="18.5" r="1.4"/><path class="bo" stroke-dasharray="2 1.6" d="M4 21.5h11.5M2 18.5v4M17.5 18.5v4"/></svg>';
+  const add = () => { const grp = [...document.querySelectorAll('#dgrid .dg-group')].find(g => g.style.gridArea === 'cre'); if (!grp || grp.querySelector('[data-dact="esqOpen"]')) return !!grp;
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.dact = 'esqOpen'; b.title = tr('Esquisse paramétrique : lignes, cercles et arcs pilotés par des contraintes et des cotes (version test)'); b.setAttribute('aria-label', b.title); b.innerHTML = ico; b.onclick = () => act('esqOpen'); grp.querySelector('.dg-icons').appendChild(b);
+    const m = [...document.querySelectorAll('.mtop')].find(x => x.textContent.trim() === tr('Dessin')); const col = m && m.nextElementSibling && m.nextElementSibling.querySelector('.mcat');
+    if (col && !document.querySelector('.mdrop [data-act="esqOpen"][data-skm]')) { const e = document.createElement('button'); e.dataset.act = 'esqOpen'; e.dataset.skm = '1'; e.textContent = tr('Esquisse paramétrique (essai)…'); col.appendChild(e); }
+    return true; };
+  let n = 0; const t = setInterval(() => { if (add() || ++n > 40) clearInterval(t); }, 250);
+  document.addEventListener('dblclick', e => { if (SKM || !e.target.closest || !e.target.closest('#cw')) return; const ids = [...S.sel]; if (ids.length !== 1) return; const s = S.shapes.find(x => x.id === ids[0]); const rec = s && s.sk && (S.sketches || []).find(r => r.id === s.sk); if (!rec) return;
+    e.stopPropagation(); e.preventDefault(); esqLoad().then(() => skEnter(rec)); }, true);
+})();
