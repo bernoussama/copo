@@ -1,0 +1,3 @@
+# essai du solveur d'esquisse (issue 108) : sources de SolidCraft récupérées par la CI, et fichiers de compilation
+tools/solidcraft-src
+tools/esquisse-wasm/target
