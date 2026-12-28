@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-28T23:20:31+01:00","m":"import Vectric — cercles et formes ancrées (issue 132)","v":"1.771","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.771"},
+{"d":"2026-12-28T23:44:19+01:00","m":"retouche des images de relief — luminosité, contraste, niveaux, bruit, contours, paliers, fond","v":"1.772","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.772"},
+{"d":"2026-12-28T23:20:31+01:00","m":"import Vectric — cercles et formes ancrées (issue 132)","v":"1.771","u":"https://github.com/gbulleryahen-hash/copo/commit/f97adddbf255"},
 {"d":"2026-12-28T21:14:40+01:00","m":"Z de la surface sous la souris, en 2D et en 3D (issue 129)","v":"1.770","u":"https://github.com/gbulleryahen-hash/copo/commit/a0cce18d9b17"},
 {"d":"2026-12-28T19:11:00+01:00","m":"« Rogner à la limite » pour un relief limité par des vecteurs (issue 129)","v":"1.769","u":"https://github.com/gbulleryahen-hash/copo/commit/05dddbb970f9"},
 {"d":"2026-12-28T18:53:00+01:00","m":"reliefs fusionnés visibles en 2D, sculpture dans la vue 3D, L dans l'enveloppe, emprise utile (issue 129)","v":"1.768","u":"https://github.com/gbulleryahen-hash/copo/commit/ac359a22b2da"},
