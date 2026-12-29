@@ -259,6 +259,9 @@ function makeGcode(tps, tools, stock, M, faceMode) {
       L.push(w.join(' ')); st = { ...st, g: m.g, x, y, z };
     }
     endCyc(); if (IDX) st = { g: null, x: null, y: null, z: st.z, f: st.f, a: null };
+    if (ROT && !IDX) { const kc = RT.axis === 'y' ? 'x' : 'y', C = Math.PI * Dw, c = st[kc]; if (c != null && Math.abs(c) > C * 1.01) { const c2 = c - Math.round(c / C) * C, nT = Math.round(Math.abs(c - c2) / C); /* 1.775 : spirale, filetage : A a fait plusieurs tours ; on le remet modulo 360 (décalage d'un nombre entier de tours : A0 reste au même endroit) */
+      if (ISO) cm('A apres ' + nT + ' tours : reglez l axe ' + RL + ' en rotatif modulo 360, sinon il les deroule au parcours suivant');
+      else { const zs = Math.max(st.z === null ? -Infinity : st.z, M.safeZ + oz); if (st.z === null || st.z < zs - 1e-6) { L.push('G0 Z' + nx(zs)); st.z = zs; } cm('Remise de ' + RL + ' modulo 360 (' + nT + ' tours) : evite de les derouler'); L.push('G92 ' + RL + angA(c2)); st = { ...st, [kc]: c2 }; } } }
   }
   if (st.z === null || nx(st.z) !== nx(M.safeZ + oz)) L.push('G0 Z' + nx(M.safeZ + oz));
   if (ISO) { if (ISOP.cool) L.push('M9'); L.push('M5'); L.push(...RET()); if (M.endHome !== false) { if (ISOP.ret === 'g53') L.push(IS.endY ? 'G53 G0 Y0.' : 'G53 G0 X0. Y0.'); else L.push(IS.endY ? 'G28 G91 Y0.' : 'G28 G91 X0. Y0.', 'G90'); } L.push('M30');

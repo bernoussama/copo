@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.774">
-<link rel="stylesheet" href="css/machine.css?v=1.774">
-<link rel="stylesheet" href="css/copo.css?v=1.774">
-<script src="js/demarrage.js?v=1.774"></script>
+<link rel="stylesheet" href="css/tokens.css?v=1.775">
+<link rel="stylesheet" href="css/machine.css?v=1.775">
+<link rel="stylesheet" href="css/copo.css?v=1.775">
+<script src="js/demarrage.js?v=1.775"></script>
 <style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>
 </head>
 <body>
@@ -948,7 +948,7 @@
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.774</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.775</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1075,10 +1075,11 @@
             <label class="chk" id="rlCrossRow"><input type="checkbox" data-f="rlCross"> Seconde passe croisée (à 90°)</label>
             <label class="chk" id="rlAroundRow" title="Projet rotatif : le modèle 3D (STL) est usiné sur tout le tour, axe A et axes linéaires ensemble, comme DeskProto. Sinon, le relief est usiné à plat puis enroulé sur le cylindre."><input type="checkbox" data-f="rlAround"> Autour de l’axe : modèle 3D à 360°</label>
             <label id="rlCoreRow" title="Diamètre laissé au centre, là où le modèle n’existe pas (entre deux pièces, aux bouts) : il tient la pièce jusqu’au bout de l’usinage.">Ø du noyau laissé (mm)<input data-u="len" type="number" data-f="rlCore" step="0.5" min="0" placeholder="6"></label>
+            <label class="chk" id="rlSpiralRow" title="Le brut tourne sans s’arrêter pendant que la fraise avance le long de l’axe : une spirale continue, un tour par pas latéral, sans aller-retour. Plus rapide, surtout en ébauche."><input type="checkbox" data-f="rlSpiral"> Enroulement en spirale</label>
             <label class="chk" id="rlIdxRow" title="Faces indexées (4 axes « 3+1 ») : l’axe A est bloqué sur chaque angle et la fraise, toujours verticale, se décale sur l’axe linéaire latéral. Elle descend dans les creux que le tour complet ne voit pas, comme l’intérieur des bras d’une statuette. À faire après le tour complet."><input type="checkbox" data-f="rlIdx"> Faces indexées : A bloqué, fraise décalée (creux hors de l’axe)</label>
             <label id="rlIdxNRow" title="Nombre d’angles de A (4 = tous les 90°)">Nombre de faces<input type="number" data-f="rlIdxN" min="1" max="24" step="1" placeholder="4"></label>
             <label id="rlIdxARow" title="Angle de la première face ; les autres suivent à intervalles égaux">Angle de la 1ʳᵉ face (°)<input type="number" data-f="rlIdxA" step="5" placeholder="0"></label>
-            <label class="chk" id="rlIdxRestRow" title="Usine seulement là où la fraise descend plus bas que le tour complet fait avec la même fraise. Décoché : chaque face est usinée en entier."><input type="checkbox" data-f="rlIdxRest"> Seulement ce que le tour complet n’atteint pas</label>
+            <label class="chk" id="rlIdxRestRow" title="À cocher seulement si un parcours « tour complet » est fait avant : chaque face n’usine que ce que ce tour complet (même fraise) n’atteint pas. Décoché : chaque face est usinée en entier, sans tour complet."><input type="checkbox" data-f="rlIdxRest"> Reprise après un tour complet (seulement ce qu’il n’atteint pas)</label>
             <label class="chk" id="rlFlatRow" title="Un replat (fond de case, plateau, dessus) n’a qu’une hauteur : en niveaux Z, la fraise n’en fait que le tour. Coché : chaque replat est rempli de tours concentriques à sa hauteur, au pas latéral."><input type="checkbox" data-f="rlFlat"> Finir les zones plates</label>
             <label class="chk" id="rlUnderRow" title="Là où le relief descend jusqu’au fond du brut, la fraise continue plus bas (dans le martyr) et sort d’un rayon autour du relief : les bords sont finis jusqu’en bas. En double face, le bas du relief est au joint : la fraise descend sous le joint (équateur d’une sphère)"><input type="checkbox" data-f="rlUnder"> Descendre sous le bas du relief pour finir les bords (martyr, ou joint en double face)</label>
             <label id="rlUnderDRow">Profondeur sous le brut (mm)<input data-u="len" type="number" data-f="rlUnderD" step="0.1" min="0" placeholder="rayon de l’outil"></label>
@@ -1089,7 +1090,7 @@
             <div class="seg" data-f="thSide"><button value="in">Intérieur (taraudage)</button><button value="out">Extérieur (vis)</button></div>
             <div class="g2">
               <label>Pas (P) (mm)<input data-u="len" type="number" data-f="thPitch" step="0.05" min="0.2"></label>
-              <label>Diamètre nominal (M) (mm, 0 = celui du cercle)<input data-u="len" type="number" data-f="thD" step="0.5" min="0"></label>
+              <label><span id="thDLbl">Diamètre nominal (M) (mm, 0 = celui du cercle)</span><input data-u="len" type="number" data-f="thD" step="0.5" min="0"></label>
               <label>Sens du filet<select data-f="thHand"><option value="R">À droite (standard)</option><option value="L">À gauche</option></select></label>
               <label>Passes radiales<input type="number" data-f="thPasses" step="1" min="1" max="10"></label>
               <label title="Creuse plus loin le fond du filet (taraudage) ou amincit la vis, pour qu’elle se visse sans forcer : utile dans le bois. 0 : cotes exactes.">Jeu radial (mm)<input data-u="len" type="number" data-f="thClear" step="0.05" min="0" placeholder="0"></label>
@@ -1617,31 +1618,31 @@
 <script src="lib/d3-delaunay.js"></script>
 <script src="lib/vor-wasm.js"></script>
 <script src="lib/adaptive-wasm.js"></script>
-<script src="js/langues.js?v=1.774"></script>
+<script src="js/langues.js?v=1.775"></script>
 <script src="js/version-test.js"></script>
-<script src="lang/en.js?v=1.774"></script>
-<script src="data/post-processeurs.js?v=1.774"></script>
-<script src="data/outils-defaut.js?v=1.774"></script>
-<script src="data/exemples.js?v=1.774"></script>
-<script src="data/icones-relief.js?v=1.774"></script>
-<script src="data/machines.js?v=1.774"></script>
-<script src="js/core.js?v=1.774"></script>
-<script src="js/geometry.js?v=1.774"></script>
-<script src="js/toolpaths.js?v=1.774"></script>
-<script src="js/gcode.js?v=1.774"></script>
-<script src="js/shapes.js?v=1.774"></script>
-<script src="js/app.js?v=1.774"></script>
-<script src="js/drawing.js?v=1.774"></script>
-<script src="js/pcb.js?v=1.774"></script>
-<script src="js/ui.js?v=1.774"></script>
-<script src="js/gadgets.js?v=1.774"></script>
-<script src="js/panels.js?v=1.774"></script>
-<script src="js/simulation.js?v=1.774"></script>
-<script src="js/relief.js?v=1.774"></script>
-<script src="js/texture.js?v=1.774"></script><script src="js/relief2.js?v=1.774"></script><script src="js/repete.js?v=1.774"></script><script src="js/sculpt.js?v=1.774"></script><script src="js/enveloppe.js?v=1.774"></script><script src="js/imagev.js?v=1.774"></script><script src="js/origines.js?v=1.774"></script><script src="js/motifs.js?v=1.774"></script><script src="js/cotes.js?v=1.774"></script>
-<script src="js/startup.js?v=1.774"></script>
-<script src="js/machine.js?v=1.774"></script>
-<script src="js/ia.js?v=1.774"></script>
+<script src="lang/en.js?v=1.775"></script>
+<script src="data/post-processeurs.js?v=1.775"></script>
+<script src="data/outils-defaut.js?v=1.775"></script>
+<script src="data/exemples.js?v=1.775"></script>
+<script src="data/icones-relief.js?v=1.775"></script>
+<script src="data/machines.js?v=1.775"></script>
+<script src="js/core.js?v=1.775"></script>
+<script src="js/geometry.js?v=1.775"></script>
+<script src="js/toolpaths.js?v=1.775"></script>
+<script src="js/gcode.js?v=1.775"></script>
+<script src="js/shapes.js?v=1.775"></script>
+<script src="js/app.js?v=1.775"></script>
+<script src="js/drawing.js?v=1.775"></script>
+<script src="js/pcb.js?v=1.775"></script>
+<script src="js/ui.js?v=1.775"></script>
+<script src="js/gadgets.js?v=1.775"></script>
+<script src="js/panels.js?v=1.775"></script>
+<script src="js/simulation.js?v=1.775"></script>
+<script src="js/relief.js?v=1.775"></script>
+<script src="js/texture.js?v=1.775"></script><script src="js/relief2.js?v=1.775"></script><script src="js/repete.js?v=1.775"></script><script src="js/sculpt.js?v=1.775"></script><script src="js/enveloppe.js?v=1.775"></script><script src="js/imagev.js?v=1.775"></script><script src="js/origines.js?v=1.775"></script><script src="js/motifs.js?v=1.775"></script><script src="js/cotes.js?v=1.775"></script>
+<script src="js/startup.js?v=1.775"></script>
+<script src="js/machine.js?v=1.775"></script>
+<script src="js/ia.js?v=1.775"></script>
 
 </body>
 </html>

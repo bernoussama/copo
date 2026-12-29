@@ -900,6 +900,47 @@ function buildMoulding(p, tool, shapes, M) {
   const info = trf('Moulure : {n} passes · profil {w} mm de large, {h} mm de profondeur · {r} rail(s).', { n: nP, w: fr(Math.abs(dE - dS), 1), h: fr(-zlo, 2), r: rails.length });
   return { moves: mb.m, warns, info, stats: { min: zmin } };
 }
+/* 1.775 : mouvements rotatifs sur plusieurs tours (coordonnée enroulée au-delà d'un tour) → position dans le cylindre déroulé, pour la vue et la simulation :
+   coupés tous les 5° (la vue 3D les pose sur le cylindre) et à la couture (la fraise y remonte en g0 marqué sm, que la vue 2D ne dessine pas) */
+function rotWrapDm(mv, alongX, Lc, top) { const K = alongX ? 'y' : 'x', w = v => v - Math.floor(v / Lc) * Lc, out = [], stepV = Lc / 72; let p = null;
+  for (const m of mv) { if (m.x == null) { out.push(m); continue; } if (!p) { out.push({ ...m, [K]: w(m[K]) }); p = m; continue; }
+    if (m.g !== 1) { out.push({ ...m, [K]: w(m[K]) }); p = m; continue; }
+    const n = Math.max(1, Math.ceil(Math.abs(m[K] - p[K]) / stepV)); let a = p;
+    for (let k = 1; k <= n; k++) { const t = k / n, q = { ...m, x: p.x + (m.x - p.x) * t, y: p.y + (m.y - p.y) * t, z: p.z + (m.z - p.z) * t }, fa = Math.floor(a[K] / Lc), fq = Math.floor(q[K] / Lc);
+      if (fa !== fq) { const vb = (q[K] > a[K] ? fq : fa) * Lc, ts = (vb - a[K]) / (q[K] - a[K]), b = { ...m, x: a.x + (q.x - a.x) * ts, y: a.y + (q.y - a.y) * ts, z: a.z + (q.z - a.z) * ts }, up = q[K] > a[K], zt = Math.max(b.z, top);
+        out.push({ ...b, [K]: up ? Lc : 0 }); out.push({ g: 0, x: b.x, y: b.y, z: zt, [K]: up ? Lc : 0 }); out.push({ g: 0, x: b.x, y: b.y, z: zt, [K]: up ? 0 : Lc, sm: 1 }); out.push({ ...b, f: +m.f || undefined, [K]: up ? 0 : Lc }); }
+      out.push({ ...q, [K]: w(q[K]) }); a = q; } p = m; }
+  return out; }
+/* 1.775 : filetage autour de l'axe (projet rotatif) : hélice exacte (X et A ensemble, une ligne G1 par passe), sur la longueur des vecteurs sélectionnés ; passes radiales de plus en plus fines, une passe dans un sens, la suivante dans l'autre */
+function buildRotThread(p, tool, shapes, M) {
+  const st = S.stock, RT = st.rotary || {}, alongX = RT.axis !== 'y', Dw = +st.t || 0, Rs = Dw / 2, Lax = alongX ? st.w : st.h, Lc = alongX ? st.h : st.w, warns = [];
+  if (!(Rs > 0)) throw new Error(tr('Diamètre du brut nul.'));
+  if (!tool || !['v', 'engrave', 'taper', 'ball', 'flat', 'thread'].includes(tool.type)) throw new Error(tr('Filetage autour de l’axe : prenez une fraise en V (60° pour un filet métrique), hémisphérique ou droite.'));
+  let ua = Infinity, ub = -Infinity; for (const s of shapes) for (const q of s.pts || []) { const u = alongX ? q[0] : q[1]; if (u < ua) ua = u; if (u > ub) ub = u; }
+  if (!(ub > ua)) throw new Error(tr('Filetage autour de l’axe : sélectionnez un vecteur (rectangle ou trait) qui couvre la longueur à fileter le long de l’axe.'));
+  ua = Math.max(0, ua); ub = Math.min(Lax, ub); const P = +p.thPitch; if (!(P > 0)) throw new Error(tr('Indiquez le pas du filet.'));
+  if (ub - ua < P) throw new Error(tr('Filetage autour de l’axe : la longueur à fileter est plus courte que le pas.'));
+  const depth = +p.depth; if (!(depth > 0)) throw new Error(tr('Indiquez la profondeur du filet.'));
+  const NS = Math.max(1, Math.min(8, Math.round(+p.thStarts || 1))), lead = P * NS, RH = p.thHand !== 'L', n = Math.max(1, Math.min(10, Math.round(+p.thPasses || 1))), dTot = depth + Math.max(0, +p.thClear || 0);
+  const Dn = +p.thD > 0 ? +p.thD : Dw, zTop = Dn / 2 - Rs; if (Dn > Dw + 1e-6) warns.push(trf('Le diamètre du filet (Ø{d}) dépasse celui du brut (Ø{b}) : le haut du filet sera rogné.', { d: fr(Dn, 2), b: fr(Dw, 2) }));
+  const dvdu = (RH ? 1 : -1) * Lc / lead, XY = (u, v) => alongX ? [u, v] : [v, u], mb = new MB(M), feed = +tool.feed || 1000, plunge = +tool.plunge || feed / 3;
+  const g1 = (u, v, z, f) => { const [x, y] = XY(u, v); mb.g1(x, y, z, f); }, at = (u, v, z) => { const [x, y] = XY(u, v); mb.approach(x, y, Math.max(zTop, z), plunge); if (z < Math.max(zTop, z) - 1e-9) mb.g1(x, y, z, plunge); };
+  const lv = []; for (let k = 1; k <= n; k++) lv.push(dTot * Math.sqrt(k / n)); /* passes de section à peu près égale : la première est la plus profonde */
+  let side = 0; /* 0 : côté ua, 1 : côté ub */
+  for (let s = 0; s < NS; s++) { const v0 = s * Lc / NS, vOf = u => v0 + (u - ua) * dvdu;
+    lv.forEach((d, k) => { const z = zTop - d, uS = side ? ub : ua, uE = side ? ua : ub;
+      if (!k) at(uS, vOf(uS), z); else g1(uS, vOf(uS), z, plunge);
+      g1(uE, vOf(uE), z, feed); side = 1 - side; });
+    mb.up(M.clearZ); }
+  mb.up(M.safeZ);
+  const ang = +tool.angle || 0, isV = ['v', 'engrave', 'taper', 'thread'].includes(tool.type), wTop = isV ? 2 * dTot * Math.tan(ang / 2 * Math.PI / 180) + (+tool.flat || 0) : tool.type === 'flat' ? tool.dia : 2 * Math.sqrt(Math.max(0, dTot * (tool.dia - dTot)));
+  if (isV && Math.abs(ang - 60) > 0.5) warns.push(trf('Fraise en V de {a}° : les flancs du filet seront à {a}° (filet métrique ISO : 60°).', { a: fr(ang, 0) }));
+  if (tool.type === 'ball') warns.push(tr('Fraise hémisphérique : fond de filet rond (filet rond, filet à bois).'));
+  if (tool.type === 'flat') warns.push(tr('Fraise droite : filet carré, aussi large que la fraise.'));
+  if (wTop > P - 0.02) warns.push(trf('À cette profondeur, la fraise coupe {w} mm de large pour un pas de {p} mm : les filets voisins se rejoignent et le sommet du filet disparaît. Réduisez la profondeur.', { w: fr(wTop, 2), p: fr(P, 2) }));
+  warns.push(tr('Hélice : X et A bougent ensemble. Selon le contrôleur, l’avance F est appliquée à un mélange de mm et de degrés : vérifiez la vitesse réelle au premier essai. Vérifiez aussi le sens du filet sur une chute : il dépend du sens de rotation de votre axe A.'));
+  const info = trf('Filetage autour de l’axe : Ø{d} au pas de {p} mm{h}, {t} tours sur {l} mm, profondeur {z} mm en {n} passe(s){s}.', { d: fr(Dn, 2).replace(/,?0+$/, ''), p: String(+P.toFixed(3)).replace('.', ','), h: RH ? '' : ' ' + tr('à gauche'), t: fr((ub - ua) / lead, 1), l: fr(ub - ua, 1), z: fr(dTot, 2), n, s: NS > 1 ? ' · ' + NS + ' ' + tr('filets') : '' });
+  return { moves: mb.m, dmoves: rotWrapDm(mb.m, alongX, Lc, 0.5), warns, info }; }
 function buildRot3d(p, tool, M) {
   const st = S.stock, RT = st.rotary || {}, alongX = RT.axis !== 'y', Dw = +st.t || 0, Rs = Dw / 2, Lax = alongX ? st.w : st.h, Lc = alongX ? st.h : st.w;
   if (!(Rs > 0)) throw new Error(tr('Diamètre du brut nul.'));
@@ -935,7 +976,7 @@ function buildRot3d(p, tool, M) {
      0 = plan de l'axe), a = angle déroulé (comme y du tour complet), z = hauteur − rayon du brut ; dmoves = position du bout dans le cylindre déroulé (vue, simulation).
      Reprise : seulement là où le centre de la fraise descend plus bas que le tour complet avec la même fraise (même rayon, même angle). */
   function rotIdx() {
-    const NF = Math.max(1, Math.min(24, Math.round(+p.rlIdxN || 4))), a0 = (+p.rlIdxA || 0) * Math.PI / 180, fl = +tool.flen || 0, rsh = Math.max(R0, (+tool.shank || 0) / 2), restOnly = p.rlIdxRest !== false;
+    const NF = Math.max(1, Math.min(24, Math.round(+p.rlIdxN || 4))), a0 = (+p.rlIdxA || 0) * Math.PI / 180, fl = +tool.flen || 0, rsh = Math.max(R0, (+tool.shank || 0) / 2), restOnly = p.rlIdxRest === true;
     const Wl = Math.min(Rs, Rm + R0 + c), nlf = Math.ceil(Wl / c), NLf = 2 * nlf + 1, lat = jl => (jl - nlf) * c;
     const nW = Math.min(720, Math.max(90, Math.ceil(2 * Math.PI * Math.max(Rm, 1) / Math.max(0.3, R0 / 2)))), RW = []; for (let j = 0; j < nW; j++) { const a = new Float32Array(nu); rad(j / nW * 2 * Math.PI, a); RW.push(a); }
     const tipW = (i, ph) => { let t = ph / (2 * Math.PI) * nW; t = ((t % nW) + nW) % nW; const j0 = Math.floor(t) % nW, f = t - Math.floor(t), j1 = (j0 + 1) % nW; return RW[j0][i] * (1 - f) + RW[j1][i] * f; };
@@ -959,7 +1000,7 @@ function buildRot3d(p, tool, M) {
     const mv = [], dm = [], Lc2 = Lc / (2 * Math.PI), feed = +tool.feed || 1000, plunge = +tool.plunge || feed / 3, top = 0.5, safe = M.safeZ;
     let phi = 0, aF = 0, cz = null, cl = 0, cu_ = 0, prevV = null, rmin = Infinity, nHold = 0, nCut = 0;
     const dmPush = (g, u, l, z, f) => { const h = z + Rs, r = Math.hypot(l, h), v = (phi + Math.atan2(l, h)) * Lc2, vw = ((v % Lc) + Lc) % Lc, zz = r - Rs, [x, y] = XY(u, vw);
-      if (prevV !== null && Math.abs(vw - prevV.v) > Lc / 2 && g === 1) { const pz = Math.max(prevV.z, zz, top); const [px, py] = XY(prevV.u, prevV.v); dm.push({ g: 0, x: px, y: py, z: pz }); dm.push({ g: 0, x, y, z: pz }); dm.push({ g: 1, x, y, z: zz, f: plunge }); }
+      if (prevV !== null && Math.abs(vw - prevV.v) > Lc / 2 && g === 1) { const pz = Math.max(prevV.z, zz, top); const [px, py] = XY(prevV.u, prevV.v); dm.push({ g: 0, x: px, y: py, z: pz }); dm.push({ g: 0, x, y, z: pz, sm: 1 }); dm.push({ g: 1, x, y, z: zz, f: plunge }); }
       else dm.push(f ? { g, x, y, z: zz, f, af: phi } : { g, x, y, z: zz, af: phi }); prevV = { u, v: vw, z: zz }; }; /* af : angle de la face, pour dessiner la fraise dans sa vraie direction (vue, simulation) */
     const put = (g, u, l, h, f) => { const z = h - Rs, [x, y] = XY(u, l), m = f ? { g, x, y, z, f, a: aF } : { g, x, y, z, a: aF }; mv.push(m); dmPush(g, u, l, z, f); cz = z; cl = l; cu_ = u; if (g === 1) rmin = Math.min(rmin, Math.hypot(l, h) - Rs); };
     const putZ = (g, z, f) => put(g, cu_, cl, z + Rs, f);
@@ -1001,6 +1042,25 @@ function buildRot3d(p, tool, M) {
   const g1 = (u, v, r, f) => { const [x, y] = XY(u, v); mb.g1(x, y, Z(r), f); }, g0 = (u, v, z) => { const [x, y] = XY(u, v); mb.g0(x, y, z); };
   const goTo = (u, v, r) => { const [x, y] = XY(u, v); if (mb.x === null) { mb.m.push({ g: 0, x, y, z: mb.z }); mb.x = x; mb.y = y; } else { mb.up(Math.max(mb.z, top)); mb.g0(x, y, mb.z); } if (mb.z > top) mb.g0(x, y, top); mb.g1(x, y, Z(r), plunge); };
   const uAt = i => u0 + i * cu; let rmin = Infinity;
+  if (p.rlSpiral) { /* 1.775 : enroulement en spirale : A tourne sans s'arrêter pendant que la fraise avance le long de l'axe (un tour = un pas latéral) ; ébauche : une spirale par niveau, A dans un sens puis dans l'autre */
+    const spd = step, lerpU = (a, uu) => { const x = (uu - u0) / cu, i = Math.max(0, Math.min(nu - 2, Math.floor(x))), f = Math.max(0, Math.min(1, x - i)); return a[i] * (1 - f) + a[i + 1] * f; };
+    let nT = 0, v = 0;
+    if (fin) { const K = Math.max(nA, Math.ceil((u1 - u0) / spd * nA)); nT = K / nA;
+      for (let k = 0; k <= K; k++) { const uu = u0 + (u1 - u0) * k / K, r = lerpU(RR[k % nA], uu); v = k * dv; if (!k) goTo(uu, v, r); else g1(uu, v, r, feed); if (r < rmin) rmin = r; } }
+    else { const pass = Math.max(0.1, p.pass === '' || p.pass == null ? (+tool.pass || D / 2) : +p.pass); let lo = Infinity; for (const a of RR) for (const r of a) if (r + allow < lo) lo = r + allow;
+      const lv = []; for (let r = Rs - pass; r > lo + 1e-6; r -= pass) lv.push(r); lv.push(Math.max(lo, core));
+      let sA = 1, jc = 0, fw = true;
+      for (let k = 0; k < lv.length; k++) { const rk = lv[k], rp = k ? lv[k - 1] : Rs; let iA = nu, iB = -1;
+        for (let j = 0; j < nA; j++) { const a = RR[j]; for (let i = 0; i < nu; i++) if (Math.max(rk, a[i] + allow) < Math.max(rp, a[i] + allow) - 0.01) { if (i < iA) iA = i; if (i > iB) iB = i; } }
+        if (iB < iA) continue; const ua = uAt(iA), ub = uAt(iB), K = Math.max(nA, Math.ceil((ub - ua) / spd * nA)); nT += K / nA;
+        for (let kk = 0; kk <= K; kk++) { const uu = fw ? ua + (ub - ua) * kk / K : ub - (ub - ua) * kk / K, j = ((jc + sA * kk) % nA + nA) % nA, r = Math.max(rk, lerpU(RR[j], uu) + allow), vv = v + sA * kk * dv;
+          if (!kk) goTo(uu, vv, r); else g1(uu, vv, r, feed); if (r < rmin) rmin = r; }
+        jc = ((jc + sA * K) % nA + nA) % nA; v += sA * K * dv; sA = -sA; fw = !fw; } }
+    mb.up(M.safeZ); if (!mb.m.length) throw new Error(tr('Rien à usiner autour de l’axe.'));
+    warns.push(tr('Spirale : X et A bougent ensemble. Selon le contrôleur, l’avance F est appliquée à un mélange de mm et de degrés : vérifiez la vitesse réelle au premier essai.'));
+    if (fin && p.rlFStrat && p.rlFStrat !== 'raster') warns.push(tr('Autour de l’axe : la finition se fait en spirale (stratégie choisie ignorée).'));
+    const info = trf('Autour de l’axe en spirale : {t} tours au pas de {s} mm, {l} mm le long de l’axe · modèle Ø {m} mm · noyau Ø {c} mm.', { t: Math.round(nT), s: fr(spd, 2), l: fr(u1 - u0, 1), m: fr(2 * Rm, 1), c: fr(2 * core, 1) });
+    return { moves: mb.m, dmoves: rotWrapDm(mb.m, alongX, Lc, top), warns, info, stats: { min: rmin - Rs } }; }
   if (fin) {
     for (let j = 0; j < nA; j++) { const a = RR[j], v = j * dv, fw = j % 2 === 0, idx = i => fw ? i : nu - 1 - i;
       if (j === 0) goTo(uAt(idx(0)), v, a[idx(0)]); else { const i = idx(0), up = Math.max(a[i], RR[j - 1][i]) + 0.2; const [x, y] = XY(uAt(i), (j - 1) * dv); mb.g1(x, y, Math.min(top, Z(up)), plunge); g1(uAt(i), v, Math.min(Rs + top, up), feed); g1(uAt(i), v, a[i], plunge); }
@@ -1472,6 +1532,7 @@ function threadGeo(p, tool, d0) {
   return { P, D, rt, inner, D1, d3, j, tap: D - P, r0: inner ? D1 / 2 - rt : D / 2 + rt, rf: inner ? D / 2 - rt + j : d3 / 2 + rt - j };
 }
 function buildThread(p, tool, shapes, M) {
+  if (S.stock.rotary && S.stock.rotary.on) return buildRotThread(p, tool, shapes, M); /* 1.775 */
   if (!tool || tool.type !== 'thread') throw new Error('Choisissez une fraise à fileter (type « Fraise à fileter » dans la bibliothèque).');
   const depth = +p.depth; if (!(depth > 0)) throw new Error('Indiquez la longueur filetée (profondeur de coupe).');
   const holes = shapes.filter(s => s.closed && s.pts.length > 2).map(s => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of s.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return { c: [(x0 + x1) / 2, (y0 + y1) / 2], d: Math.max(x1 - x0, y1 - y0) }; });
