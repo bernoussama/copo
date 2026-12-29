@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-30T00:00:41+01:00","m":"planche de la vue 2D en bleu de Prusse","v":"1.779","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.779"},
+{"d":"2026-12-30T00:09:22+01:00","m":"grilles de 9 points plus petites","v":"1.780","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.780"},
+{"d":"2026-12-30T00:00:41+01:00","m":"planche de la vue 2D en bleu de Prusse","v":"1.779","u":"https://github.com/gbulleryahen-hash/copo/commit/e3e2be5a1de2"},
 {"d":"2026-12-29T23:42:22+01:00","m":"panneau Sélection compact, cotes verticales, ordre de coupe, fraise Ø25,4, home dans Aller à","v":"1.778","u":"https://github.com/gbulleryahen-hash/copo/commit/cc395fed73c4"},
 {"d":"2026-12-30T06:13:48+08:00","m":"Traduction chinoise à jour pour la 1.758 (#131, ker0491)","a":"ker0491","u":"https://github.com/gbulleryahen-hash/copo/commit/f0a49e7d3cdb"},
 {"d":"2026-12-29T19:17:06+01:00","m":"un projet sans vecteur est repris au rechargement","v":"1.777","u":"https://github.com/gbulleryahen-hash/copo/commit/d5669cd9a70c"},
