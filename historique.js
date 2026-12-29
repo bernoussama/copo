@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-29T23:42:22+01:00","m":"panneau Sélection compact, cotes verticales, ordre de coupe, fraise Ø25,4, home dans Aller à","v":"1.778","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.778"},
+{"d":"2026-12-30T00:00:41+01:00","m":"planche de la vue 2D en bleu de Prusse","v":"1.779","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.779"},
+{"d":"2026-12-29T23:42:22+01:00","m":"panneau Sélection compact, cotes verticales, ordre de coupe, fraise Ø25,4, home dans Aller à","v":"1.778","u":"https://github.com/gbulleryahen-hash/copo/commit/cc395fed73c4"},
 {"d":"2026-12-30T06:13:48+08:00","m":"Traduction chinoise à jour pour la 1.758 (#131, ker0491)","a":"ker0491","u":"https://github.com/gbulleryahen-hash/copo/commit/f0a49e7d3cdb"},
 {"d":"2026-12-29T19:17:06+01:00","m":"un projet sans vecteur est repris au rechargement","v":"1.777","u":"https://github.com/gbulleryahen-hash/copo/commit/d5669cd9a70c"},
 {"d":"2026-12-29T19:01:23+01:00","m":"faces indexées, ébauche sans reprise et descente sous l'axe","v":"1.776","u":"https://github.com/gbulleryahen-hash/copo/commit/15f443d6defc"},
