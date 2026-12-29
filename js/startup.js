@@ -181,7 +181,7 @@ var BLANK_START = false;
   syncMachine(); bindK(); setTool('select'); resize();
   let loaded = false; let saved = LS.get(WKY('copeau.project')); tpBoot = true;
   const big = !!(saved && saved.startsWith('{"__idb"')); if (big) saved = null; /* 1.739 (audit du code) : projet trop gros pour le stockage local : la sauvegarde automatique est dans IndexedDB */
-  const boot = saved => { let ok = false; if (saved) { try { const o = JSON.parse(saved); if (o.shapes && o.shapes.length) { restore(saved); hist = [histEntry(null)]; delete hist[0].full; hi = 0; S.form = newForm(); renderForm(); ok = true; } } catch (e) { console.warn(e); } }
+  const boot = saved => { let ok = false; if (saved) { try { const o = JSON.parse(saved); if (projHasContent(o)) { restore(saved); hist = [histEntry(null)]; delete hist[0].full; hi = 0; S.form = newForm(); renderForm(); ok = true; } } catch (e) { console.warn(e); } }
     if (!ok) { tpBoot = false; if (!LS.get('copo.used') && !WIN_LEGACY) loadSample(); else { BLANK_START = true; COPO_READY.then(() => { libLinkProject(); renderTools(); }); } } /* première visite : l'exemple ; ensuite une nouvelle fenêtre s'ouvre sur un document vierge */
     else { let alive = false; try { alive = sessionStorage.getItem('copo.alive') === '1'; } catch { }
       if (!alive) { // nouvelle session (pas un simple rechargement de la page) : document vierge ; la session précédente reste dans les fichiers récents
@@ -370,9 +370,11 @@ function projThumb(o, W = 220, H = 140) {
     return c.toDataURL('image/png');
   } catch { return ''; }
 }
+/* 1.777 : un projet sans vecteur (un modèle 3D seul, des images, des parcours de relief) n'est pas vide : avant, il n'était ni repris au rechargement de la page ni mis dans les fichiers récents */
+function projHasContent(o) { const n = a => Array.isArray(a) && a.length > 0; return !!o && (n(o.shapes) || n(o.tps) || n(o.images) || !!(o.relief && n(o.relief.items))); }
 function recentText() { const o = JSON.parse(projJSON()); delete o.tpData; return o; }
 // mémorise le projet en cours (après ouverture ou enregistrement)
-function recentAdd(name, handle) { if (!name) return; setTimeout(() => { try { const o = recentText(); if (!o.shapes || !o.shapes.length) return; recentPut({ key: 'f:' + name, name, when: Date.now(), text: JSON.stringify(o), thumb: projThumb(o), handle: handle || null }); } catch { } }, 50); }
+function recentAdd(name, handle) { if (!name) return; setTimeout(() => { try { const o = recentText(); if (!projHasContent(o)) return; recentPut({ key: 'f:' + name, name, when: Date.now(), text: JSON.stringify(o), thumb: projThumb(o), handle: handle || null }); } catch { } }, 50); }
 async function recentOpen(e) {
   if (e.handle && e.handle.getFile) { try { let ok = !e.handle.queryPermission || (await e.handle.queryPermission({ mode: 'read' })) === 'granted' || (await e.handle.requestPermission({ mode: 'read' })) === 'granted'; if (ok) { const t = await (await e.handle.getFile()).text(); openProjectText(t); projKeep(/\.copo$/i.test(e.handle.name) ? e.handle : null); setCurFile(e.handle.name); recentAdd(e.handle.name, e.handle); return; } } catch { } } // le fichier a pu être déplacé : copie mémorisée
   openProjectText(e.text); projKeep(null); setCurFile(isSess(e.key) ? (e.file || '') : e.name); if (!isSess(e.key)) recentAdd(e.name, null); else { projDirty(true); recentDel(e.key); } /* session reprise : elle vit maintenant dans cette fenêtre */
@@ -921,7 +923,7 @@ async function winIdbDel(ids) { try { const db = await idb(); const tx = db.tran
 async function winSweep(live) {
   const ids = new Set(); for (const k of LS.keys()) { const m = /^copeau\.project@(.+)$/.exec(k); if (m && m[1] !== WID && !live.has(m[1])) ids.add(m[1]); }
   for (const w of ids) { let txt = LS.get('copeau.project@' + w); if (txt && txt.startsWith('{"__idb"')) txt = await projBigGet('proj_big@' + w); const f = LS.get('copo.curFile@' + w) || '', dirty = LS.get('copo.dirty@' + w) === '1';
-    try { const o = JSON.parse(txt); if (o.shapes && o.shapes.length && (dirty || !f)) await recentPut({ key: '~session:' + w, name: f || tr('Sans titre'), file: f, when: Date.now(), text: txt, thumb: projThumb(o) }); } catch { } /* enregistré et pas modifié depuis : déjà dans les fichiers récents */
+    try { const o = JSON.parse(txt); if (projHasContent(o) && (dirty || !f)) await recentPut({ key: '~session:' + w, name: f || tr('Sans titre'), file: f, when: Date.now(), text: txt, thumb: projThumb(o) }); } catch { } /* enregistré et pas modifié depuis : déjà dans les fichiers récents */
     for (const k of ['copeau.project@', 'copo.curFile@', 'copo.dirty@']) LS.del(k + w); winIdbDel(['tp_data@' + w, 'proj_handle@' + w, 'proj_big@' + w]); }
   if (WIN_LEGACY) winIdbDel(['tp_data', 'proj_handle']); }
 function winNewId() { WID = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); try { sessionStorage.setItem('copo.wid', WID); } catch { } }

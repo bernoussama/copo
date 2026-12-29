@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-29T19:01:23+01:00","m":"faces indexées, ébauche sans reprise et descente sous l'axe","v":"1.776","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.776"},
+{"d":"2026-12-29T19:17:06+01:00","m":"un projet sans vecteur est repris au rechargement","v":"1.777","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.777"},
+{"d":"2026-12-29T19:01:23+01:00","m":"faces indexées, ébauche sans reprise et descente sous l'axe","v":"1.776","u":"https://github.com/gbulleryahen-hash/copo/commit/15f443d6defc"},
 {"d":"2026-12-29T18:03:06+01:00","m":"rotatif en spirale, filetage autour de l'axe, faces indexées seules","v":"1.775","u":"https://github.com/gbulleryahen-hash/copo/commit/127d49235672"},
 {"d":"2026-12-29T10:45:24+01:00","m":"paramètres f(x) pour les cotes pilotantes","v":"1.774","u":"https://github.com/gbulleryahen-hash/copo/commit/bc768fb080c7"},
 {"d":"2026-12-29T05:29:31+01:00","m":"courbe de profondeur pour la cannelure (issue 133) ; réglages de rampe enfin pris en compte","v":"1.773","u":"https://github.com/gbulleryahen-hash/copo/commit/13e1684df166"},
