@@ -925,3 +925,5 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .orgtools .olink input{width:auto;margin:0}.orgtools .olink{white-space:nowrap}
 .rlim{border:1px solid var(--line);border-radius:var(--r-6);padding:var(--sp-6) var(--sp-8);margin:var(--sp-6) 0}.rlim summary{cursor:pointer;color:var(--ink);font-size:var(--fs-13)}.rlim[open]{display:grid;gap:var(--sp-6)}
 .flcrow{display:grid;gap:var(--sp-6);border:1px solid var(--line);border-radius:var(--r-6);padding:var(--sp-6) var(--sp-8)}.flch{font-size:var(--fs-13)}.flcfig{width:100%;height:40px;color:var(--muted)}
+/* 1.778 : panneau Sélection compact : aide dans l'en-tête, rotation et boutons sur une ligne */
+.dsec-h .selhi{margin-left:auto}.selline{flex-wrap:nowrap;gap:var(--sp-6)}.selline .selchk{display:flex;align-items:center;gap:var(--sp-6);min-width:0}.selline .selchk .chk{white-space:nowrap}.selline .selrot input{width:64px}.selline .irow{flex-wrap:nowrap;flex:none}

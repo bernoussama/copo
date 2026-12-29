@@ -453,6 +453,8 @@ function hitDim(p) { if (S.dimsOff) return null; const tol = 6 / S.view.s; for (
   if (t === 'rad' || t === 'dia') { const L = Math.hypot(d.dp[0], d.dp[1]) || 1, u = [d.dp[0] / L, d.dp[1] / L], e = Math.max(L, d.r), P1 = [d.c[0] + u[0] * e, d.c[1] + u[1] * e], P0 = t === 'dia' ? [d.c[0] - u[0] * d.r, d.c[1] - u[1] * d.r] : d.c; if (segDist(p, P0, P1) < tol) return d; continue; }
   const { A, B } = dimGeom(d); if (segDist(p, A, B) < tol) return d; } return null; }
 function dimArrow(P, dir) { const X = sx(P[0]), Y = sy(P[1]), ang = Math.atan2(-dir[1], dir[0]); ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X - 9 * Math.cos(ang - 0.3), Y - 9 * Math.sin(ang - 0.3)); ctx.lineTo(X - 9 * Math.cos(ang + 0.3), Y - 9 * Math.sin(ang + 0.3)); ctx.closePath(); ctx.fill(); }
+/* 1.778 : texte lisible du bas ou de la droite : une cote verticale se lit de bas en haut, à gauche de sa ligne */
+function dimUpAng(a) { while (a >= Math.PI / 2 - 1e-6) a -= Math.PI; while (a < -Math.PI / 2 - 1e-6) a += Math.PI; return a; }
 function dimLabel(X, Y, ang, t, col, mono, dy = -6) { ctx.save(); ctx.translate(X, Y); ctx.rotate(ang); ctx.font = '500 12px ' + mono; ctx.textAlign = 'center'; const w = ctx.measureText(t).width; ctx.fillStyle = tok('--stock'); ctx.fillRect(-w / 2 - 3, dy - 11, w + 6, 14); ctx.fillStyle = col; ctx.fillText(t, 0, dy); ctx.restore(); }
 function drawDim(d, col, mono) {
   const t = d.t || 'al'; ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1; ctx.setLineDash([]);
@@ -465,11 +467,11 @@ function drawDim(d, col, mono) {
   if (t === 'rad' || t === 'dia') { const L = Math.hypot(d.dp[0], d.dp[1]) || 1, u = [d.dp[0] / L, d.dp[1] / L], P1 = [d.c[0] + u[0] * d.r, d.c[1] + u[1] * d.r], P0 = t === 'dia' ? [d.c[0] - u[0] * d.r, d.c[1] - u[1] * d.r] : d.c, Lp = [d.c[0] + d.dp[0], d.c[1] + d.dp[1]];
     ctx.beginPath(); ctx.moveTo(sx(P0[0]), sy(P0[1])); ctx.lineTo(sx(P1[0]), sy(P1[1])); if (L > d.r) ctx.lineTo(sx(Lp[0]), sy(Lp[1])); const k = 4; ctx.moveTo(sx(d.c[0]) - k, sy(d.c[1])); ctx.lineTo(sx(d.c[0]) + k, sy(d.c[1])); ctx.moveTo(sx(d.c[0]), sy(d.c[1]) - k); ctx.lineTo(sx(d.c[0]), sy(d.c[1]) + k); ctx.stroke();
     const out = L > d.r; dimArrow(P1, out ? [-u[0], -u[1]] : u); if (t === 'dia') dimArrow(P0, out ? u : [-u[0], -u[1]]);
-    const Q = out ? Lp : [d.c[0] + u[0] * d.r * 0.5, d.c[1] + u[1] * d.r * 0.5]; let ang = Math.atan2(-u[1], u[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI; dimLabel(sx(Q[0]), sy(Q[1]), ang, dimValTxt(d), col, mono); ctx.restore(); return; }
+    const Q = out ? Lp : [d.c[0] + u[0] * d.r * 0.5, d.c[1] + u[1] * d.r * 0.5]; let ang = Math.atan2(-u[1], u[0]); ang = dimUpAng(ang); dimLabel(sx(Q[0]), sy(Q[1]), ang, dimValTxt(d), col, mono); ctx.restore(); return; }
   const { v, nv, A, B } = dimGeom(d), e = 6 / S.view.s, sg = (P, Q) => Math.sign((Q[0] - P[0]) * nv[0] + (Q[1] - P[1]) * nv[1]) || 1;
   ctx.beginPath(); for (const [P, Q] of [[d.a, A], [d.b, B]]) { const k = sg(P, Q) * e; ctx.moveTo(sx(P[0]), sy(P[1])); ctx.lineTo(sx(Q[0] + nv[0] * k), sy(Q[1] + nv[1] * k)); } ctx.moveTo(sx(A[0]), sy(A[1])); ctx.lineTo(sx(B[0]), sy(B[1])); ctx.stroke();
   dimArrow(A, [-v[0], -v[1]]); dimArrow(B, v); dot(d.a, d.ra); dot(d.b, d.rb);
-  let ang = Math.atan2(-(B[1] - A[1]), B[0] - A[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+  let ang = Math.atan2(-(B[1] - A[1]), B[0] - A[0]); ang = dimUpAng(ang);
   ctx.restore(); dimLabel((sx(A[0]) + sx(B[0])) / 2, (sy(A[1]) + sy(B[1])) / 2, ang, dimValTxt(d), col, mono);
 }
 function dimPreview(p) { const t = S.ui.dimT || 'al';
@@ -509,7 +511,7 @@ function shapeLen(s) { const P = s.pts; let L = 0; for (let i = 1; i < P.length;
 function measDraw(C) {
   const m = S.measure; if (m && hyp(m.a, m.b) > 1e-9) { ctx.save(); ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(sx(m.a[0]), sy(m.a[1])); ctx.lineTo(sx(m.b[0]), sy(m.a[1])); ctx.lineTo(sx(m.b[0]), sy(m.b[1])); ctx.stroke();
     ctx.strokeStyle = C.danger; ctx.setLineDash([5, 3]); pathOf([m.a, m.b], false); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = C.danger; for (const p of [m.a, m.b]) { ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 3, 0, 7); ctx.fill(); }
-    const dx = m.b[0] - m.a[0], dy = m.b[1] - m.a[1]; let ang = Math.atan2(-dy, dx); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI; ctx.restore();
+    const dx = m.b[0] - m.a[0], dy = m.b[1] - m.a[1]; let ang = Math.atan2(-dy, dx); ang = dimUpAng(ang); ctx.restore();
     dimLabel((sx(m.a[0]) + sx(m.b[0])) / 2, (sy(m.a[1]) + sy(m.b[1])) / 2, ang, dimLenTxt(Math.hypot(dx, dy)) + ' · ' + fr(Math.atan2(dy, dx) * 180 / Math.PI) + '°', C.danger, C.mono); }
   const r = S.ui.tool === 'measure' ? measSeg(measHov) || measSeg(measPick) : null; if (!r) return; const { s, seg } = r, pin = !measHov || (measPick && measHov.sid === measPick.sid && measHov.g === measPick.g);
   ctx.save(); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.45; ctx.lineWidth = 2; pathOf(s.pts, s.closed); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = pin ? 4 : 3;

@@ -495,7 +495,7 @@ function vbrCut(R) { const d = 2 * R; let r = VBR_CUT[0]; for (const x of VBR_CU
   return { softwood: C(w, pw), mdf: C(w, pw), hardwood: C(Math.round(w * 0.8 / 10) * 10, +(pw * 0.8).toFixed(2)), acrylic: C(Math.round(w * 0.8 / 10) * 10, +(pw * 0.6).toFixed(2)), pvc: C(Math.round(w * 0.8 / 10) * 10, +(pw * 0.6).toFixed(2)), hdpe: C(Math.round(w * 0.9 / 10) * 10, +(pw * 0.8).toFixed(2)), alu: C(al, pa), brass: C(Math.round(al * 0.8 / 10) * 10, pa) }; }
 // bibliothèque v9 : petits forets (0,4 / 0,8 / 0,9 mm) et leurs équivalents en pouces (1/64", 1/32", n° 65 = 0,035")
 function libUpgrade9(o) {
-  if ((+o.v || 0) >= 9) return o;
+  if ((+o.v || 0) >= 9) return libUpgrade10(o);
   const root = u => (o.groups.find(g => !g.parent && (u === 'in' ? /imp[ée]ri|pouce/i : /m[ée]tri/i).test(g.name)) || {}).id || null;
   const grp = u => { const r = root(u); let g = o.groups.find(x => x.parent === r && /^forets$/i.test(x.name)); if (!g) { g = { id: 'grp-drill-' + u, name: 'Forets', parent: r, order: 9 }; o.groups.push(g); } return g.id; };
   const L = [['mm', 0.4], ['mm', 0.8], ['mm', 0.9], ['in', 0.396875, '1/64"'], ['in', 0.79375, '1/32"'], ['in', 0.889, 'n° 65 – 0,035"']];
@@ -504,7 +504,17 @@ function libUpgrade9(o) {
     if (ref) { const k = d / ref.dia; for (const [m, c] of Object.entries(ref.cut)) if (c) t.cut[m] = { rpm: c.rpm, feed: Math.max(30, Math.round(c.feed * k)), plunge: Math.max(30, Math.round((c.plunge || c.feed) * k)), pass: +Math.max(0.5, (+c.pass || 1) * k).toFixed(2), step: 0, est: 1 }; }
     t.name = nm ? 'Foret (118° - ' + nm + ')' : libToolName(t);
     if (!o.tools.some(x => x.id === t.id || (x.type === 'drill' && x.units === u && Math.abs(x.dia - d) < 0.005))) o.tools.push(t); });
-  o.v = 9; return o;
+  o.v = 9; return libUpgrade10(o);
+}
+// bibliothèque v10 (1.778) : fraise droite Ø25,4 mm, 10 mm de coupe (surfaçage du martyr, grands évidements), réglages estimés par matière
+function libUpgrade10(o) {
+  if ((+o.v || 0) >= 10) return o;
+  const ref = o.tools.find(t => t.type === 'flat' && t.units === 'mm' && t.group) || o.tools.find(t => t.type === 'flat'), root = (o.groups.find(g => !g.parent && /m[ée]tri/i.test(g.name)) || {}).id || null;
+  const t = { id: 'std-flat-mm-25_4-l10', group: ref ? ref.group : root, order: 90, type: 'flat', units: 'mm', dia: 25.4, flen: 10, angle: 90, flat: 0, flutes: 2, notes: '', num: null, cut: {} };
+  for (const [m] of LIB_MATS) { const e = libEstimate(t, m, t.cut); if (e) t.cut[m] = e; }
+  t.name = libToolName(t) + ' – L10';
+  if (!o.tools.some(x => x.id === t.id || (x.type === 'flat' && Math.abs(x.dia - 25.4) < 0.01 && Math.abs((+x.flen || 0) - 10) < 0.05))) o.tools.push(t);
+  o.v = 10; return o;
 }
 function libUpgrade8(o) {
   if ((+o.v || 0) >= 8) return libUpgrade9(o);
@@ -561,7 +571,7 @@ let LIBDEF = null; const libDefTool = id => (LIBDEF || (LIBDEF = DEFAULT_LIB()))
 let LIB = (() => { try { const o = JSON.parse(LS.get('copo.toollib') || 'null'); if (o && o.tools && o.groups) { if ((+o.v || 0) < 4) { const D = DEFAULT_LIB(), ids = new Set(o.tools.map(t => t.id)), gids = new Set(o.groups.map(g => g.id)); for (const t of D.tools) if (/^std-/.test(t.id) && !ids.has(t.id) && gids.has(t.group)) o.tools.push(t); o.v = 4; try { LS.set('copo.toollib', JSON.stringify(o)); } catch { } } return o; } } catch { } return DEFAULT_LIB(); })(); // v4 : fraises et forets standard ajoutés aux bibliothèques existantes
 for (const [id, name] of LIB_MATS) if (!LIB.materials.some(m => m.id === id)) LIB.materials.push({ id, name });
 if ((LIB.v || 1) < 3) { for (const t of LIB.tools) for (const m of ['softwood', 'hardwood', 'mdf', 'acrylic', 'alu', 'brass', 'pvc']) if (!t.cut[m] || t.cut[m].est) { const es = libEstimate(t, m, t.cut); if (es) t.cut[m] = es; } LIB.v = 3; try { LS.set('copo.toollib', JSON.stringify(LIB)); } catch { } }
-if ((+LIB.v || 0) < 9) { libUpgrade(LIB); try { LS.set('copo.toollib', JSON.stringify(LIB)); } catch { } } // v5 : PEHD, javelots, carving en V
+if ((+LIB.v || 0) < 10) { libUpgrade(LIB); try { LS.set('copo.toollib', JSON.stringify(LIB)); } catch { } } // v5 : PEHD, javelots, carving en V
 let libSel = null, libPick = null, libOpenG = new Set((() => { try { return JSON.parse(LS.get('copo.libOpen') || '[]'); } catch { return []; } })()), libResetArm = 0, libPendingDb = null;
 if (!LIB.thr) {
   const par = (LIB.groups.find(g => !g.parent && /m[ée]tri/i.test(g.name)) || {}).id || null, gid = 'grp-thread';

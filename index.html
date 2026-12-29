@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#262626">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/tokens.css?v=1.777">
-<link rel="stylesheet" href="css/machine.css?v=1.777">
-<link rel="stylesheet" href="css/copo.css?v=1.777">
-<script src="js/demarrage.js?v=1.777"></script>
+<link rel="stylesheet" href="css/tokens.css?v=1.778">
+<link rel="stylesheet" href="css/machine.css?v=1.778">
+<link rel="stylesheet" href="css/copo.css?v=1.778">
+<script src="js/demarrage.js?v=1.778"></script>
 </head>
 <body>
 
@@ -271,7 +271,7 @@
             </details>
           </div>
         </section>
-        <section class="dsec" data-sec="sel" hidden><h3 class="dsec-h">Sélection <span class="chip" id="selCount">0</span></h3>
+        <section class="dsec" data-sec="sel" hidden><h3 class="dsec-h">Sélection <span class="chip" id="selCount">0</span><span class="tipw tipr selhi"><button type="button" class="tipi" aria-label="Aide sur la sélection"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip">Cliquez une seconde fois sur la sélection pour afficher les poignées. <span id="selHint"></span> Carrés : redimensionner (Maj : libère les proportions, Ctrl : au millimètre). Ronds : tourner (Ctrl : par 15°). Cercle orange : pivot, à déplacer.</span></span></h3>
           <div class="selbox">
             <div class="ogrid sm" id="selAnchor" role="group" aria-label="Point de référence de la sélection">
               <button data-a="tl" title="Coin haut gauche" aria-label="Coin haut gauche"></button><button data-a="tc" title="Milieu haut" aria-label="Milieu haut"></button><button data-a="tr" title="Coin haut droit" aria-label="Coin haut droit"></button>
@@ -285,7 +285,6 @@
             <label class="inl" title="Hauteur"><span>H</span><input data-u="len" type="number" id="selH" step="0.1" min="0.01"></label>
           </div>
           <div class="selline"><span class="selchk"><label class="inl selrot" title="Angle de rotation (autour du pivot)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4h4"/></svg><input type="number" id="selRot" step="1" aria-label="Angle de rotation"><span class="u">°</span></label><span class="chk tipw"><label class="chk"><input type="checkbox" id="selRotFrame"> Cadre rotatif</label><button type="button" class="tipi" aria-label="Qu’est-ce que le cadre rotatif ?"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button><span class="tipb" role="tooltip"><svg viewBox="0 0 220 92" aria-hidden="true"><g transform="translate(55 46)"><rect x="-38" y="-34" width="76" height="68" class="tf"/><g transform="rotate(-30)"><rect x="-26" y="-14" width="52" height="28" rx="2" class="ts"/></g></g><g transform="translate(165 46)"><g transform="rotate(-30)"><rect x="-32" y="-20" width="64" height="40" class="tf"/><rect x="-26" y="-14" width="52" height="28" rx="2" class="ts"/></g></g><text x="55" y="90" class="tt">Décoché</text><text x="165" y="90" class="tt">Coché</text></svg><span>Le cadre des poignées suit l’angle du vecteur tourné : on l’étire alors dans son propre sens. Pour un vecteur seul, ou des vecteurs tournés du même angle.</span></span></span></span><span class="irow"><button data-act="cfEdit" id="cfEditB" title="Modifier les cotes de ce vecteur (position, taille, coins…)" aria-label="Modifier les cotes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M14.5 5.5l4 4L9 19H5v-4z"/></svg></button><button data-act="txEdit" id="txEditB" title="Modifier ce texte (police, placement, alignement…)" aria-label="Modifier le texte" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg></button><button data-act="dup" title="Dupliquer (Ctrl+D)" aria-label="Dupliquer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button data-act="del" class="danger" title="Supprimer (Suppr)" aria-label="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div>
-          <p class="hint">Cliquez une seconde fois sur la sélection pour afficher les poignées. <span class="tipw"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip"><span id="selHint"></span> Carrés : redimensionner (Maj : libère les proportions, Ctrl : au millimètre). Ronds : tourner (Ctrl : par 15°). Cercle orange : pivot, à déplacer.</span></span></p>
         </section>
         <section class="dsec" data-sec="rotate" hidden><h3 class="dsec-h">Rotation</h3>
           <p class="hint">Glissez le pivot orange dans la vue 2D, ou choisissez un point ci-dessous. <span class="tipw"><button type="button" class="tipi" aria-label="En savoir plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button><span class="tipb" role="tooltip">Le pivot s’accroche aux vecteurs, aux repères et à la grille.</span></span></p>
@@ -946,7 +945,7 @@
 </div>
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT">
   <div class="about-card">
-    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.777</span> · © 2026 g.bulleryahen</span></div></div>
+    <div class="about-head"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h12"/><path d="M15 24c4.5 0 8-2.4 8.8-6 .8-3.7-1.6-7-5.2-7-3 0-5.2 2.4-4.8 5.1.3 2.3 2.5 3.6 4.5 2.8 1.7-.7 2.3-2.6 1.4-4"/><path d="M24 24h5"/></svg><div><b id="aboutT">COPO — FAO 2D pour CNC</b><span class="mono">Version <span id="aboutVer" data-notr>1.778</span> · © 2026 g.bulleryahen</span></div></div>
     <p><b>Logiciel libre sous licence GNU GPL version 3.</b></p>
     <p>Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, y compris pour un usage commercial. Toute version modifiée diffusée doit rester sous la même licence, avec son code source.</p>
     <p>COPO est fourni sans aucune garantie. Vérifiez toujours le G-code par un passage à vide avant d'usiner.</p>
@@ -1102,12 +1101,12 @@
             <label id="grainARow">Angle du fil (°)<input type="number" data-f="grainA" step="1" min="-180" max="180"></label>
             <label id="grainLRow">Calque du fil<select data-f="grainLayer" id="grainLayerSel"></select></label>
           </div></div>
+          <details class="tpadv" id="tpAdv" data-show="profile pocket vcarve drill"><summary>Options avancées</summary><div class="tpadv-b">
           <div class="figrow" data-show="profile" id="ordRow"><span class="ill" data-ill="order"></span><div class="g2">
             <label title="Dans tous les cas, un contour n’est coupé qu’après les contours qu’il entoure (une pièce dans un trou est découpée avant le trou) : la pièce reste tenue">Ordre de coupe<select data-f="cutOrder"><option value="opt">Optimisé (le plus proche)</option><option value="sel">Ordre de clic des vecteurs</option><option value="lr">De gauche à droite</option><option value="rl">De droite à gauche</option><option value="bt">De bas en haut</option><option value="tb">De haut en bas</option></select></label>
             <label title="Optimisé : la fraise entre au point le plus proche. Point de départ du vecteur : elle entre en face du point de départ (point vert de l’outil Nœuds, touche P pour le changer) ; sur une ligne usinée sur le trait, dans le sens du tracé">Départ<select data-f="startAt"><option value="auto">Optimisé</option><option value="vec">Point de départ du vecteur</option></select></label>
             <div class="row" id="ordSelRow" style="grid-column:1/-1"><button type="button" data-act="ordFromSel" title="Cliquez les vecteurs dans l’ordre voulu (Maj+clic pour ajouter), puis ce bouton">Prendre l’ordre de la sélection</button><span class="hint" id="ordSelInfo"></span></div>
           </div></div>
-          <details class="tpadv" id="tpAdv" data-show="profile pocket vcarve drill"><summary>Options avancées</summary><div class="tpadv-b">
           <label class="chk" id="noClampRow" title="Le parcours ne tient pas compte des calques de bridage (par exemple après avoir déplacé les brides)"><input type="checkbox" data-f="noClamp"> Ignorer les brides</label>
           <div class="figrow" data-show="profile pocket" id="allowRow"><span class="ill" data-ill="allow"></span><div class="g2">
             <label title="Toutes les passes. Positive : laisse cette matière sur les parois. Négative : coupe plus loin, comme une fraise plus petite (fraise réaffûtée).">Surcote (mm)<input data-u="len" type="number" data-f="surc" step="0.05" min="-5"></label><span></span>
@@ -1616,30 +1615,30 @@
 <script src="lib/d3-delaunay.js"></script>
 <script src="lib/vor-wasm.js"></script>
 <script src="lib/adaptive-wasm.js"></script>
-<script src="js/langues.js?v=1.777"></script>
-<script src="lang/en.js?v=1.777"></script>
-<script src="data/post-processeurs.js?v=1.777"></script>
-<script src="data/outils-defaut.js?v=1.777"></script>
-<script src="data/exemples.js?v=1.777"></script>
-<script src="data/icones-relief.js?v=1.777"></script>
-<script src="data/machines.js?v=1.777"></script>
-<script src="js/core.js?v=1.777"></script>
-<script src="js/geometry.js?v=1.777"></script>
-<script src="js/toolpaths.js?v=1.777"></script>
-<script src="js/gcode.js?v=1.777"></script>
-<script src="js/shapes.js?v=1.777"></script>
-<script src="js/app.js?v=1.777"></script>
-<script src="js/drawing.js?v=1.777"></script>
-<script src="js/pcb.js?v=1.777"></script>
-<script src="js/ui.js?v=1.777"></script>
-<script src="js/gadgets.js?v=1.777"></script>
-<script src="js/panels.js?v=1.777"></script>
-<script src="js/simulation.js?v=1.777"></script>
-<script src="js/relief.js?v=1.777"></script>
-<script src="js/texture.js?v=1.777"></script><script src="js/relief2.js?v=1.777"></script><script src="js/repete.js?v=1.777"></script><script src="js/sculpt.js?v=1.777"></script><script src="js/enveloppe.js?v=1.777"></script><script src="js/imagev.js?v=1.777"></script><script src="js/origines.js?v=1.777"></script><script src="js/motifs.js?v=1.777"></script><script src="js/cotes.js?v=1.777"></script>
-<script src="js/startup.js?v=1.777"></script>
-<script src="js/machine.js?v=1.777"></script>
-<script src="js/ia.js?v=1.777"></script>
+<script src="js/langues.js?v=1.778"></script>
+<script src="lang/en.js?v=1.778"></script>
+<script src="data/post-processeurs.js?v=1.778"></script>
+<script src="data/outils-defaut.js?v=1.778"></script>
+<script src="data/exemples.js?v=1.778"></script>
+<script src="data/icones-relief.js?v=1.778"></script>
+<script src="data/machines.js?v=1.778"></script>
+<script src="js/core.js?v=1.778"></script>
+<script src="js/geometry.js?v=1.778"></script>
+<script src="js/toolpaths.js?v=1.778"></script>
+<script src="js/gcode.js?v=1.778"></script>
+<script src="js/shapes.js?v=1.778"></script>
+<script src="js/app.js?v=1.778"></script>
+<script src="js/drawing.js?v=1.778"></script>
+<script src="js/pcb.js?v=1.778"></script>
+<script src="js/ui.js?v=1.778"></script>
+<script src="js/gadgets.js?v=1.778"></script>
+<script src="js/panels.js?v=1.778"></script>
+<script src="js/simulation.js?v=1.778"></script>
+<script src="js/relief.js?v=1.778"></script>
+<script src="js/texture.js?v=1.778"></script><script src="js/relief2.js?v=1.778"></script><script src="js/repete.js?v=1.778"></script><script src="js/sculpt.js?v=1.778"></script><script src="js/enveloppe.js?v=1.778"></script><script src="js/imagev.js?v=1.778"></script><script src="js/origines.js?v=1.778"></script><script src="js/motifs.js?v=1.778"></script><script src="js/cotes.js?v=1.778"></script>
+<script src="js/startup.js?v=1.778"></script>
+<script src="js/machine.js?v=1.778"></script>
+<script src="js/ia.js?v=1.778"></script>
 
 </body>
 </html>
