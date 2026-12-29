@@ -981,7 +981,8 @@ function buildRot3d(p, tool, M) {
     const nW = Math.min(720, Math.max(90, Math.ceil(2 * Math.PI * Math.max(Rm, 1) / Math.max(0.3, R0 / 2)))), RW = []; for (let j = 0; j < nW; j++) { const a = new Float32Array(nu); rad(j / nW * 2 * Math.PI, a); RW.push(a); }
     const tipW = (i, ph) => { let t = ph / (2 * Math.PI) * nW; t = ((t % nW) + nW) % nW; const j0 = Math.floor(t) % nW, f = t - Math.floor(t), j1 = (j0 + 1) % nW; return RW[j0][i] * (1 - f) + RW[j1][i] * f; };
     const OFF2 = []; if (fl > 0) for (let dl = -Math.ceil(rsh / c); dl <= Math.ceil(rsh / c); dl++) for (let di = -Math.ceil(rsh / cu); di <= Math.ceil(rsh / cu); di++) if (Math.hypot(di * cu, dl * c) <= rsh + 1e-9) OFF2.push([di, dl]);
-    const hFl = l => { const R = core + R0; return Math.max(0, Math.abs(l) < R ? Math.sqrt(R * R - l * l) - R0 : 0); };
+    const under = p.rlUnder ? Math.max(0, p.rlUnderD === '' || p.rlUnderD == null ? R0 : +p.rlUnderD || 0) : 0; /* 1.776 : la fraise peut descendre sous le plan de l'axe (flancs finis jusqu'en bas), sans toucher le noyau */
+    const hFl = l => { const R = core + R0; return Math.max(-under, Math.abs(l) < R ? Math.sqrt(R * R - l * l) - R0 : -under); };
     const zbuf = phi => { const sn = Math.sin(phi), cs = Math.cos(phi), Hs = new Float32Array(nu * NLf).fill(-Infinity);
       for (let t = 0; t < n; t++) { const o = t * 3, A = [], Lt = [], Ut = [];
         for (let v = 0; v < 3; v++) { const p_ = P[o + v], q_ = Q[o + v]; A.push(p_ * sn + q_ * cs); Lt.push((p_ * cs - q_ * sn) / c + nlf); Ut.push((U[o + v] - u0) / cu); }
@@ -1022,7 +1023,7 @@ function buildRot3d(p, tool, M) {
           const fw = li % 2 === 0, segs = []; let s0 = -1; for (let k = 0; k <= nu; k++) { const i = fw ? k : nu - 1 - k, on = k < nu && need[i]; if (on && s0 < 0) s0 = k; if (!on && s0 >= 0) { if (k - 1 > s0) segs.push([s0, k - 1]); s0 = -1; } }
           if (segs.length) spanRun(segs, i => Tj[i], fw, jl); }); }
       else { const pass = Math.max(0.1, p.pass === '' || p.pass == null ? (+tool.pass || D / 2) : +p.pass), dh = Math.max(c, 0.2);
-        const MT = lines.map(jl => { const l = lat(jl), a = new Float32Array(nu), h0 = Math.abs(l) < Rs ? Math.sqrt(Rs * Rs - l * l) : -Infinity; for (let i = 0; i < nu; i++) { let m = -Infinity; for (let h = h0; h > hFl(l) - 1e-9; h -= dh) { if (Math.hypot(l, h) < tipW(i, phi + Math.atan2(l, h)) - 1e-6) { m = h; break; } } a[i] = m; } return a; });
+        const MT = lines.map(jl => { const l = lat(jl), a = new Float32Array(nu), h0 = Math.abs(l) < Rs ? Math.sqrt(Rs * Rs - l * l) : -Infinity; for (let i = 0; i < nu; i++) { let m = -Infinity; if (!restOnly) m = h0; /* 1.776 : sans reprise, toute la matière du brut est à enlever (avant : toujours d'après le tour complet) */ else for (let h = h0; h > hFl(l) - 1e-9; h -= dh) { if (Math.hypot(l, h) < tipW(i, phi + Math.atan2(l, h)) - 1e-6) { m = h; break; } } a[i] = m; } return a; });
         let hi = -Infinity, lo = Infinity; MT.forEach((a, li) => { for (let i = 0; i < nu; i++) if (a[i] > Tl[li][i] + allowI + 0.01) { hi = Math.max(hi, a[i]); lo = Math.min(lo, Tl[li][i] + allowI); } });
         if (hi > lo) { const lv = []; for (let h = hi - pass; h > lo + 1e-6; h -= pass) lv.push(h); lv.push(lo);
           lv.forEach((hk, k) => { const hp = k ? lv[k - 1] : Infinity; lines.forEach((jl, li) => { const Tj = Tl[li], Mj = MT[li], fw = (k * lines.length + li) % 2 === 0, tgt = i => Math.max(hk, Tj[i] + allowI), segs = []; let s0 = -1;
