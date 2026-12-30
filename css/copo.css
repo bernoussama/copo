@@ -926,7 +926,7 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 .rlim{border:1px solid var(--line);border-radius:var(--r-6);padding:var(--sp-6) var(--sp-8);margin:var(--sp-6) 0}.rlim summary{cursor:pointer;color:var(--ink);font-size:var(--fs-13)}.rlim[open]{display:grid;gap:var(--sp-6)}
 .flcrow{display:grid;gap:var(--sp-6);border:1px solid var(--line);border-radius:var(--r-6);padding:var(--sp-6) var(--sp-8)}.flch{font-size:var(--fs-13)}.flcfig{width:100%;height:40px;color:var(--muted)}
 /* 1.778 : panneau Sélection compact : aide dans l'en-tête, rotation et boutons sur une ligne */
-.dsec-h .selhi{margin-left:auto}.selline{flex-wrap:nowrap;gap:var(--sp-6)}.selline .selchk{display:flex;align-items:center;gap:var(--sp-6);min-width:0}.selline .selchk .chk{white-space:nowrap}.selline .selrot input{width:64px}.selline .irow{flex-wrap:nowrap;flex:none}
+.dsec-h .selhi{margin-left:auto}[data-sec="sel"] .selline{flex-wrap:nowrap;gap:var(--sp-6)}[data-sec="sel"] .selline .selchk{display:flex;align-items:center;gap:var(--sp-6);min-width:0}[data-sec="sel"] .selline .selchk .chk{white-space:nowrap}[data-sec="sel"] .selline .selrot input{width:64px}[data-sec="sel"] .selline .irow{flex-wrap:nowrap;flex:none} /* 1.790 : limité au panneau Sélection (le relief s'en servait aussi : panneau trop large) */
 /* 1.780 : grilles de 9 points plus petites (cases de 15 px, points de 5 px, point choisi de 8 px) ; l'écran tactile garde ses 32 px */
 @media (pointer:fine){.ogrid{grid-template-columns:repeat(3,15px);grid-template-rows:repeat(3,15px);padding:var(--sp-3)}.ogrid.gr-ref{grid-template-rows:15px}.ogrid.gr-ref.v{grid-template-columns:15px;grid-template-rows:repeat(3,15px)}.ogrid button::after{width:5px;height:5px;border-width:1.3px}.ogrid button[aria-pressed="true"]::after{width:8px;height:8px}.ogrid.ogsm{grid-template-columns:repeat(3,14px);grid-template-rows:repeat(3,14px)}}
 /* 1.783 : faces indexées dans la vue 3D */
@@ -934,3 +934,5 @@ button.ib{display:inline-flex;align-items:center;justify-content:center;min-widt
 /* 1.784 : parcours survolé dans la vue → sa ligne dans la liste */
 #tpList li.tphov{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .rvidxh{display:flex;align-items:center;gap:8px}.rvidxh span{flex:1}.rvidxh .iconbtn{width:22px;height:22px;min-height:0;padding:0;font-size:15px;line-height:1}
+/* 1.790 : panneau Relief : l’éditeur d’un élément ne dépasse plus la largeur du panneau (Chrome) */
+#relProps,section.blk>*{min-width:0}
