@@ -169,6 +169,7 @@ function nodesDown(p, e, X, Y) {
   else { S.ne = null; S.sel.clear(); renderSel(); }
 }
 let NE_HOV = null; cv.addEventListener('pointerleave', () => { NE_HOV = null; });
+{ let tH = 0; cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') return; const now = performance.now(); if (now - tH < 90) return; tH = now; const r = cv.getBoundingClientRect(), tp = tpPick2D(e.clientX - r.left, e.clientY - r.top); tpListMark(tp ? tp.id : null); }); cv.addEventListener('pointerleave', () => tpListMark(null)); } /* 1.784 */
 cv.addEventListener('pointermove', e => {
   const [X, Y] = evPt(e); if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [X, Y]);
   if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const s = Math.max(0.05, Math.min(200, pinch.s * d / pinch.d)); const wx0 = (pinch.c[0] - pinch.ox) / pinch.s, wy0 = (pinch.oy - pinch.c[1]) / pinch.s; S.view.s = s; S.view.ox = c[0] - wx0 * s; S.view.oy = c[1] + wy0 * s; draw(); return; }

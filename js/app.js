@@ -195,6 +195,7 @@ function render() {
   // parcours
   const tpMode = !$('#tpWin').hidden;
   if (S.ui.showTP) for (const tp of S.tps) { if (!tp.visible || !tp.moves) continue; TPA = tpMode && tp.id !== S.editTp ? 0.15 : 1; ctx.globalAlpha = TPA; drawTP(tp, { profile: C.pf, pocket: C.pk, vcarve: C.vc, drill: C.dr, thread: C.th, chamfer: C.ch, moulding: tok('--ml'), relief: C.rl }[tp.type], tp.id === S.activeTp); tpEntries(tp, tp.id === S.activeTp); if (S.ui.showDir) tpDirDraw(tp); ctx.globalAlpha = 1; TPA = 1; }
+  { const ht = typeof RV !== 'undefined' && RV.hoverTp && S.ui.showTP ? S.tps.find(t => t.id === RV.hoverTp && t.visible && t.moves && !t.err) : null; if (ht) tpHoverDraw(ht, { profile: C.pf, pocket: C.pk, vcarve: C.vc, drill: C.dr, thread: C.th, chamfer: C.ch, moulding: tok('--ml'), relief: C.rl }[ht.type] || C.acc); }
   if (tpMode && S.tpRels && S.tpRels.size && (S.form || {}).type === 'profile') { ctx.save(); ctx.strokeStyle = C.acc || tok('--accent'); ctx.lineWidth = 2; ctx.setLineDash([6, 4]); for (const id of S.tpRels) { const it = S.relief.items.find(x => x.id === id); for (const lp of relOutLoops(it)) { ctx.beginPath(); lp.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); ctx.stroke(); } } ctx.restore(); }
   drawExt();
   drawOverlaps(); // halo sous les traits superposés
@@ -346,6 +347,22 @@ function tpJobsRun() { if (tpjRaf) return; tpjRaf = requestAnimationFrame(() => 
         if (j.ov) TPOV.set(j.tp.id, c); else { TPCUT.set(id, c); if (c.full) TPOV.set(id, c); else tpOvWant(j); } draw(); break; } } if (TPJOB.has(id)) more = true; }
   if (more) tpJobsRun(); }); }
 function tpOvWant(j) { const o = TPOV.get(j.tp.id), id = 'ov:' + j.tp.id; if ((o && o.mv === j.mv && o.key === j.key) || TPJOB.has(id)) return; const oj = tpOvNew(j); if (oj) { TPJOB.set(id, oj); tpJobsRun(); } }
+/* 1.784 : parcours survolé dans la liste : redessiné par-dessus les autres, teinte éclaircie, trait épais, rapides en pointillés */
+function tpLight(c, k = 0.45) { const m = /^#([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return c; const v = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); return '#' + v.map(x => Math.round(x + (255 - x) * k).toString(16).padStart(2, '0')).join(''); }
+function tpHoverDraw(tp, col) { if (!faceShown(tp.face === 2 ? 2 : 1)) return; const mv = tp.dmoves || tp.moves; if (!mv || !mv.length) return; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const run = (g, w, dash, c) => { ctx.beginPath(); let pr = null; for (const m of mv) { if (typeof m.x !== 'number') continue; if (pr && m.g === g && !m.sm) { ctx.moveTo(sx(pr.x), sy(pr.y)); ctx.lineTo(sx(m.x), sy(m.y)); } pr = m; } ctx.setLineDash(dash); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+  run(1, 4.5, [], 'rgba(0,0,0,.35)'); run(1, 2.6, [], tpLight(col)); run(0, 1.6, [6, 4], tpLight(col, 0.6)); ctx.restore(); }
+function tpBox(tp) { const mv = tp.dmoves || tp.moves; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity; for (const m of mv || []) { if (typeof m.x !== 'number' || m.g !== 1) continue; if (m.x < x0) x0 = m.x; if (m.x > x1) x1 = m.x; if (m.y < y0) y0 = m.y; if (m.y > y1) y1 = m.y; if (m.z < z0) z0 = m.z; } return x1 >= x0 ? { x0, y0, x1, y1, z0 } : null; }
+function tpZoom(tp) { const b = tpBox(tp); if (!b) return; const m = 60, aw = W - RB, ah = H - RB, dx = Math.max(b.x1 - b.x0, 2), dy = Math.max(b.y1 - b.y0, 2), s = Math.max(0.05, Math.min((aw - 2 * m) / dx, (ah - 2 * m) / dy, 400));
+  S.view.s = s; S.view.ox = RB + (aw - dx * s) / 2 - b.x0 * s; S.view.oy = H - (ah - dy * s) / 2 + b.y0 * s; draw();
+  if (typeof RV !== 'undefined' && typeof rvReq === 'function') { const W3 = typeof wrapInfo === 'function' && wrapInfo(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, P = W3 ? wrapPt([cx, cy, 0]) : [cx, cy, Math.max(b.z0, -S.stock.t) / 2]; RV.tgt = P; RV.dist = Math.max(20, Math.max(dx, dy) * 1.25 / Math.tan(0.35) / 2); RV.touched = true; rvReq(); } }
+/* 1.784 : survol d'un trait de parcours dans la vue 2D ou 3D : sa ligne est surlignée dans la liste (et la liste défile jusqu'à elle) */
+const TPBOX = new Map(); function tpBoxC(tp) { const mv = tp.dmoves || tp.moves, c = TPBOX.get(tp.id); if (c && c.mv === mv) return c.b; const b = tpBox(tp); TPBOX.set(tp.id, { mv, b }); return b; }
+function tpListMark(id) { if (tpListMark.cur === id) return; tpListMark.cur = id; for (const li of $$('#tpList li.tphov')) li.classList.remove('tphov'); if (!id) return; const li = document.querySelector('#tpList li[data-tp="' + id + '"]'); if (li) { li.classList.add('tphov'); li.scrollIntoView({ block: 'nearest' }); } }
+function tpPick2D(mx, my) { if (!S.ui.showTP) return null; const tol = 6, wx0 = (mx - tol - S.view.ox) / S.view.s, wx1 = (mx + tol - S.view.ox) / S.view.s, wy0 = (S.view.oy - my - tol) / S.view.s, wy1 = (S.view.oy - my + tol) / S.view.s; let best = null, bd = tol;
+  S.tps.forEach((tp, ti) => { if (!tp.visible || tp.err || !tp.moves || !faceShown(tp.face === 2 ? 2 : 1)) return; const b = tpBoxC(tp); if (!b || wx1 < b.x0 || wx0 > b.x1 || wy1 < b.y0 || wy0 > b.y1) return; const mv = tp.dmoves || tp.moves; let pr = null;
+    for (const m of mv) { if (typeof m.x !== 'number') continue; if (pr && m.g === 1) { const ax = sx(pr.x), ay = sy(pr.y), bx = sx(m.x), by = sy(m.y); if (!(Math.max(ax, bx) < mx - tol || Math.min(ax, bx) > mx + tol || Math.max(ay, by) < my - tol || Math.min(ay, by) > my + tol)) { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = L2 ? Math.max(0, Math.min(1, ((mx - ax) * vx + (my - ay) * vy) / L2)) : 0, d = Math.hypot(ax + vx * t - mx, ay + vy * t - my); if (d < bd || (d <= bd + 1e-9 && best && ti > best.ti)) { bd = d; best = { tp, ti }; } } } pr = m; } });
+  return best ? best.tp : null; }
 function drawTP(tp, col, active) {
   const tool = S.tools.find(t => t.id === tp.toolId), mv = tp.dmoves || tp.moves;
   if (!tool || !mv || mv.length <= 2000 || tp.holes || !faceShown(tp.face === 2 ? 2 : 1)) return drawTPDirect(tp, col, active);

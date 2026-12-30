@@ -6,13 +6,14 @@ function tpRenameInline(tp, b) { const inp = document.createElement('input'); in
   const fin = ok => { if (done) return; done = true; const v = inp.value.trim(); if (ok && v && v !== tp.name) { tp.name = v; tp.nameAuto = false; if (S.editTp === tp.id && S.form) S.form.name = v; commit(false); gcDirty = true; } renderTpList(); if (S.editTp === tp.id) renderForm(); };
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }; inp.onblur = () => fin(true); inp.onclick = e => e.stopPropagation(); }
 var tpDragId = null;
+let tpClickT = 0, tpClickId = null;
 function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
   { const b = document.getElementById('tpAllVis'); if (b) { const any = S.tps.some(t => t.visible); b.hidden = !S.tps.length; b.title = tr(any ? 'Masquer tous les parcours (et les exclure du G-code)' : 'Afficher tous les parcours'); b.setAttribute('aria-label', b.title); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (any ? '' : '<path d="M4 4l16 16"/>') + '</svg>'; } } // œil général : tout afficher / tout masquer
   const ul = $('#tpList'); if (!S.tps.length) { ul.innerHTML = '<li class="empty">Aucun parcours. Sélectionnez des vecteurs dans la vue 2D, réglez le formulaire ci-dessous puis cliquez sur Calculer.</li>'; $('#tpTotal').textContent = ''; $('#topstats').textContent = ''; return; }
   ul.innerHTML = ''; let tot = 0;
   S.tps.forEach((tp, idx) => {
     const tool = S.tools.find(t => t.id === tp.toolId); if (tp.visible) tot += (tp.stats && tp.stats.min) || 0;
-    const li = document.createElement('li'); li.className = 'tpitem' + (tp.id === S.activeTp ? ' on' : '') + (tp.visible ? '' : ' off'); li.tabIndex = 0;
+    const li = document.createElement('li'); li.className = 'tpitem' + (tp.id === S.activeTp ? ' on' : '') + (tp.visible ? '' : ' off'); li.tabIndex = 0; li.dataset.tp = tp.id;
     li.style.setProperty('--c', 'var(' + { profile: '--pf', pocket: '--pk', vcarve: '--vc', drill: '--dr', thread: '--th', chamfer: '--ch', moulding: '--ml', flute: '--fl', relief: '--rl' }[tp.type] + ')');
     const sub = (tp.face === 2 ? 'Face 2 · ' : '') + TYPE_LBL[tp.type] + (tp.type === 'profile' ? ' ' + SIDE_LBL[tp.p.side] : '') + ' · ' + (tool ? tool.name : '?') + (tp.info ? ' · ' + tp.info : '') + (tp.stats && tp.stats.min ? ' · ' + fmtTime(tp.stats.min) : '');
     const wl = [...((tp.type === 'relief' || ((tp.p.proj || (tp.relIds && tp.relIds.length)) && tp.relVer !== undefined)) && tp.relVer !== (S.relief.ver || 0) ? [tr('Relief modifié depuis le calcul : mettez à jour le parcours.')] : []), ...(tp.warns || []), ...(tp.type === 'relief' && tp.p.rlOp === 'finish' && !S.tps.slice(0, S.tps.indexOf(tp)).some(t => t.type === 'relief' && t.p.rlOp === 'rough' && (t.face === 2) === (tp.face === 2)) ? [tr('Aucune ébauche de relief avant cette finition : la finition suppose la matière déjà enlevée (la fraise descend en rapide jusqu’au-dessus du relief). Ajoutez une ébauche avant, ou placez-la avant dans la liste.')] : [])]; /* 1.683 */
@@ -21,7 +22,7 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
       + '<button class="iconbtn" data-a="down" title="Descendre" aria-label="Descendre"' + (idx < S.tps.length - 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>'
       + '<button class="iconbtn" data-a="vis" title="' + escHtml(tr(tp.visible ? 'Masquer et exclure du G-code' : 'Afficher et inclure') + ' · ' + tr('Alt+clic : seulement ce parcours (encore : tous)')) + '" aria-label="Visibilité"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (tp.visible ? '' : '<path d="M4 4l16 16"/>') + '</svg></button>'
       + '<button class="iconbtn tpdel" data-a="del" title="Supprimer le parcours (Suppr)" aria-label="Supprimer le parcours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>'; // corbeille (1.563) ; Dupliquer, Supprimer… aussi au clic droit sur le parcours (appui long sur tablette)
-    longPress(li.querySelector('[data-a="vis"]'), () => tpVis(tp, true)); li.querySelector('b').textContent = tp.name; li.querySelector('.tpt').dataset.tip = [tp.name, sub, tr('Double-clic sur le nom pour le renommer.'), tp.err ? '⚠ ' + tp.err : '', ...wl.map(w => '⚠ ' + w)].filter(Boolean).join('\n'); // titre seul, détails au survol
+    longPress(li.querySelector('[data-a="vis"]'), () => tpVis(tp, true)); li.querySelector('b').textContent = tp.name; li.querySelector('.tpt').dataset.tip = [tp.name, sub, tr('Double-clic sur le nom pour le renommer.') + ' ' + tr('Double-clic ailleurs : la vue cadre ce parcours. Alt+clic sur l’œil : ce parcours seul.'), tp.err ? '⚠ ' + tp.err : '', ...wl.map(w => '⚠ ' + w)].filter(Boolean).join('\n'); // titre seul, détails au survol
     li.onclick = e => { if (li._lp) { li._lp = false; return; } // appui long : le menu s'est ouvert
       const a = e.target.closest('[data-a]'); if (a) { e.stopPropagation();
         if (a.dataset.a === 'dup') { tpDuplicate(tp); return; }
@@ -32,6 +33,8 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
         if (a.dataset.a === 'up' && idx) { S.tps.splice(idx - 1, 0, S.tps.splice(idx, 1)[0]); commit(false); gcDirty = true; renderTpList(); }
         if (a.dataset.a === 'down' && idx < S.tps.length - 1) { S.tps.splice(idx + 1, 0, S.tps.splice(idx, 1)[0]); commit(false); gcDirty = true; renderTpList(); }
         return; }
+      if (e.target.closest('input')) return; if (e.detail >= 2 && e.target.closest('b')) { clearTimeout(tpClickT); tpClickT = 0; return; } /* double-clic sur le nom : renommer */ if (tpClickT) { clearTimeout(tpClickT); tpClickT = 0; if (tpClickId === tp.id) { tpZoom(tp); return; } } tpClickId = tp.id; tpClickT = setTimeout(() => { tpClickT = 0; tpEditOpen(tp); }, 260); }; /* 1.784 : double-clic : la vue cadre ce parcours (le clic simple ouvre le réglage un quart de seconde plus tard) */
+    const tpEditOpen = tp => {
       let t = tp; if (t.vclrOf) { const par = S.tps.find(x => x.id === t.vclrOf); if (par) { toast(trf('Parcours lié : réglez-le dans « {n} ».', { n: par.name })); t = par; } }
       S.editTp = t.id; S.activeTp = t.id; S.form = allowNorm({ ...newForm(), ...clone(t.p), surc: t.p.surc, type: t.type, toolId: t.toolId, name: t.name, face: String(t.face === 2 ? 2 : 1), org: t.org || '' }); ilFormIn(t, S.form);
       S.sel = new Set(t.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(t.relIds || []); renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin');
@@ -46,7 +49,8 @@ function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
     li.onkeydown = e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'Enter') li.click(); if (e.key === 'F2') tpRenameInline(tp, li.querySelector('b')); if (e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); li.querySelector('[data-a="del"]').click(); } if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = li.getBoundingClientRect(); tpMenu(tp, li, r.left + 40, r.bottom - 6); } };
     li.addEventListener('contextmenu', e => { if (e.target.closest('input')) return; e.preventDefault(); e.stopPropagation(); tpMenu(tp, li, e.clientX, e.clientY); });
     longPress(li, e => { if (e.target.closest('button, input')) return false; const r = li.getBoundingClientRect(); tpMenu(tp, li, r.left + 40, r.top + r.height / 2); });
-    li.onmouseenter = () => { RV.hoverTp = tp.id; if (typeof rvReq === 'function') rvReq(); }; li.onmouseleave = () => { if (RV.hoverTp === tp.id) { RV.hoverTp = null; rvReq(); } };
+    li.onmouseenter = () => { RV.hoverTp = tp.id; if (typeof rvReq === 'function') rvReq(); draw(); }; li.onmouseleave = () => { if (RV.hoverTp === tp.id) { RV.hoverTp = null; rvReq(); draw(); } }; /* 1.784 : survol mis en avant en 2D aussi */
+
     ul.appendChild(li);
   });
   $('#tpTotal').textContent = 'Temps d’usinage estimé : ' + fmtTime(tot) + ' (parcours visibles).';
