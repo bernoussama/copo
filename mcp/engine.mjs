@@ -104,7 +104,7 @@ function loadBundleSources() {
   const html = fs.readFileSync(path.join(COPO_ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1].split('?')[0]);
   const libPaths = scripts.filter(s => /^lib\/(clipper|d3-delaunay|vor-wasm|adaptive-wasm)/i.test(s));
-  const ownPaths = scripts.filter(s => /^(lang|js)\//.test(s));
+  const ownPaths = scripts.filter(s => /^(data|lang|js)\//.test(s));
   cachedLibs = libPaths.map(rel => ({ rel, code: fs.readFileSync(path.join(COPO_ROOT, rel), 'utf8') }));
 
   const acornCode = fs.readFileSync(path.join(COPO_ROOT, 'lib/acorn.min.js'), 'utf8');
