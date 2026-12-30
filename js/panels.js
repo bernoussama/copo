@@ -36,7 +36,7 @@ function renderTpList() { if (typeof RV !== 'undefined' && RV.hoverTp) RV.hoverT
       if (e.target.closest('input')) return; if (e.detail >= 2 && e.target.closest('b')) { clearTimeout(tpClickT); tpClickT = 0; return; } /* double-clic sur le nom : renommer */ if (tpClickT) { clearTimeout(tpClickT); tpClickT = 0; if (tpClickId === tp.id) { tpZoom(tp); return; } } tpClickId = tp.id; tpClickT = setTimeout(() => { tpClickT = 0; tpEditOpen(tp); }, 260); }; /* 1.784 : double-clic : la vue cadre ce parcours (le clic simple ouvre le réglage un quart de seconde plus tard) */
     const tpEditOpen = tp => {
       let t = tp; if (t.vclrOf) { const par = S.tps.find(x => x.id === t.vclrOf); if (par) { toast(trf('Parcours lié : réglez-le dans « {n} ».', { n: par.name })); t = par; } }
-      S.editTp = t.id; S.activeTp = t.id; S.form = allowNorm({ ...newForm(), ...clone(t.p), surc: t.p.surc, type: t.type, toolId: t.toolId, name: t.name, face: String(t.face === 2 ? 2 : 1), org: t.org || '' }); ilFormIn(t, S.form);
+      S.editTp = t.id; S.activeTp = t.id; if (typeof RV !== 'undefined' && RV.idxOff === t.id) RV.idxOff = null; /* 1.787 : panneau des faces indexées rouvert */ S.form = allowNorm({ ...newForm(), ...clone(t.p), surc: t.p.surc, type: t.type, toolId: t.toolId, name: t.name, face: String(t.face === 2 ? 2 : 1), org: t.org || '' }); ilFormIn(t, S.form);
       S.sel = new Set(t.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(t.relIds || []); renderSel(); renderForm(); renderTpList(); draw(); fwOpen('tpWin');
     };
     li.draggable = true; // glisser-déposer pour changer l'ordre (les flèches ˄ ˅ font la même chose)

@@ -95,7 +95,7 @@
 .cnc-ovr b{text-align:right;font-variant-numeric:tabular-nums}
 .cnc-kbd{font:var(--fs-11) var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-4);padding:0 var(--sp-3)}
 /* vue 3D */
-#rv3.cnc-on .rvinfo,#rv3.cnc-on .rvxf{display:none!important}
+#rv3.cnc-on .rvinfo,#rv3.cnc-on .rvxf,#rv3.cnc-on .rvidx{display:none!important}
 #cncOv{position:absolute;inset:0;pointer-events:none}
 #cncOv[hidden]{display:none}
 
