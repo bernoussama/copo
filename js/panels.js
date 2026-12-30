@@ -7,7 +7,7 @@ function tpRenameInline(tp, b) { const inp = document.createElement('input'); in
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }; inp.onblur = () => fin(true); inp.onclick = e => e.stopPropagation(); }
 var tpDragId = null;
 let tpClickT = 0, tpClickId = null;
-function renderTpList() { if (typeof libCardSync === 'function') libCardSync();
+function renderTpList() { if (typeof RV !== 'undefined' && RV.hoverTp) RV.hoverTp = null; /* 1.786 : la liste refaite sous la souris ne prévient pas de la sortie : le survol restait collé (parcours redessiné par-dessus tout) */ if (typeof libCardSync === 'function') libCardSync();
   { const b = document.getElementById('tpAllVis'); if (b) { const any = S.tps.some(t => t.visible); b.hidden = !S.tps.length; b.title = tr(any ? 'Masquer tous les parcours (et les exclure du G-code)' : 'Afficher tous les parcours'); b.setAttribute('aria-label', b.title); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (any ? '' : '<path d="M4 4l16 16"/>') + '</svg>'; } } // œil général : tout afficher / tout masquer
   const ul = $('#tpList'); if (!S.tps.length) { ul.innerHTML = '<li class="empty">Aucun parcours. Sélectionnez des vecteurs dans la vue 2D, réglez le formulaire ci-dessous puis cliquez sur Calculer.</li>'; $('#tpTotal').textContent = ''; $('#topstats').textContent = ''; return; }
   ul.innerHTML = ''; let tot = 0;
