@@ -940,8 +940,8 @@ function vxBuild(tps, q) {
   const st = S.stock, W = wrapInfo(), alongX = !W.ax, Rs = W.R, Lax = alongX ? st.w : st.h, target = [1e7, 2.2e7, 4e7][Math.max(0, Math.min(2, (q || 1) - 1))];
   const c = Math.max(0.15, Math.cbrt(Lax * (2 * Rs + 2) * (2 * Rs + 2) / target)), N0 = Math.ceil(Lax / c) + 1, N1 = Math.ceil((2 * Rs + 2 * c) / c) + 1, N2 = N1, o1 = -(Rs + c), N12 = N1 * N2;
   const G = new Uint8Array(N0 * N12); { const sl = new Uint8Array(N12); for (let j = 0; j < N1; j++) for (let k = 0; k < N2; k++) { const p = o1 + j * c, qq = o1 + k * c; if (p * p + qq * qq <= Rs * Rs) sl[j * N2 + k] = 1; } for (let i = 0; i < N0; i++) G.set(sl, i * N12); }
-  let nSt = 0;
-  for (const tp of tps) { const tool = S.tools.find(x => x.id === tp.toolId); if (!tool || !tp.moves || (tp.face === 2)) continue; if (tool.type === 'thread') continue;
+  let nSt = 0; const lim = V3.vxLim || null; /* 1.783 : matière jusqu'à la fin d'une face indexée */
+  for (const tp of tps) { if (lim && lim.done) break; const tool = S.tools.find(x => x.id === tp.toolId); if (!tool || !tp.moves || (tp.face === 2)) continue; if (tool.type === 'thread') continue;
     const R0 = Math.max(c * 0.5, tool.dia / 2), pf = toolProf(tool), NT = 48, PT = new Float32Array(NT + 1); for (let k = 0; k <= NT; k++) PT[k] = pf(R0 * k / NT);
     const Hc = Math.max(tool.dia, 3 * c, PT[NT] + c), R2 = R0 * R0;
     const stamp = (u, l, h, phi) => { const sn = Math.sin(phi), cs = Math.cos(phi), tp_ = h * sn + l * cs, tq = h * cs - l * sn; nSt++;
@@ -952,7 +952,8 @@ function vxBuild(tps, q) {
         for (let j = j0; j <= j1; j++) { const P = o1 + j * c - tp_, bj = bi + j * N2;
           for (let k = k0; k <= k1; k++) { const q_ = bj + k; if (!G[q_]) continue; const Q = o1 + k * c - tq, dl = P * cs - Q * sn, rr = du2 + dl * dl; if (rr > R2) continue; const dh = P * sn + Q * cs; if (dh < 0 || dh > Hc) continue;
             const x = Math.sqrt(rr) / R0 * NT, kk = Math.min(NT - 1, x | 0), f = x - kk; if (dh >= PT[kk] * (1 - f) + PT[kk + 1] * f - 1e-6) G[q_] = 0; } } } };
-    const idx = vxIdx(tp), mv = idx ? tp.moves : (tp.dmoves || tp.moves); let pr = null;
+    const idx = vxIdx(tp); let mv = idx ? tp.moves : (tp.dmoves || tp.moves); let pr = null;
+    if (lim && lim.tp === tp.id && idx) { let e = -1; mv.forEach((m, i) => { if (m.a != null && Math.abs(m.a - lim.a) < 1e-6) e = i; }); if (e >= 0) mv = mv.slice(0, e + 1); lim.done = true; }
     for (const m of mv) { if (m.g === 4 || typeof m.x !== 'number') { continue; }
       let u, l, h, ph; if (idx) { u = alongX ? m.x : m.y; l = alongX ? m.y : m.x; h = m.z + Rs; ph = m.a / Rs; } else { u = alongX ? m.x : m.y; const v = alongX ? m.y : m.x; l = 0; h = m.z + Rs; ph = v / Rs; }
       const cur = { u, l, h, ph, g: m.g };
@@ -993,6 +994,13 @@ function vxMesh(V) {
 function vxUpload(M) { const gl = V3.gl; if (V3.vx) { gl.deleteVertexArray(V3.vx.vao); V3.vx = null; } if (!M) return; const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, M.vb, gl.STATIC_DRAW);
   const P = V3.tprog; let l = gl.getAttribLocation(P, 'aP'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, 0); l = gl.getAttribLocation(P, 'aN2'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, 12);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, M.ix, gl.STATIC_DRAW); gl.bindVertexArray(null); V3.vx = { vao, n: M.ix.length }; }
+/* 1.783 : simulation volumique des faces indexées : matière à la fin d'une face choisie (avant de passer à la suivante) */
+function v3IdxUi(tps, vox) { const row = $('#v3IdxRow'), sel = $('#v3Idx'); if (!row) return; const opts = [];
+  if (vox) for (const tp of tps) { const F = typeof idxFaces === 'function' ? idxFaces(tp) : null; if (F) F.forEach((f, i) => opts.push([tp.id + '|' + f.a, trf('« {n} » : fin de la face {i} (A = {a}°)', { n: tp.name || '', i: i + 1, a: fr(f.deg, 0) })])); }
+  row.hidden = !opts.length; const cur = V3.vxLim ? V3.vxLim.tp + '|' + V3.vxLim.a : ''; sel.innerHTML = '<option value="">' + escHtml(tr('Fin de l’usinage')) + '</option>' + opts.map(([v, l]) => '<option value="' + escHtml(v) + '"' + (v === cur ? ' selected' : '') + '>' + escHtml(l) + '</option>').join('');
+  sel.onchange = () => { const v = sel.value, i = v.lastIndexOf('|'); V3.vxLim = v ? { tp: v.slice(0, i), a: +v.slice(i + 1) } : null; const S3 = V3.S3; if (!S3 || !S3.vox) return; const q = +$('#v3Q').value || 1, t1 = performance.now();
+    try { const V = vxBuild(tps, q), Mx = vxMesh(V); vxUpload(Mx); S3.vox = { c: V.c, n: V.N0 * V.N1 * V.N2, ms: Math.round(performance.now() - t1), tri: Mx ? Mx.nt : 0 }; V.G = null; } catch (e) { console.error(e); }
+    if (V3.vxLim) V3.vxLim.done = false; $('#v3Info').textContent = (v ? sel.options[sel.selectedIndex].textContent + ' · ' : '') + trf('Simulation volumique (faces indexées) : cubes de {c} mm, {t} triangles · calcul {ms} ms', { c: fr(S3.vox.c, 2), t: S3.vox.tri, ms: S3.vox.ms }); V3.dirty = true; v3Req(); }; }
 function v3Open() {
   const tps = S.tps.filter(t => t.visible && !t.err && t.moves && t.moves.length);
   if (!tps.length) { toast('Aucun parcours à simuler : calculez d’abord un parcours.'); return; }
@@ -1000,9 +1008,9 @@ function v3Open() {
   if (!v3Init()) { $('#v3d').hidden = true; toast('L’aperçu 3D demande WebGL 2, absent de ce navigateur. Essayez Chrome, Edge ou Firefox récents.'); return; }
   closeMenus && closeMenus();
   const t0 = performance.now(), q = +$('#v3Q').value || 1;
-  const S3 = V3.S3 = makeSim(S.stock, tps, S.tools, S.machine.rapid, [500000, 1500000, 3500000][Math.max(0, Math.min(2, q - 1))]); V3.toolMesh.clear();
+  V3.vxLim = null; const S3 = V3.S3 = makeSim(S.stock, tps, S.tools, S.machine.rapid, [500000, 1500000, 3500000][Math.max(0, Math.min(2, q - 1))]); V3.toolMesh.clear();
   S3.vox = null; if (vxWant(tps)) { try { const t1 = performance.now(); const V = vxBuild(tps, q), Mx = vxMesh(V); vxUpload(Mx); S3.vox = { c: V.c, n: V.N0 * V.N1 * V.N2, ms: Math.round(performance.now() - t1), tri: Mx ? Mx.nt : 0 }; V.G = null; } catch (e) { console.error(e); S3.vox = null; } } else vxUpload(null); /* 1.725 (issue 122) : faces indexées : simulation volumique (surplombs gardés) */
-  v3BuildMesh(); v3BuildPaths(); v3BuildThreads(); v3ResetView(); V3.T = 0;
+  v3BuildMesh(); v3BuildPaths(); v3BuildThreads(); v3ResetView(); V3.T = 0; v3IdxUi(tps, !!S3.vox);
   const info = () => { const ms = Math.round(performance.now() - t0); if (S3.vox) { $('#v3Info').textContent = trf('Simulation volumique (faces indexées) : cubes de {c} mm, {t} triangles · état final de la pièce · calcul {ms} ms', { c: fr(S3.vox.c, 2), t: S3.vox.tri, ms }); return; } $('#v3Info').textContent = S3.nx + ' × ' + S3.ny + ' points · ' + fr(S3.cx, 2) + ' mm' + (S3.ox || S3.oy || S3.nx * S3.cx < S3.w - 0.01 || S3.ny * S3.cy < S3.h - 0.01 ? ' (' + tr('zone usinée') + ')' : '') + ' · calcul ' + ms + ' ms'; };
   const fin = () => { V3.busy = false; v3Busy(false); V3.cur = simTo(S3, S3.total); V3.T = S3.total; V3.dirty = true; v3Play(false); v3Ui(); v3Req(); info(); };
   /* simulation longue : calcul en tâche de fond, la fenêtre 3D reste utilisable (brut affiché en attendant) ; résultat identique au calcul direct */

@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-30T01:30:35+01:00","m":"25 post-processeurs de plus","v":"1.782","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.782"},
+{"d":"2026-12-30T09:11:41+01:00","m":"parcours masqué vraiment masqué, inspection des faces indexées","v":"1.783","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.783"},
+{"d":"2026-12-30T01:30:35+01:00","m":"25 post-processeurs de plus","v":"1.782","u":"https://github.com/gbulleryahen-hash/copo/commit/364794c6c3b4"},
 {"d":"2026-12-30T01:11:46+01:00","m":"import des post-processeurs ArtCAM / Carveco (.con)","v":"1.781","u":"https://github.com/gbulleryahen-hash/copo/commit/88750e0106f7"},
 {"d":"2026-12-30T00:09:22+01:00","m":"grilles de 9 points plus petites","v":"1.780","u":"https://github.com/gbulleryahen-hash/copo/commit/6f8b3d96ec3d"},
 {"d":"2026-12-30T00:00:41+01:00","m":"planche de la vue 2D en bleu de Prusse","v":"1.779","u":"https://github.com/gbulleryahen-hash/copo/commit/e3e2be5a1de2"},
