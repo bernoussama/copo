@@ -177,7 +177,7 @@ footer p{max-width:none}
       <span class="eyebrow">FAO 2D pour CNC · dans le navigateur</span>
       <h1>COPO</h1>
       <p class="lede">COPO dessine vos pièces en vectoriel, calcule les parcours d'outils (profil, poche, V-carving, perçage) et écrit le G-code pour votre machine. Tout se passe dans le navigateur, sans installation et sans compte.</p>
-      <ul class="meta"><li>Version 1.787</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
+      <ul class="meta"><li>Version 1.788</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
       <div class="links">
         <a href="https://gbulleryahen-hash.github.io/copo/"><b>Ouvrir l'application</b><span>https://gbulleryahen-hash.github.io/copo/</span></a>
         <a href="https://github.com/gbulleryahen-hash/copo"><b>Dépôt GitHub (code, téléchargement)</b><span>https://github.com/gbulleryahen-hash/copo</span></a>
@@ -751,6 +751,7 @@ M30</pre>
     <p><span class="ui">🔌 Connecter › Choisir un port USB…</span> : le navigateur affiche la liste des appareils ; il demande l’autorisation la première fois, puis le port est proposé directement. Fermez d’abord les autres logiciels qui utilisent la machine (UGS, gSender, Candle, LightBurn…). La vitesse de la liaison (115 200 par défaut) se règle dans les paramètres machine.</p>
     <p><strong>La machine n’apparaît pas ?</strong> Le menu Connecter ouvre une aide en deux points : le bon navigateur (COPO indique si celui-ci est compatible), puis le <strong>pilote USB</strong> de la puce de la carte, avec les liens vers les pilotes officiels : CH340/CH341 et CH9102/CH343 (WCH, cartes GRBL bon marché et beaucoup d’ESP32), CP2102/CP2104 (Silicon Labs, ESP32 DevKit), FT232 (FTDI), Arduino d’origine. Sous Linux, rien à installer, mais trois réglages bloquent souvent l’accès : droits sur le port (<code>sudo usermod -aG dialout $USER</code>, puis fermer la session), <code>brltty</code> qui s’empare des cartes CH340, et Chromium installé en snap (<code>sudo snap connect chromium:raw-usb</code>).</p>
     <p>À la connexion, COPO lit les réglages <code>$$</code> de la machine (courses <code>$130</code>–<code>$132</code>, fins de course, prise d’origine) et reconnaît FluidNC et grblHAL.</p>
+    <p><strong>Réglages du 4ᵉ axe</strong> : dans ⚙ › Réglages, les réglages de l’axe A sont nommés et expliqués : <code>$103</code> pas par degré, <code>$113</code> vitesse maxi (°/min), <code>$123</code> accélération (°/s²), <code>$133</code> course (°). Aussi : <code>$3</code> (ajouter 8 pour inverser A, ou retirer 8 s’il est déjà inversé), <code>$1=255</code> (moteurs alimentés : le rondin ne tourne pas entre deux faces), <code>$20</code> (limites logicielles : une alarme sur A90 vient souvent d’une course A trop petite ; <code>$20=0</code> la supprime, mais plus rien n’arrête alors X, Y et Z en bout de course) et <code>$376</code> (grblHAL : A déclaré axe rotatif).</p>
 
     <h3>Le panneau de gauche</h3>
     <ul>
@@ -889,7 +890,7 @@ M30</pre>
       <span class="eyebrow">2D CAM for CNC · in the browser</span>
       <h1>COPO</h1>
       <p class="lede">COPO draws your parts as vectors, calculates toolpaths (profile, pocket, V-carving, drilling) and writes the G-code for your machine. Everything runs in the browser, with no installation and no account.</p>
-      <ul class="meta"><li>Version 1.787</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
+      <ul class="meta"><li>Version 1.788</li><li>GPL v3</li><li>Windows · macOS · Linux</li><li>Chrome · Edge · Firefox</li><li>Français · English</li></ul>
       <div class="links">
         <a href="https://gbulleryahen-hash.github.io/copo/"><b>Open the app</b><span>https://gbulleryahen-hash.github.io/copo/</span></a>
         <a href="https://github.com/gbulleryahen-hash/copo"><b>GitHub repository (code, download)</b><span>https://github.com/gbulleryahen-hash/copo</span></a>
@@ -1462,6 +1463,7 @@ M30</pre>
     <p><span class="ui">🔌 Connect › Choose a USB port…</span>: the browser shows the list of devices; it asks for permission the first time, then offers the port directly. First close any other software using the machine (UGS, gSender, Candle, LightBurn…). The link speed (115,200 by default) is set in the machine settings.</p>
     <p><strong>The machine does not appear?</strong> The Connect menu opens a two-part help: the right browser (COPO tells you whether this one is compatible), then the <strong>USB driver</strong> for the board’s chip, with links to the official drivers: CH340/CH341 and CH9102/CH343 (WCH, low-cost GRBL boards and many ESP32), CP2102/CP2104 (Silicon Labs, ESP32 DevKit), FT232 (FTDI), genuine Arduino. On Linux there is nothing to install, but three settings often block access: port permissions (<code>sudo usermod -aG dialout $USER</code>, then log out), <code>brltty</code> grabbing CH340 boards, and Chromium installed as a snap (<code>sudo snap connect chromium:raw-usb</code>).</p>
     <p>On connection, COPO reads the machine’s <code>$$</code> settings (travel <code>$130</code>–<code>$132</code>, limit switches, homing) and recognizes FluidNC and grblHAL.</p>
+    <p><strong>4th axis settings</strong>: in ⚙ › Settings, the A axis settings are named and explained: <code>$103</code> steps per degree, <code>$113</code> max rate (°/min), <code>$123</code> acceleration (°/s²), <code>$133</code> travel (°). Also: <code>$3</code> (add 8 to reverse A, or subtract 8 if it is already reversed), <code>$1=255</code> (motors powered: the log does not turn between two faces), <code>$20</code> (soft limits: an alarm on A90 often comes from too small an A travel; <code>$20=0</code> removes it, but then nothing stops X, Y and Z at the end of travel) and <code>$376</code> (grblHAL: A declared as a rotary axis).</p>
 
     <h3>The left panel</h3>
     <ul>
