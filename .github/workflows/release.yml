@@ -29,7 +29,7 @@ jobs:
           V=${{ steps.v.outputs.v }}
           git archive --format=zip --prefix="copo-$V/" -o "copo-$V.zip" HEAD
           MSG=$(git log -1 --format=%s | sed 's/^Version [0-9.]* : //')
-          printf 'COPO %s\n\n%s\n\nTéléchargez **copo-%s.zip** ci-dessous, décompressez-le et ouvrez `index.html` : COPO fonctionne sans connexion.\n\nDownload **copo-%s.zip** below, unzip it and open `index.html`: COPO works offline.\n' "$V" "$MSG" "$V" "$V" > notes.md
+          printf 'COPO %s\n\n%s\n\nTéléchargez **copo-%s.zip** ci-dessous, décompressez-le et ouvrez `index.html` : COPO fonctionne sans connexion. Pour un raccourci sur le bureau, l’icône `copo.ico` est dans le dossier.\n\nDownload **copo-%s.zip** below, unzip it and open `index.html`: COPO works offline. For a desktop shortcut, the `copo.ico` icon is in the folder.\n' "$V" "$MSG" "$V" "$V" > notes.md
           gh release create "v$V" "copo-$V.zip" --title "COPO $V" --notes-file notes.md --latest --target "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ github.token }}

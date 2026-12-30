@@ -7,17 +7,17 @@
 const fs = require('node:fs'), path = require('node:path');
 const R = path.resolve(__dirname, '..'), acorn = require(path.join(R, 'lib/acorn.min.js'));
 const html = fs.readFileSync(path.join(R, 'index.html'), 'utf8');
-const FILES = [...html.matchAll(/<script src="((?:js|lang)\/[^"?]+)/g)].map(m => m[1]);
+const FILES = [...html.matchAll(/<script src="((?:js|lang|data)\/[^"?]+)/g)].map(m => m[1]);
 const PLAN = FILES.map(f => [f]);
 let src = '', starts = []; for (const f of FILES) { starts.push(src.split('\n').length); src += fs.readFileSync(path.join(R, f), 'utf8') + '\n;\n'; }
 const fileOfLine = ln => { let k = 0; for (let i = 0; i < starts.length; i++) if (ln >= starts[i]) k = i; return k; };
 const ast = acorn.parse(src, { ecmaVersion: 'latest', locations: true });
 // déclarations de premier niveau
-const decl = new Map(), stmts = [];
+const decl = new Map(), stmts = [], dup = []; // 1.739 : un nom déclaré deux fois au premier niveau (même dans deux fichiers) : la seconde déclaration remplace la première sans erreur
 const pat = (n, out) => { if (!n) return; if (n.type === 'Identifier') out.push(n.name); else if (n.type === 'ObjectPattern') n.properties.forEach(q => pat(q.value || q.argument, out)); else if (n.type === 'ArrayPattern') n.elements.forEach(q => pat(q, out)); else if (n.type === 'AssignmentPattern') pat(n.left, out); else if (n.type === 'RestElement') pat(n.argument, out); };
 for (const st of ast.body) {
   const names = []; if ((st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') && st.id) names.push(st.id.name); else if (st.type === 'VariableDeclaration') for (const d of st.declarations) pat(d.id, names);
-  const r = { st, names, file: fileOfLine(st.loc.start.line) }; stmts.push(r); for (const n of names) decl.set(n, r);
+  const r = { st, names, file: fileOfLine(st.loc.start.line) }; stmts.push(r); for (const n of names) { const o = decl.get(n); if (o && o !== r) dup.push({ n, a: o, b: r }); decl.set(n, r); }
 }
 // identifiants lus par un nœud (read) et fonctions appelées (call), sans entrer dans les fonctions qui ne s'exécutent pas tout de suite
 const SYNC = /^(forEach|map|filter|some|every|reduce|reduceRight|find|findIndex|findLast|flatMap|sort|from|call|apply)$/, LATER = /^(setTimeout|setInterval|requestAnimationFrame|queueMicrotask|requestIdleCallback|then|catch|finally)$/;
@@ -57,9 +57,11 @@ for (const r of stmts) { if (isFn(r.st)) continue; deferred.length = 0; { const 
     for (const n of need) { const d = decl.get(n); if (d && d.file > r.file) dv.set(r.st.loc.start.line + ':' + n, `  ${PLAN[r.file][0]} ligne ${lineIn(r.st.loc.start.line, r.file)} : rappel différé qui a besoin de ${n} (${PLAN[d.file][0]})`); } } }
 
 const uniq = new Map(); for (const v of viol) uniq.set(v.fichier + v.besoin, v);
+for (const d of dup) console.log(`${d.n} est déclaré deux fois : ${PLAN[d.a.file][0]} ligne ${d.a.st.loc.start.line - starts[d.a.file] + 1} et ${PLAN[d.b.file][0]} ligne ${d.b.st.loc.start.line - starts[d.b.file] + 1} (le second remplace le premier)`);
 for (const v of uniq.values()) console.log(`${v.fichier} ligne ${v.ligne} a besoin, dès le chargement, de ${v.besoin} (${v.dans} ligne ${v.ligneDecl}) : déplacez l'un des deux`);
 // rappels différés : acceptés s'ils attendent COPO_READY (await COPO_READY au début, ou COPO_READY.then(...))
 const dvBad = [...dv.values()].filter(x => { const m = /^  (\S+) ligne (\d+)/.exec(x); if (!m) return true; const t = fs.readFileSync(path.join(R, m[1]), 'utf8').split('\n').slice(+m[2] - 1, +m[2] + 3).join('\n'); return !/COPO_READY/.test(t); });
 for (const x of new Set(dvBad.map(x => x.replace(/ qui a besoin de .*/, ' : à faire attendre COPO_READY')))) console.log(x.trim());
-console.log(FILES.length + ' fichiers, ' + (uniq.size + dvBad.length ? (uniq.size + dvBad.length) + ' problème(s)' : 'ordre de chargement correct'));
-process.exitCode = uniq.size + dvBad.length ? 1 : 0;
+const nbad = uniq.size + dvBad.length + dup.length;
+console.log(FILES.length + ' fichiers, ' + (nbad ? nbad + ' problème(s)' : 'ordre de chargement correct, aucun nom en double'));
+process.exitCode = nbad ? 1 : 0;

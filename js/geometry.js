@@ -67,9 +67,11 @@ function rapSafe(mv, M, tool) { if (!M || M.rapAbove === false || !mv || !mv.len
   return out; }
 function depthLevels(depth, pass) { const n = Math.max(1, Math.ceil(depth / pass - 1e-9)); return Array.from({ length: n }, (_, i) => -depth * (i + 1) / n); }
 /* 1.612 (issue 26) : dernière passe en profondeur séparée : les passes d'ébauche s'arrêtent à (profondeur − épaisseur), puis une passe fine finit le fond */
-function zFinOf(p) { const t = +(p && p.zFinT) || 0; return p && p.zFin && t > 0 ? { t, pct: Math.max(5, Math.min(100, +p.zFinF > 0 ? +p.zFinF : 100)) } : null; }
+function zFinOf(p) { const t = +(p && p.zFinT) || 0; return p && p.zFin && t > 0 ? { t, pct: Math.max(5, Math.min(400, +p.zFinF > 0 ? +p.zFinF : 100)) } : null; } /* 1.724 (issue 124) : jusqu'à 400 % (passe de finition très fine, plus rapide) */
 function depthLevelsP(depth, pass, p) { const Z = zFinOf(p); if (!Z || !(depth > Z.t + 1e-6)) return depthLevels(depth, pass); return [...depthLevels(depth - Z.t, pass), -depth]; }
-function zFinFeed(moves, levels, p) { const Z = zFinOf(p); if (!Z || Z.pct >= 100 || levels.length < 2) return moves; const thr = levels[levels.length - 2] - 1e-6; for (const m of moves) if (m.g === 1 && m.z < thr && m.f > 0) m.f = Math.max(1, Math.round(m.f * Z.pct / 100)); return moves; }
+function zFinFeed(moves, levels, p, M) { const Z = zFinOf(p); if (!Z || Math.abs(Z.pct - 100) < 1e-9 || levels.length < 2) return moves; const thr = levels[levels.length - 2] - 1e-6, up = Z.pct > 100, mx = M && +M.maxFeed > 0 ? +M.maxFeed : Infinity; let pz = null;
+  for (const m of moves) { const z = typeof m.z === 'number' ? m.z : pz; if (m.g === 1 && z < thr && m.f > 0 && (!up || (pz !== null && Math.abs(z - pz) < 1e-6))) m.f = Math.max(1, Math.round(up ? Math.min(mx, Math.max(m.f, m.f * Z.pct / 100)) : m.f * Z.pct / 100)); pz = z; } /* plus vite : seulement les mouvements à plat (pas les descentes ni les rampes), sans dépasser l'avance max de la machine */
+  return moves; }
 function nearestIdx(pts, x, y) { let bi = 0, bd = Infinity; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; }
 function cumLen(P) { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + hyp(P[i - 1], P[i])); return c; }
 function ptAtLoop(P, c, s) { const per = c[c.length - 1]; s = ((s % per) + per) % per; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const seg = (c[i] - c[i - 1]) || 1, t = (s - c[i - 1]) / seg; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; }

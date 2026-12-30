@@ -8,15 +8,15 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const fr = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
 const clone = o => JSON.parse(JSON.stringify(o));
 // nom automatique d'un parcours : calque_fonction_fraise (ex. femelle_degagement_6mm, femelle_vcarve_90deg)
-const TPN_FN = { fr: { 'profile:out': 'profil-ext', 'profile:in': 'profil-int', 'profile:on': 'profil-ligne', pocket: 'poche', vcarve: 'vcarve', drill: 'percage', thread: 'filetage', chamfer: 'chanfrein', clr: 'degagement', rough: 'ebauche', rest: 'reprise', 'relief:rough': 'ebauche-relief', 'relief:finish': 'finition-relief', 'relief:cut': 'detourage-relief' },
-  en: { 'profile:out': 'profile-out', 'profile:in': 'profile-in', 'profile:on': 'profile-on', pocket: 'pocket', vcarve: 'vcarve', drill: 'drill', thread: 'thread', chamfer: 'chamfer', clr: 'clearance', rough: 'roughing', rest: 'rest', 'relief:rough': 'relief-rough', 'relief:finish': 'relief-finish', 'relief:cut': 'relief-cutout' } };
+const TPN_FN = { fr: { 'profile:out': 'profil-ext', 'profile:in': 'profil-int', 'profile:on': 'profil-ligne', pocket: 'poche', vcarve: 'vcarve', drill: 'percage', thread: 'filetage', chamfer: 'chanfrein', moulding: 'moulure', flute: 'cannelure', clr: 'degagement', rough: 'ebauche', rest: 'reprise', 'relief:rough': 'ebauche-relief', 'relief:finish': 'finition-relief', 'relief:cut': 'detourage-relief' },
+  en: { 'profile:out': 'profile-out', 'profile:in': 'profile-in', 'profile:on': 'profile-on', pocket: 'pocket', vcarve: 'vcarve', drill: 'drill', thread: 'thread', chamfer: 'chamfer', moulding: 'moulding', flute: 'flute', clr: 'clearance', rough: 'roughing', rest: 'rest', 'relief:rough': 'relief-rough', 'relief:finish': 'relief-finish', 'relief:cut': 'relief-cutout' } };
 function tpnTool(t) { if (!t) return '?'; const n = v => String(+(+v).toFixed(3)).replace('.', LANG === 'fr' ? ',' : '.'); return t.type === 'v' ? n(t.angle) + 'deg' : n(t.dia) + 'mm'; }
 function tpnLayer(ids, rids) { const sh = (ids || []).map(id => S.shapes.find(x => x.id === id)).find(Boolean); if (sh) { const l = S.layers.find(x => x.id === sh.layer); if (l) return l.name.trim().replace(/\s+/g, '-'); } const r = (rids || []).map(id => S.relief.items.find(x => x.id === id)).find(Boolean); return r ? String(r.name || 'relief').trim().replace(/\s+/g, '-') : (LANG === 'fr' ? 'calque' : 'layer'); }
 /* copie d'un parcours (et de ses parcours liés : dégagement, reprise), placée juste après, ouverte pour changer quelques réglages */
 function tpDuplicate(tp) {
   const src = tp.vclrOf ? S.tps.find(x => x.id === tp.vclrOf) || tp : tp, kids = S.tps.filter(x => x.vclrOf === src.id), names = new Set(S.tps.map(x => x.name));
   const nm = n => { let k = 2, b = String(n).replace(/ \(\d+\)$/, ''), o = b + ' (' + k + ')'; while (names.has(o)) o = b + ' (' + ++k + ')'; names.add(o); return o; };
-  const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
+  const cp = x => { const c = JSON.parse(JSON.stringify({ ...x, moves: undefined })); c.moves = x.moves ? x.moves.map(m => ({ ...m })) : x.moves; if (tpRepOf(x)) { c.moves = null; c._sig = null; c.stale = true; } /* 1.750 : copie d'un parcours répété : recalculée */ c.id = uid(); c.name = nm(x.name); c.nameAuto = false; delete c.ownShapes; return c; };
   const c = cp(src), cs = kids.map(k => { const q = cp(k); q.vclrOf = c.id; return q; }), last = Math.max(...[src, ...kids].map(x => S.tps.indexOf(x)));
   S.tps.splice(last + 1, 0, c, ...cs); S.activeTp = c.id; commit(false); gcDirty = true; renderTpList();
   S.editTp = c.id; S.form = allowNorm({ ...newForm(), ...clone(c.p), surc: c.p.surc }); Object.assign(S.form, { type: c.type, toolId: c.toolId, name: c.name, face: String(c.face === 2 ? 2 : 1), org: c.org || '' }); ilFormIn(c, S.form); S.sel = new Set(c.shapeIds.filter(id => shapeById(id))); S.tpRels = new Set(c.relIds || []);
@@ -24,10 +24,12 @@ function tpDuplicate(tp) {
 }
 function tpAutoName(fn, layer, tool, face, except) { const F = TPN_FN[LANG === 'fr' ? 'fr' : 'en']; let b = (face === 2 ? 'F2_' : '') + layer + '_' + (F[fn] || fn) + '_' + tpnTool(tool), nm = b, k = 2; while (S.tps.some(x => x !== except && x.name === nm)) nm = b + '_' + k++; return nm; }
 function tpFn(type, p) { return type === 'profile' ? 'profile:' + (p.side || 'out') : type === 'relief' ? 'relief:' + (p.rlOp === 'finish' ? 'finish' : p.rlOp === 'cut' ? 'cut' : 'rough') : type === 'pocket' && p.rest ? 'rest' : type; }
-const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', chamfer: 'Chanfrein', relief: 'Relief' };
+const TYPE_LBL = { profile: 'Profil', pocket: 'Poche', vcarve: 'V-carving', drill: 'Perçage', thread: 'Filetage', chamfer: 'Chanfrein', moulding: 'Moulure', flute: 'Cannelure', relief: 'Relief' };
 const SIDE_LBL = { out: 'extérieur', in: 'intérieur', on: 'sur la ligne' };
 const LS_P = window.COPO_TEST ? 'copotest:' : ''; // version test (test.html) : machines, projet et réglages gardés à part de la version normale
-const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS_P + k, v); } catch { } }, del(k) { try { localStorage.removeItem(LS_P + k); } catch { } }, keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(LS_P)).map(k => k.slice(LS_P.length)); } catch { return []; } } };
+/* 1.739 (audit du code) : une écriture refusée (stockage plein ou privé) n'est plus avalée en silence : trySet dit si elle a réussi, set prévient une fois */
+const LS = { get(k) { try { return localStorage.getItem(LS_P + k); } catch { return null; } }, trySet(k, v) { try { localStorage.setItem(LS_P + k, v); return true; } catch { return false; } },
+  set(k, v) { const ok = LS.trySet(k, v); if (!ok && !LS.warned) { LS.warned = true; setTimeout(() => { try { toast(tr('Le navigateur refuse d’enregistrer les réglages (stockage plein ou navigation privée) : ils seront perdus en fermant COPO. Exportez la configuration (Paramètres › Sauvegarde et réinitialisation).')); } catch { } }, 0); } return ok; }, del(k) { try { localStorage.removeItem(LS_P + k); } catch { } }, keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(LS_P)).map(k => k.slice(LS_P.length)); } catch { return []; } } };
 /* chaque fenêtre (onglet) de COPO a sa propre sauvegarde automatique, son fichier en cours et son état « non enregistré » : deux fenêtres ne s'écrasent plus (issue 45).
    L'identifiant vit dans sessionStorage : il survit au rechargement de la page et à la restauration d'un onglet fermé, une nouvelle fenêtre en reçoit un neuf */
 var WIN_LEGACY = false;
@@ -63,11 +65,14 @@ const S = {
   form: null, editTp: null, activeTp: null, toolSel: 't2', font: null, ne: null, measure: null,
 };
 // outil par défaut : la fraise droite de 6 mm du projet si elle convient, sinon le premier outil qui convient
-const toolDef = ok => S.tools.find(t => ok(t) && t.type === 'flat' && Math.abs(t.dia - 6) < 0.01) || S.tools.find(ok);
+const toolDef = ok => { const d = S.stock && S.stock.defTool; /* 1.723 (issue 99) : fraise par défaut choisie dans la bibliothèque (réglage du projet, donc des modèles) */
+  if (d) { try { let t = S.tools.find(x => x.libId === d && ok(x)); if (!t && typeof libTool === 'function') { const L = libTool(d); if (L && ok(libProjVals(L, projMat()))) t = libToProject(L, projMat()); } if (t) return t; } catch { } }
+  { const sp = S.stock && S.stock.defToolSpec; if (sp) { try { const same = x => x.type === sp.type && Math.abs(+x.dia - sp.dia) < 0.01; let t = S.tools.find(x => same(x) && ok(x)); if (!t && typeof LIB !== 'undefined') { const L = LIB.tools.find(same); if (L && ok(libProjVals(L, projMat()))) t = libToProject(L, projMat()); } if (t) return t; } catch { } } } /* 1.726 (issue 99) : lien perdu (fraise recréée) : même type et même diamètre */
+  return S.tools.find(t => ok(t) && t.type === 'flat' && Math.abs(t.dia - 6) < 0.01) || S.tools.find(ok); };
 const profDepth = () => S.stock && +S.stock.t > 0 && !(S.stock.rotary && S.stock.rotary.on) ? +(+S.stock.t).toFixed(3) : 6; // profil : par défaut toute l'épaisseur du brut
 // relief : fraise proposée = la plus proche de 6 mm (droite en ébauche, hémisphérique en finition, sinon conique à bout rond)
 const relToolDef = fin => { const near = L => L.sort((a, c) => Math.abs(a.dia - 6) - Math.abs(c.dia - 6) || a.dia - c.dia)[0]; return fin ? near(S.tools.filter(t => t.type === 'ball')) || near(S.tools.filter(t => t.type === 'v' && +t.tipR > 0)) : near(S.tools.filter(t => t.type === 'flat')); };
-const newForm = () => ({ type: 'profile', rlFlat: true, name: '', vstart: 0, chW: 1, chClr: 0.5, chSide: 'out', roughTool: '', restFrom: '', toolId: (toolDef(t => t.type === 'flat' || t.type === 'ball') || S.tools[0] || {}).id, side: 'out', depth: profDepth(), pass: '', stepPct: '', surc: 0, allow: 0, finish: 'none', dir: 'climb', entry: 'rampzz', rlEntry: 'rampzz', rampLen: '', arcR: 5, vstep: 0.1, clrTool: '', peck: 0, dwell: 0, openSide: 'on', face: 'auto', tabs: false, proj: false, coneW: false, npass: 1, over: 40, tabN: 4, tabL: 8, tabH: 2, tabShape: 'rect', tabMode: 'auto', tabPts: null, strategy: 'rings', rasterAng: 0, rest: false, restTool: '', helixPitch: '', helixD: '', helixHoles: false, thSide: 'in', thPitch: 1.25, thD: 0, thHand: 'R', thPasses: 2, thStarts: 1, thClear: 0, rlOp: 'rough', rlCutD: 'joint', rlMart: 0.3, rlStep: 40, rlAng: 0, rlAllow: 0.5, rlCross: false, rlBound: 'model', rlOff: 0, rlRStrat: 'z', rlFStrat: 'raster', rlDir: 'climb', rlFrom: 'out', rlItems: null, rlIgnore: null, rlAvoidM: 0, rlEdge: 'inside' });
+const newForm = () => ({ type: 'profile', flRamp: 25, flShape: 'round', flEnds: 'both', mlOp: 'finish', mlStep: '', mlSide: 'right', mlSharp: false, mlVary: true, mlAllow: 0.5, mlZ: 0, mlOff: '', rlFlat: true, rlIdxRest: false, rlSpiral: false, rlPastEnd: true, rlIdxN: 4, name: '', vstart: 0, chW: 1, chClr: 0.5, chSide: 'out', roughTool: '', restFrom: '', toolId: (toolDef(t => t.type === 'flat' || t.type === 'ball') || S.tools[0] || {}).id, side: 'out', depth: profDepth(), pass: '', stepPct: '', surc: 0, allow: 0, finish: 'none', dir: 'climb', entry: 'rampzz', rlEntry: 'rampzz', rampLen: '', arcR: 5, vstep: 0.1, clrTool: '', peck: 0, dwell: 0, openSide: 'on', face: 'auto', tabs: false, proj: false, coneW: false, npass: 1, over: 40, tabN: 4, tabL: 8, tabH: 2, tabShape: 'rect', tabMode: 'auto', tabPts: null, strategy: 'rings', rasterAng: 0, rest: false, restTool: '', helixPitch: '', helixD: '', helixHoles: false, thSide: 'in', thPitch: 1.25, thD: 0, thHand: 'R', thPasses: 2, thStarts: 1, thClear: 0, rlOp: 'rough', rlCutD: 'joint', rlMart: 0.3, rlStep: 40, rlAng: 0, rlAllow: 0.5, rlCross: false, rlBound: 'model', rlOff: 0, rlRStrat: 'z', rlFStrat: 'raster', rlDir: 'climb', rlFrom: 'out', rlItems: null, rlIgnore: null, rlAvoidM: 0, rlEdge: 'inside' });
 
 // ---------- calques et formes ----------
 const layerOf = s => S.layers.find(l => l.id === s.layer) || S.layers[0];
@@ -115,6 +120,15 @@ function fit() {
 }
 const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // thème : sombre par défaut, clair au choix (Paramètres › Affichage) ; la vue 2D se redessine d'elle-même (observateur de data-theme)
+/* 1.779 : planche de la vue 2D en bleu de Prusse (réglage Affichage) : fond, grille, traits, poches et sélection éclaircis ; les couleurs de calque trop sombres sont dessinées en clair (la couleur enregistrée ne change pas). La vue 3D et la simulation gardent le bois */
+const SHEET_BLUE = { '--stock': '#003153', '--stock-edge': '#6f93b3', '--draw': '#e9eef4', '--draw-muted': '#8fa6bd', '--pk': '#6fb2ff', '--accent': '#9cc8ff', '--v-grid-minor': 'rgba(255,255,255,.07)', '--v-grid-major': 'rgba(255,255,255,.16)', '--v-stock-shadow-soft': 'rgba(0,0,0,.25)' };
+const sheetBlue = () => document.documentElement.dataset.sheet === 'blue';
+const vtok = n => sheetBlue() && SHEET_BLUE[n] ? SHEET_BLUE[n] : tok(n);
+const _shc = new Map(); function sheetCol(c) { if (!c || !sheetBlue()) return c; if (_shc.has(c)) return _shc.get(c); let o = c; const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c).trim());
+  if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, x => x + x); const v = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), lin = x => { x /= 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }, L = 0.2126 * lin(v[0]) + 0.7152 * lin(v[1]) + 0.0722 * lin(v[2]);
+    if (L < 0.2) { const k = L < 0.02 ? 0.88 : 0.6; o = '#' + v.map(x => Math.round(x + (255 - x) * k).toString(16).padStart(2, '0')).join(''); } } _shc.set(c, o); return o; }
+function sheetSet(v) { if (v === 'blue') document.documentElement.dataset.sheet = 'blue'; else delete document.documentElement.dataset.sheet; LS.set('copo.sheet', v === 'blue' ? 'blue' : ''); if (typeof SHC !== 'undefined') SHC = null; draw(); }
+if (LS.get('copo.sheet') === 'blue') document.documentElement.dataset.sheet = 'blue';
 function themeSet(v) { const L = v === 'light'; if (L) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme; try { localStorage.setItem('copo.theme', L ? 'light' : 'dark'); } catch { }
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = tok('--bg'); setTimeout(() => { try { if (typeof rvReq === 'function') rvReq(); } catch { } window.dispatchEvent(new Event('resize')); }, 0); }
 let drawQueued = false;
@@ -127,7 +141,7 @@ function gridSteps() { if (UNIT.len === 'in') { const st = [1 / 64, 1 / 32, 1 / 
 let SHC = null, shcTimer = 0, shcView = '';
 let CLP = null; function clampPat(g) { if (!CLP) { const c = document.createElement('canvas'); c.width = c.height = 10; const x = c.getContext('2d'); x.fillStyle = 'rgba(232,145,45,.12)'; x.fillRect(0, 0, 10, 10); x.strokeStyle = 'rgba(232,145,45,.75)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-2, 12); x.lineTo(12, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(8, 12); x.lineTo(12, 8); x.stroke(); CLP = c; } return g.createPattern(CLP, 'repeat'); }
 function shpStroke(g, s, C, tpMode, deci) {
-  const lk = layerOf(s).locked || !!s.locked; g.strokeStyle = layerOf(s).color || (lk ? C.drawMuted : C.draw); if (lk) g.globalAlpha = 0.45; if (tpMode) g.globalAlpha = 0.4; g.lineWidth = 1.4; g.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
+  const lk = layerOf(s).locked || !!s.locked; g.strokeStyle = sheetCol(layerOf(s).color) || (lk ? C.drawMuted : C.draw); if (lk) g.globalAlpha = 0.45; if (tpMode) g.globalAlpha = 0.4; g.lineWidth = 1.4; g.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
   const P = s.pts; g.beginPath();
   if (!deci) P.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1])));
   else { let lx = sx(P[0][0]), ly = sy(P[0][1]); g.moveTo(lx, ly); for (let i = 1; i < P.length; i++) { const x = sx(P[i][0]), y = sy(P[i][1]); if (i === P.length - 1 || Math.abs(x - lx) + Math.abs(y - ly) >= 0.5) { g.lineTo(x, y); lx = x; ly = y; } } }
@@ -158,12 +172,12 @@ function shpLayer(C, tpMode) {
 }
 function render() {
   if (typeof rvSync === 'function') rvSync();
-  const C = { dr: tok('--dr'), draw: tok('--draw'), drawMuted: tok('--draw-muted'), canvas: tok('--canvas'), grid: tok('--grid'), grid2: tok('--grid2'), stock: tok('--stock'), edge: tok('--stock-edge'), ink: tok('--ink'), muted: tok('--muted'), acc: tok('--accent'), pf: tok('--pf'), pk: tok('--pk'), vc: tok('--vc'), th: tok('--th'), ch: tok('--ch'), rl: tok('--rl'), danger: tok('--danger'), panel: tok('--panel'), line: tok('--line'), guide: tok('--guide'), mono: tok('--f-mono'), white: tok('--v-white'), hi: tok('--v-hi') };
+  const C = { dr: tok('--dr'), draw: vtok('--draw'), drawMuted: vtok('--draw-muted'), canvas: tok('--canvas'), grid: tok('--grid'), grid2: tok('--grid2'), stock: vtok('--stock'), edge: vtok('--stock-edge'), ink: tok('--ink'), muted: tok('--muted'), acc: vtok('--accent'), pf: tok('--pf'), pk: vtok('--pk'), vc: tok('--vc'), th: tok('--th'), ch: tok('--ch'), rl: tok('--rl'), danger: tok('--danger'), panel: tok('--panel'), line: tok('--line'), guide: tok('--guide'), mono: tok('--f-mono'), white: tok('--v-white'), hi: tok('--v-hi') };
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = C.canvas; ctx.fillRect(0, 0, W, H);
   const [g, G] = gridSteps(), x0 = wx(0), x1 = wx(W), y0 = wy(H), y1 = wy(0);
-  const st = S.stock, LT = document.documentElement.dataset.theme === 'light'; for (const [c, b, y] of LT ? [[tok('--shadow'), 3, 2], [tok('--v-stock-shadow-soft'), 14, 6]] : [[tok('--shadow'), 14, 3]]) { ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = y; ctx.fillStyle = C.stock; ctx.fillRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s); ctx.restore(); }
+  const st = S.stock, LT = document.documentElement.dataset.theme === 'light'; for (const [c, b, y] of LT ? [[tok('--shadow'), 3, 2], [vtok('--v-stock-shadow-soft'), 14, 6]] : [[tok('--shadow'), 14, 3]]) { ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = y; ctx.fillStyle = C.stock; ctx.fillRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s); ctx.restore(); }
   ctx.lineWidth = 1;
-  if (S.ui.showGrid !== false) for (const [step, col] of [[g, tok('--v-grid-minor')], [G, tok('--v-grid-major')]]) { ctx.strokeStyle = col; ctx.beginPath(); for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, H); } for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(W, Y); } ctx.stroke(); }
+  if (S.ui.showGrid !== false) for (const [step, col] of [[g, vtok('--v-grid-minor')], [G, vtok('--v-grid-major')]]) { ctx.strokeStyle = col; ctx.beginPath(); for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, H); } for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(W, Y); } ctx.stroke(); }
   ctx.strokeStyle = C.edge; ctx.lineWidth = 1.2; ctx.strokeRect(sx(0), sy(st.h), st.w * S.view.s, st.h * S.view.s);
   const [Ox, Oy] = originOf(st);
   ctx.lineWidth = 2; ctx.strokeStyle = C.pf; ctx.beginPath(); ctx.moveTo(sx(Ox), sy(Oy)); ctx.lineTo(sx(Ox) + 28, sy(Oy)); ctx.stroke();
@@ -180,7 +194,8 @@ function render() {
   ctx.stroke(); ctx.setLineDash([]);
   // parcours
   const tpMode = !$('#tpWin').hidden;
-  if (S.ui.showTP) for (const tp of S.tps) { if (!tp.visible || !tp.moves) continue; TPA = tpMode && tp.id !== S.editTp ? 0.15 : 1; ctx.globalAlpha = TPA; drawTP(tp, { profile: C.pf, pocket: C.pk, vcarve: C.vc, drill: C.dr, thread: C.th, chamfer: C.ch, relief: C.rl }[tp.type], tp.id === S.activeTp); tpEntries(tp, tp.id === S.activeTp); ctx.globalAlpha = 1; TPA = 1; }
+  if (S.ui.showTP) for (const tp of S.tps) { if (!tp.visible || !tp.moves) continue; TPA = tpMode && tp.id !== S.editTp ? 0.15 : 1; ctx.globalAlpha = TPA; drawTP(tp, { profile: C.pf, pocket: C.pk, vcarve: C.vc, drill: C.dr, thread: C.th, chamfer: C.ch, moulding: tok('--ml'), relief: C.rl }[tp.type], tp.id === S.activeTp); tpEntries(tp, tp.id === S.activeTp); if (S.ui.showDir) tpDirDraw(tp); ctx.globalAlpha = 1; TPA = 1; }
+  { const ht = typeof RV !== 'undefined' && RV.hoverTp && S.ui.showTP ? S.tps.find(t => t.id === RV.hoverTp && t.visible && t.moves && !t.err) : null; if (ht) tpHoverDraw(ht, { profile: C.pf, pocket: C.pk, vcarve: C.vc, drill: C.dr, thread: C.th, chamfer: C.ch, moulding: tok('--ml'), relief: C.rl }[ht.type] || C.acc); }
   if (tpMode && S.tpRels && S.tpRels.size && (S.form || {}).type === 'profile') { ctx.save(); ctx.strokeStyle = C.acc || tok('--accent'); ctx.lineWidth = 2; ctx.setLineDash([6, 4]); for (const id of S.tpRels) { const it = S.relief.items.find(x => x.id === id); for (const lp of relOutLoops(it)) { ctx.beginPath(); lp.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); ctx.stroke(); } } ctx.restore(); }
   drawExt();
   drawOverlaps(); // halo sous les traits superposés
@@ -190,7 +205,7 @@ function render() {
   const shpDone = shpLayer(C, tpMode);
   for (const s of S.shapes) {
     if (!shown(s) || (shpDone && shpDone.has(s))) continue; const sel = S.sel.has(s.id), lk = layerOf(s).locked || !!s.locked;
-    ctx.strokeStyle = sel ? C.acc : (layerOf(s).color || (lk ? C.drawMuted : C.draw)); if (lk && !sel) ctx.globalAlpha = 0.45; if (tpMode && !sel) ctx.globalAlpha = 0.4; ctx.lineWidth = sel ? (tpMode ? 2.8 : 2.2) : 1.4; ctx.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
+    ctx.strokeStyle = sel ? C.acc : (sheetCol(layerOf(s).color) || (lk ? C.drawMuted : C.draw)); if (lk && !sel) ctx.globalAlpha = 0.45; if (tpMode && !sel) ctx.globalAlpha = 0.4; ctx.lineWidth = sel ? (tpMode ? 2.8 : 2.2) : 1.4; ctx.setLineDash(faceOf(s) === 2 ? (s.closed ? [9, 3, 2, 3] : [3, 3]) : []);
     pathOf(s.pts, s.closed); if (s.closed && layerOf(s).clamp) { ctx.save(); ctx.fillStyle = clampPat(ctx) || 'rgba(232,145,45,.25)'; ctx.fill(); ctx.restore(); if (!sel) { ctx.strokeStyle = '#e8912d'; ctx.lineWidth = 2; } } /* 1.644 : bride hachurée orange */ ctx.stroke(); ctx.setLineDash([]);
     if (!s.closed && S.ui.showEnds !== false && s.pts.length > 1) { ctx.fillStyle = ctx.strokeStyle; const r = sel ? 2.2 : 1.7; for (const q of [s.pts[0], s.pts[s.pts.length - 1]]) { ctx.beginPath(); ctx.arc(sx(q[0]), sy(q[1]), r, 0, 7); ctx.fill(); } }
     ctx.globalAlpha = 1;
@@ -200,7 +215,7 @@ function render() {
   // cadre de sélection
   const ss = selShapes();
   if (ss.length && S.ui.tool !== 'nodes' && !tpMode && !xfOn()) { const b = bbox(ss); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(sx(b.x0) - 4, sy(b.y1) - 4, b.w * S.view.s + 8, b.h * S.view.s + 8); ctx.setLineDash([]); ctx.globalAlpha = 1; const pa = anchorPt(b, S.ui.selAnchor), AX = sx(pa[0]), AY = sy(pa[1]); ctx.fillStyle = C.acc; ctx.beginPath(); ctx.moveTo(AX, AY - 6); ctx.lineTo(AX + 6, AY); ctx.lineTo(AX, AY + 6); ctx.lineTo(AX - 6, AY); ctx.closePath(); ctx.fill(); ctx.strokeStyle = C.white; ctx.lineWidth = 1.5; ctx.stroke(); }
-  drawImgHandles(C); drawRelHandles(C);
+  drawImgHandles(C); drawRelHandles(C); if (SCULPT) scDraw(C); if (ENV) envDraw(C);
   drawXf(C); drawTxGhost(C);
   drawFitPrev(C);
   // cotes
@@ -212,7 +227,7 @@ function render() {
   // aperçus en cours
   const D = drag;
   ctx.strokeStyle = C.acc; ctx.lineWidth = 1.6;
-  if (D && (D.mode === 'band' || D.mode === 'nband')) { ctx.setLineDash(D.sx1 < D.sx0 ? [] : [4, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(D.sx0, D.sx1) + 0.5, Math.min(D.sy0, D.sy1) + 0.5, Math.abs(D.sx1 - D.sx0), Math.abs(D.sy1 - D.sy0)); ctx.setLineDash([]); }
+  if (D && (D.mode === 'band' || D.mode === 'nband')) { if (typeof bandSync === 'function') bandSync(D); ctx.setLineDash(D.sx1 < D.sx0 ? [] : [4, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(D.sx0, D.sx1) + 0.5, Math.min(D.sy0, D.sy1) + 0.5, Math.abs(D.sx1 - D.sx0), Math.abs(D.sy1 - D.sy0)); ctx.setLineDash([]); }
   if (D && ['rect', 'ellipse', 'circle', 'polygon', 'slot'].includes(D.mode)) { const tmp = previewShape(D); if (tmp) { pathOf(tmp.pts, true); ctx.stroke(); } }
   if (pen.length) { const tmp = refresh({ nodes: penTan(pen.map(cloneNode).concat(hover && !(D && D.mode === 'pen') ? [NODE(hover[0], hover[1])] : [])), closed: false }); pathOf(tmp.pts, false); ctx.stroke(); ctx.fillStyle = C.acc; for (const n of pen) ctx.fillRect(sx(n.x) - 3, sy(n.y) - 3, 6, 6); }
   if (S.ui.tool === 'text' && textPick) { const ts = shapeById(textPick); if (ts) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 3; pathOf(ts.pts, ts.closed); ctx.stroke(); ctx.restore(); } } // courbe du bas choisie
@@ -222,8 +237,16 @@ function render() {
   measDraw(C);
   if (hoverCorner) { ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx(hoverCorner.p[0]), sy(hoverCorner.p[1]), 8, 0, 7); ctx.stroke(); }
   if (hoverEdge) { ctx.strokeStyle = C.danger; ctx.lineWidth = 3; ctx.globalAlpha = 0.6; pathOf(hoverEdge, false); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (typeof jtPreview === 'function' && document.getElementById('joint') && !document.getElementById('joint').hidden) { ctx.save(); /* 1.718 : bords choisis, survol et aperçu de l'enture */
+    const edge = (E, col, w) => { const s = E && shapeById(E.sid); if (!s) return; const N = s.nodes, a = N[E.k], b = N[(E.k + 1) % N.length]; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); ctx.stroke(); };
+    if (jtPick && JT.hov) edge(JT.hov, C.hi, 5); edge(JT.a, '#2fa84f', 4); edge(JT.b, '#d9822b', 4);
+    const pv = jtPreview(); if (pv) { ctx.setLineDash([5, 3]); ctx.lineWidth = 1.6; for (const [sh, col] of [[pv.a, '#2fa84f'], [pv.b, '#d9822b']]) { ctx.strokeStyle = col; ctx.beginPath(); sh.pts.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.closePath(); ctx.stroke(); } }
+    ctx.restore(); }
+  if (typeof ilPrepMark !== 'undefined' && ilPrepMark && ilPrepMark.length) { const sec = document.querySelector('.dsec[data-sec="il"]'); if (sec && !sec.hidden) { ctx.save(); ctx.fillStyle = 'rgba(214,42,42,0.45)'; ctx.strokeStyle = '#d42a2a'; ctx.lineWidth = 1; ctx.beginPath(); for (const l of ilPrepMark) l.forEach((q, i) => i ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))), ctx.closePath(); ctx.fill('nonzero'); ctx.restore(); } } /* 1.721 (issue 116) : zones retouchées par « Préparer le dessin » */
   drawSnapMark(C);
-  if (S.ui.tool === 'tabedit') { const tp = tabTpCur(); if (tp && tp.loops) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); for (const l of tp.loops) { pathOf(l, true); ctx.stroke(); } ctx.setLineDash([]); for (const t of tp.tabs || []) { ctx.beginPath(); ctx.arc(sx(t.x), sy(t.y), 7, 0, 7); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); } ctx.restore(); } }
+  if (S.ui.tool === 'tabedit') { const tp = tabTpCur(); if (tp && tp.loops) { ctx.save(); ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); for (const l of tp.loops) { pathOf(l, true); ctx.stroke(); } ctx.setLineDash([]); for (const t of tp.tabs || []) { ctx.beginPath(); ctx.arc(sx(t.x), sy(t.y), 7, 0, 7); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); }
+    if (drag && drag.mode === 'tabline' && drag.tp === tp && hyp(drag.start, drag.cur) * S.view.s >= 5) { ctx.strokeStyle = C.hi; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(sx(drag.start[0]), sy(drag.start[1])); ctx.lineTo(sx(drag.cur[0]), sy(drag.cur[1])); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = C.hi; for (const q of drag.pts) { ctx.beginPath(); ctx.arc(sx(q[0]), sy(q[1]), 6, 0, 7); ctx.fill(); } ctx.font = '600 11px ' + tok('--f-ui'); ctx.fillText(trf('{n} pont(s)', { n: drag.pts.length }), sx(drag.cur[0]) + 10, sy(drag.cur[1]) - 8); } /* 1.718 : aperçu de la ligne de ponts */
+    ctx.restore(); } }
   drawRulers(C);
   placeCtx(); placeRelBar();
 }
@@ -309,7 +332,7 @@ function tpJobStep(j, all) {
     } else if (j.ph === 1) { const g = j.gl; let i = j.i;
       while (i < mv.length) { const lim = all ? mv.length : Math.min(mv.length, i + 1500); g.beginPath(); for (; i < lim; i++) { const a = mv[i - 1], b = mv[i]; if (b.g === 1 && !b.lk && !b.lk) { g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); } } g.stroke(); if (late(g)) break; }
       j.i = i; if (i >= mv.length) j.ph = 2;
-    } else if (!j.gl) j.ph = 3; else { const g = j.gl; g.save(); g.globalAlpha = 0.5; g.setLineDash([3, 4]); g.lineWidth = 1; g.beginPath(); for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if ((b.g === 0 || b.lk) && (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) > 1e-6) { g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); } } g.stroke(); g.restore(); j.ph = 3; }
+    } else if (!j.gl) j.ph = 3; else { const g = j.gl; g.save(); g.globalAlpha = 0.5; g.setLineDash([3, 4]); g.lineWidth = 1; g.beginPath(); for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if ((b.g === 0 || b.lk) && !b.sm && (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) > 1e-6) { g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); } } g.stroke(); g.restore(); j.ph = 3; }
   } finally { v.s = sv[0]; v.ox = sv[1]; v.oy = sv[2]; }
   return j.ph === 3;
 }
@@ -324,6 +347,22 @@ function tpJobsRun() { if (tpjRaf) return; tpjRaf = requestAnimationFrame(() => 
         if (j.ov) TPOV.set(j.tp.id, c); else { TPCUT.set(id, c); if (c.full) TPOV.set(id, c); else tpOvWant(j); } draw(); break; } } if (TPJOB.has(id)) more = true; }
   if (more) tpJobsRun(); }); }
 function tpOvWant(j) { const o = TPOV.get(j.tp.id), id = 'ov:' + j.tp.id; if ((o && o.mv === j.mv && o.key === j.key) || TPJOB.has(id)) return; const oj = tpOvNew(j); if (oj) { TPJOB.set(id, oj); tpJobsRun(); } }
+/* 1.784 : parcours survolé dans la liste : redessiné par-dessus les autres, teinte éclaircie, trait épais, rapides en pointillés */
+function tpLight(c, k = 0.45) { const m = /^#([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return c; const v = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); return '#' + v.map(x => Math.round(x + (255 - x) * k).toString(16).padStart(2, '0')).join(''); }
+function tpHoverDraw(tp, col) { if (!faceShown(tp.face === 2 ? 2 : 1)) return; const mv = tp.dmoves || tp.moves; if (!mv || !mv.length) return; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const run = (g, w, dash, c) => { ctx.beginPath(); let pr = null; for (const m of mv) { if (typeof m.x !== 'number') continue; if (pr && m.g === g && !m.sm) { ctx.moveTo(sx(pr.x), sy(pr.y)); ctx.lineTo(sx(m.x), sy(m.y)); } pr = m; } ctx.setLineDash(dash); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+  run(1, 4.5, [], 'rgba(0,0,0,.35)'); run(1, 2.6, [], tpLight(col)); run(0, 1.6, [6, 4], tpLight(col, 0.6)); ctx.restore(); }
+function tpBox(tp) { const mv = tp.dmoves || tp.moves; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity; for (const m of mv || []) { if (typeof m.x !== 'number' || m.g !== 1) continue; if (m.x < x0) x0 = m.x; if (m.x > x1) x1 = m.x; if (m.y < y0) y0 = m.y; if (m.y > y1) y1 = m.y; if (m.z < z0) z0 = m.z; } return x1 >= x0 ? { x0, y0, x1, y1, z0 } : null; }
+function tpZoom(tp) { const b = tpBox(tp); if (!b) return; const m = 60, aw = W - RB, ah = H - RB, dx = Math.max(b.x1 - b.x0, 2), dy = Math.max(b.y1 - b.y0, 2), s = Math.max(0.05, Math.min((aw - 2 * m) / dx, (ah - 2 * m) / dy, 400));
+  S.view.s = s; S.view.ox = RB + (aw - dx * s) / 2 - b.x0 * s; S.view.oy = H - (ah - dy * s) / 2 + b.y0 * s; draw();
+  if (typeof RV !== 'undefined' && typeof rvReq === 'function') { const W3 = typeof wrapInfo === 'function' && wrapInfo(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, P = W3 ? wrapPt([cx, cy, 0]) : [cx, cy, Math.max(b.z0, -S.stock.t) / 2]; RV.tgt = P; RV.dist = Math.max(20, Math.max(dx, dy) * 1.25 / Math.tan(0.35) / 2); RV.touched = true; rvReq(); } }
+/* 1.784 : survol d'un trait de parcours dans la vue 2D ou 3D : sa ligne est surlignée dans la liste (et la liste défile jusqu'à elle) */
+const TPBOX = new Map(); function tpBoxC(tp) { const mv = tp.dmoves || tp.moves, c = TPBOX.get(tp.id); if (c && c.mv === mv) return c.b; const b = tpBox(tp); TPBOX.set(tp.id, { mv, b }); return b; }
+function tpListMark(id) { if (tpListMark.cur === id) return; tpListMark.cur = id; for (const li of $$('#tpList li.tphov')) li.classList.remove('tphov'); if (!id) return; const li = document.querySelector('#tpList li[data-tp="' + id + '"]'); if (li) { li.classList.add('tphov'); li.scrollIntoView({ block: 'nearest' }); } }
+function tpPick2D(mx, my) { if (!S.ui.showTP) return null; const tol = 6, wx0 = (mx - tol - S.view.ox) / S.view.s, wx1 = (mx + tol - S.view.ox) / S.view.s, wy0 = (S.view.oy - my - tol) / S.view.s, wy1 = (S.view.oy - my + tol) / S.view.s; let best = null, bd = tol;
+  S.tps.forEach((tp, ti) => { if (!tp.visible || tp.err || !tp.moves || !faceShown(tp.face === 2 ? 2 : 1)) return; const b = tpBoxC(tp); if (!b || wx1 < b.x0 || wx0 > b.x1 || wy1 < b.y0 || wy0 > b.y1) return; const mv = tp.dmoves || tp.moves; let pr = null;
+    for (const m of mv) { if (typeof m.x !== 'number') continue; if (pr && m.g === 1) { const ax = sx(pr.x), ay = sy(pr.y), bx = sx(m.x), by = sy(m.y); if (!(Math.max(ax, bx) < mx - tol || Math.min(ax, bx) > mx + tol || Math.max(ay, by) < my - tol || Math.min(ay, by) > my + tol)) { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = L2 ? Math.max(0, Math.min(1, ((mx - ax) * vx + (my - ay) * vy) / L2)) : 0, d = Math.hypot(ax + vx * t - mx, ay + vy * t - my); if (d < bd || (d <= bd + 1e-9 && best && ti > best.ti)) { bd = d; best = { tp, ti }; } } } pr = m; } });
+  return best ? best.tp : null; }
 function drawTP(tp, col, active) {
   const tool = S.tools.find(t => t.id === tp.toolId), mv = tp.dmoves || tp.moves;
   if (!tool || !mv || mv.length <= 2000 || tp.holes || !faceShown(tp.face === 2 ? 2 : 1)) return drawTPDirect(tp, col, active);
@@ -358,6 +397,17 @@ function clampApply(mv, fc, tool, M) {
 function tpSeqOf(M) { const out = []; let air = true; for (let i = 0; i < M.length; i++) { const m = M[i]; if (m.x === undefined) continue; if (m.g === 0) { air = true; continue; }
     if (air && m.z < -1e-6) { air = false; let j = i + 1, a = null; while (j < M.length && (M[j].x === undefined || Math.hypot(M[j].x - m.x, M[j].y - m.y) < 0.3)) j++; if (j < M.length) a = Math.atan2(M[j].y - m.y, M[j].x - m.x); if (!out.some(q => Math.hypot(q.x - m.x, q.y - m.y) < 1)) out.push({ n: out.length + 1, x: m.x, y: m.y, a }); } }
   return out.length > 1 ? out : null; }
+/* 1.717 (issue 118) : sens et départ des parcours (œil › « Sens et départ ») : point vert à chaque entrée dans la matière, chevrons le long des coupes tous les ~70 px */
+const TP_DIR = new WeakMap();
+function tpDirDraw(tp) { const mv = tp.dmoves || tp.moves; if (!mv || !mv.length || !faceShown(tp.face === 2 ? 2 : 1)) return;
+  let o = TP_DIR.get(mv); if (!o) { o = []; let air = true; for (const m of mv) { if (m.x === undefined) continue; if (m.g === 0) { air = true; continue; } if (air && m.z < -1e-6) { air = false; if (!o.some(q => Math.hypot(q.x - m.x, q.y - m.y) < 1)) o.push({ x: m.x, y: m.y }); if (o.length > 3000) break; } } TP_DIR.set(mv, o); }
+  ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#2fa84f'; ctx.lineWidth = 1.6;
+  /* 1.730 (issue 127) : espacement fixé sur le dessin (puissance de 2 selon le zoom : les flèches ne sautent plus à chaque cran), et une seule flèche par endroit (la 1re passe qui y passe : plus de « X » quand une ligne est faite en aller-retour) */
+  const gw = Math.pow(2, Math.round(Math.log2(70 / S.view.s))), cell = gw, G = new Map(), W = cv.width / (window.devicePixelRatio || 1) + 20, H = cv.height / (window.devicePixelRatio || 1) + 20, near = (x, y) => { const i = Math.floor(x / cell), j = Math.floor(y / cell); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = G.get((i + a) + ',' + (j + b)); if (l) for (const q of l) if (Math.hypot(q[0] - x, q[1] - y) < gw * 0.6) return true; } return false; }, put = (x, y) => { const k = Math.floor(x / cell) + ',' + Math.floor(y / cell); const l = G.get(k); if (l) l.push([x, y]); else G.set(k, [[x, y]]); };
+  let acc = 0, n = 0, pm = null;
+  for (const m of mv) { if (m.x === undefined) continue; if (m.g === 1 && pm && m.z < 0) { const dx = m.x - pm.x, dy = m.y - pm.y, L = Math.hypot(dx, dy); if (L > 1e-9) { let t = (gw - (acc % gw)) % gw; while (t <= L && n < 6000) { const ux = dx / L, uy = dy / L, wx = pm.x + ux * t, wy = pm.y + uy * t; if (!near(wx, wy)) { put(wx, wy); const cx = sx(wx), cy = sy(wy); if (cx > -20 && cy > -20 && cx < W && cy < H) { const vx = ux, vy = -uy; /* l'axe Y de l'écran est inversé */ ctx.beginPath(); ctx.moveTo(cx - 6 * vx - 4 * vy, cy - 6 * vy + 4 * vx); ctx.lineTo(cx, cy); ctx.lineTo(cx - 6 * vx + 4 * vy, cy - 6 * vy - 4 * vx); ctx.stroke(); n++; } } t += gw; } acc += L; } } pm = m; }
+  for (const q of o) { ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 3.5, 0, 7); ctx.fill(); }
+  ctx.restore(); }
 function tpSeq(tp, active) { if (!active || !tp.seq || !tp.seq.length || !faceShown(tp.face === 2 ? 2 : 1)) return; ctx.save(); ctx.font = '700 11px ' + tok('--f-mono'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const q of tp.seq) { const X = sx(q.x), Y = sy(q.y); if (q.a != null) { const an = -q.a, B = [X + 24 * Math.cos(an), Y + 24 * Math.sin(an)]; ctx.strokeStyle = ctx.fillStyle = '#2f6fdb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 8 * Math.cos(an - 0.5), B[1] - 8 * Math.sin(an - 0.5)); ctx.lineTo(B[0] - 8 * Math.cos(an + 0.5), B[1] - 8 * Math.sin(an + 0.5)); ctx.closePath(); ctx.fill(); }
     ctx.fillStyle = '#2f6fdb'; ctx.beginPath(); ctx.arc(X, Y, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(String(q.n), X, Y + 0.5); }
@@ -383,7 +433,7 @@ function drawTPDirect(tp, col, active) {
   ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = active ? 1.4 : 1; ctx.globalAlpha = TPA * (0.9); ctx.beginPath();
   for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if (b.g === 1 && !b.lk && !b.lk) { ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } }
   ctx.stroke(); ctx.globalAlpha = TPA * (0.45); ctx.setLineDash([3, 4]); ctx.beginPath();
-  for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if ((b.g === 0 || b.lk) && (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) > 1e-6) { ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } }
+  for (let i = 1; i < mv.length; i++) { const a = mv[i - 1], b = mv[i]; if ((b.g === 0 || b.lk) && !b.sm && (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) > 1e-6) { ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); } }
   ctx.stroke(); ctx.restore();
 }
 // cotes
@@ -429,7 +479,9 @@ function hitDim(p) { if (S.dimsOff) return null; const tol = 6 / S.view.s; for (
   if (t === 'rad' || t === 'dia') { const L = Math.hypot(d.dp[0], d.dp[1]) || 1, u = [d.dp[0] / L, d.dp[1] / L], e = Math.max(L, d.r), P1 = [d.c[0] + u[0] * e, d.c[1] + u[1] * e], P0 = t === 'dia' ? [d.c[0] - u[0] * d.r, d.c[1] - u[1] * d.r] : d.c; if (segDist(p, P0, P1) < tol) return d; continue; }
   const { A, B } = dimGeom(d); if (segDist(p, A, B) < tol) return d; } return null; }
 function dimArrow(P, dir) { const X = sx(P[0]), Y = sy(P[1]), ang = Math.atan2(-dir[1], dir[0]); ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X - 9 * Math.cos(ang - 0.3), Y - 9 * Math.sin(ang - 0.3)); ctx.lineTo(X - 9 * Math.cos(ang + 0.3), Y - 9 * Math.sin(ang + 0.3)); ctx.closePath(); ctx.fill(); }
-function dimLabel(X, Y, ang, t, col, mono, dy = -6) { ctx.save(); ctx.translate(X, Y); ctx.rotate(ang); ctx.font = '500 12px ' + mono; ctx.textAlign = 'center'; const w = ctx.measureText(t).width; ctx.fillStyle = tok('--stock'); ctx.fillRect(-w / 2 - 3, dy - 11, w + 6, 14); ctx.fillStyle = col; ctx.fillText(t, 0, dy); ctx.restore(); }
+/* 1.778 : texte lisible du bas ou de la droite : une cote verticale se lit de bas en haut, à gauche de sa ligne */
+function dimUpAng(a) { while (a >= Math.PI / 2 - 1e-6) a -= Math.PI; while (a < -Math.PI / 2 - 1e-6) a += Math.PI; return a; }
+function dimLabel(X, Y, ang, t, col, mono, dy = -6) { ctx.save(); ctx.translate(X, Y); ctx.rotate(ang); ctx.font = '500 12px ' + mono; ctx.textAlign = 'center'; const w = ctx.measureText(t).width; ctx.fillStyle = vtok('--stock'); ctx.fillRect(-w / 2 - 3, dy - 11, w + 6, 14); ctx.fillStyle = col; ctx.fillText(t, 0, dy); ctx.restore(); }
 function drawDim(d, col, mono) {
   const t = d.t || 'al'; ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1; ctx.setLineDash([]);
   const dot = (P, on) => { if (on) { ctx.beginPath(); ctx.arc(sx(P[0]), sy(P[1]), 2.6, 0, 7); ctx.fill(); return; } if (!d.id) return; ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx(P[0]), sy(P[1]), 3.5, 0, 7); ctx.stroke(); ctx.restore(); }; // 1.636 : point libre (pas accroché) : rond creux orange
@@ -441,11 +493,11 @@ function drawDim(d, col, mono) {
   if (t === 'rad' || t === 'dia') { const L = Math.hypot(d.dp[0], d.dp[1]) || 1, u = [d.dp[0] / L, d.dp[1] / L], P1 = [d.c[0] + u[0] * d.r, d.c[1] + u[1] * d.r], P0 = t === 'dia' ? [d.c[0] - u[0] * d.r, d.c[1] - u[1] * d.r] : d.c, Lp = [d.c[0] + d.dp[0], d.c[1] + d.dp[1]];
     ctx.beginPath(); ctx.moveTo(sx(P0[0]), sy(P0[1])); ctx.lineTo(sx(P1[0]), sy(P1[1])); if (L > d.r) ctx.lineTo(sx(Lp[0]), sy(Lp[1])); const k = 4; ctx.moveTo(sx(d.c[0]) - k, sy(d.c[1])); ctx.lineTo(sx(d.c[0]) + k, sy(d.c[1])); ctx.moveTo(sx(d.c[0]), sy(d.c[1]) - k); ctx.lineTo(sx(d.c[0]), sy(d.c[1]) + k); ctx.stroke();
     const out = L > d.r; dimArrow(P1, out ? [-u[0], -u[1]] : u); if (t === 'dia') dimArrow(P0, out ? u : [-u[0], -u[1]]);
-    const Q = out ? Lp : [d.c[0] + u[0] * d.r * 0.5, d.c[1] + u[1] * d.r * 0.5]; let ang = Math.atan2(-u[1], u[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI; dimLabel(sx(Q[0]), sy(Q[1]), ang, dimValTxt(d), col, mono); ctx.restore(); return; }
+    const Q = out ? Lp : [d.c[0] + u[0] * d.r * 0.5, d.c[1] + u[1] * d.r * 0.5]; let ang = Math.atan2(-u[1], u[0]); ang = dimUpAng(ang); dimLabel(sx(Q[0]), sy(Q[1]), ang, dimValTxt(d), col, mono); ctx.restore(); return; }
   const { v, nv, A, B } = dimGeom(d), e = 6 / S.view.s, sg = (P, Q) => Math.sign((Q[0] - P[0]) * nv[0] + (Q[1] - P[1]) * nv[1]) || 1;
   ctx.beginPath(); for (const [P, Q] of [[d.a, A], [d.b, B]]) { const k = sg(P, Q) * e; ctx.moveTo(sx(P[0]), sy(P[1])); ctx.lineTo(sx(Q[0] + nv[0] * k), sy(Q[1] + nv[1] * k)); } ctx.moveTo(sx(A[0]), sy(A[1])); ctx.lineTo(sx(B[0]), sy(B[1])); ctx.stroke();
   dimArrow(A, [-v[0], -v[1]]); dimArrow(B, v); dot(d.a, d.ra); dot(d.b, d.rb);
-  let ang = Math.atan2(-(B[1] - A[1]), B[0] - A[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+  let ang = Math.atan2(-(B[1] - A[1]), B[0] - A[0]); ang = dimUpAng(ang);
   ctx.restore(); dimLabel((sx(A[0]) + sx(B[0])) / 2, (sy(A[1]) + sy(B[1])) / 2, ang, dimValTxt(d), col, mono);
 }
 function dimPreview(p) { const t = S.ui.dimT || 'al';
@@ -485,7 +537,7 @@ function shapeLen(s) { const P = s.pts; let L = 0; for (let i = 1; i < P.length;
 function measDraw(C) {
   const m = S.measure; if (m && hyp(m.a, m.b) > 1e-9) { ctx.save(); ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(sx(m.a[0]), sy(m.a[1])); ctx.lineTo(sx(m.b[0]), sy(m.a[1])); ctx.lineTo(sx(m.b[0]), sy(m.b[1])); ctx.stroke();
     ctx.strokeStyle = C.danger; ctx.setLineDash([5, 3]); pathOf([m.a, m.b], false); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = C.danger; for (const p of [m.a, m.b]) { ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 3, 0, 7); ctx.fill(); }
-    const dx = m.b[0] - m.a[0], dy = m.b[1] - m.a[1]; let ang = Math.atan2(-dy, dx); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI; ctx.restore();
+    const dx = m.b[0] - m.a[0], dy = m.b[1] - m.a[1]; let ang = Math.atan2(-dy, dx); ang = dimUpAng(ang); ctx.restore();
     dimLabel((sx(m.a[0]) + sx(m.b[0])) / 2, (sy(m.a[1]) + sy(m.b[1])) / 2, ang, dimLenTxt(Math.hypot(dx, dy)) + ' · ' + fr(Math.atan2(dy, dx) * 180 / Math.PI) + '°', C.danger, C.mono); }
   const r = S.ui.tool === 'measure' ? measSeg(measHov) || measSeg(measPick) : null; if (!r) return; const { s, seg } = r, pin = !measHov || (measPick && measHov.sid === measPick.sid && measHov.g === measPick.g);
   ctx.save(); ctx.strokeStyle = C.acc; ctx.globalAlpha = 0.45; ctx.lineWidth = 2; pathOf(s.pts, s.closed); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = pin ? 4 : 3;
@@ -509,14 +561,14 @@ function visibleHandles(s) {
 function drawNodeEdit(C) {
   const s = shapeById(S.ne.sid); if (!s) { S.ne = null; return; }
   { /* 1.643 : départ (vert, avec la flèche du sens) et fin (rouge, vecteur ouvert) */ const n0 = s.nodes[0], P = s.pts; if (n0 && P && P.length > 1) { ctx.save(); const X = sx(n0.x), Y = sy(n0.y); /* 1.698 : direction vers le point situé à 14 px le long du tracé (interpolé dans son segment). Avant : le point suivant le segment qui dépassait 14 px, donc la fin du 2e segment quand le 1er est droit (issue 117) */ const w14 = 14 / S.view.s; let k = 1, d = 0; while (k < P.length - 1 && d + hyp(P[k], P[k - 1]) < w14) { d += hyp(P[k], P[k - 1]); k++; } const sl = hyp(P[k], P[k - 1]) || 1, tq = Math.min(1, Math.max(0, (w14 - d) / sl)), q = [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * tq, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * tq], an = Math.atan2(sy(q[1]) - Y, sx(q[0]) - X);
-    ctx.strokeStyle = ctx.fillStyle = '#2fa84f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y, 9, 0, 7); ctx.stroke(); const B = [X + 26 * Math.cos(an), Y + 26 * Math.sin(an)]; ctx.beginPath(); ctx.moveTo(X + 9 * Math.cos(an), Y + 9 * Math.sin(an)); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 9 * Math.cos(an - 0.5), B[1] - 9 * Math.sin(an - 0.5)); ctx.lineTo(B[0] - 9 * Math.cos(an + 0.5), B[1] - 9 * Math.sin(an + 0.5)); ctx.closePath(); ctx.fill();
-    if (!s.closed) { const nl = s.nodes[s.nodes.length - 1]; ctx.strokeStyle = C.danger; ctx.beginPath(); ctx.arc(sx(nl.x), sy(nl.y), 9, 0, 7); ctx.stroke(); } ctx.restore(); } }
+    ctx.strokeStyle = ctx.fillStyle = '#2fa84f'; ctx.lineWidth = 1.8; const B = [X + 20 * Math.cos(an), Y + 20 * Math.sin(an)]; ctx.beginPath(); ctx.moveTo(X + 7 * Math.cos(an), Y + 7 * Math.sin(an)); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.beginPath(); ctx.moveTo(B[0] + 3 * Math.cos(an), B[1] + 3 * Math.sin(an)); ctx.lineTo(B[0] - 7 * Math.cos(an - 0.5), B[1] - 7 * Math.sin(an - 0.5)); ctx.lineTo(B[0] - 7 * Math.cos(an + 0.5), B[1] - 7 * Math.sin(an + 0.5)); ctx.closePath(); ctx.fill();
+    ctx.restore(); } }
   if (S.ne.seg !== null) { const k = S.ne.seg, pts = s.pts.filter((_, j) => s.map[j] >= k - 1e-9 && s.map[j] <= k + 1 + 1e-9); const g = segOf(s, k); pts.push(g.p3); ctx.strokeStyle = C.danger; ctx.lineWidth = 3; pathOf(pts, false); ctx.stroke(); }
   ctx.lineWidth = 1; ctx.strokeStyle = C.drawMuted;
   for (const h of visibleHandles(s)) { if (h.w === 'arc') { const X = sx(h.p[0]), Y = sy(h.p[1]); ctx.save(); ctx.fillStyle = S.ne.seg === h.i ? C.acc : C.white; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); continue; } // point de contrôle d'un arc : losange
     const nd = s.nodes[h.i], on = S.ne.h && S.ne.h.i === h.i && S.ne.h.w === h.w; ctx.beginPath(); ctx.moveTo(sx(nd.x), sy(nd.y)); ctx.lineTo(sx(h.p[0]), sy(h.p[1])); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(h.p[0]), sy(h.p[1]), on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? C.hi : C.white; ctx.fill(); ctx.stroke(); }
   const neS = new Set(neSel());
-  s.nodes.forEach((nd, i) => { const X = sx(nd.x), Y = sy(nd.y), selN = neS.has(i); ctx.fillStyle = selN ? C.acc : C.white; ctx.strokeStyle = C.acc; ctx.lineWidth = 1.5; ctx.beginPath(); if (nd.sm) { ctx.arc(X, Y, 4.5, 0, 7); if (nd.sym) { ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = selN ? C.white : C.acc; ctx.arc(X, Y, 1.8, 0, 7); } } else if (nd.i || nd.o) { ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); } else ctx.rect(X - 4, Y - 4, 8, 8); ctx.fill(); ctx.stroke(); });
+  s.nodes.forEach((nd, i) => { const X = sx(nd.x), Y = sy(nd.y), selN = neS.has(i), st0 = i === 0 || (!s.closed && i === s.nodes.length - 1); ctx.fillStyle = selN ? C.acc : st0 ? (i === 0 ? '#2fa84f' : C.danger) : C.white; ctx.strokeStyle = st0 && !selN ? (i === 0 ? '#2fa84f' : C.danger) : C.acc; /* 1.717 (issue 118) : le départ est le nœud lui-même en vert (la fin d'un vecteur ouvert en rouge), plus de grand cercle */ ctx.lineWidth = 1.5; ctx.beginPath(); if (nd.sm) { ctx.arc(X, Y, 4.5, 0, 7); if (nd.sym) { ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = selN ? C.white : C.acc; ctx.arc(X, Y, 1.8, 0, 7); } } else if (nd.i || nd.o) { ctx.moveTo(X, Y - 5.5); ctx.lineTo(X + 5.5, Y); ctx.lineTo(X, Y + 5.5); ctx.lineTo(X - 5.5, Y); ctx.closePath(); } else ctx.rect(X - 4, Y - 4, 8, 8); ctx.fill(); ctx.stroke(); });
 }
 
 // ===== réglages chiffrés des outils de dessin (comme dans Aspire) =====
@@ -666,7 +718,7 @@ function extClick(p) {
   toast(tr('Cliquez d’abord le trait ouvert à prolonger.'));
 }
 function drawExt() {
-  if (S.ui.tool !== 'extend' || !extSt) return; const sh = shapeById(extSt.sid); if (!sh) return; const ac = tok('--accent'), white = tok('--v-white');
+  if (S.ui.tool !== 'extend' || !extSt) return; const sh = shapeById(extSt.sid); if (!sh) return; const ac = vtok('--accent'), white = tok('--v-white');
   ctx.save(); ctx.strokeStyle = ac; ctx.lineWidth = 3; pathOf(sh.pts, sh.closed); ctx.stroke();
   const r = extHov; if (r) { const end = r.hits.length ? r.hits[r.hits.length - 1].t : 0, Lv = Math.max(end + 20, 80 / S.view.s), P = r.P;
     ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(P[0]), sy(P[1])); ctx.lineTo(sx(P[0] + r.d[0] * Lv), sy(P[1] + r.d[1] * Lv)); ctx.stroke(); ctx.setLineDash([]);
@@ -762,6 +814,7 @@ function cmImage() {
     '-',
     { label: 'Ajuster au brut', ico: 'fit', fn: () => imgAct('imgFit') },
     { label: 'Centrer', ico: 'ctr', fn: () => imgAct('imgCenter') },
+    { label: 'Miroir horizontal (gauche ↔ droite)', fn: () => imgAct('imgFlipH') }, { label: 'Miroir vertical (haut ↕ bas)', fn: () => imgAct('imgFlipV') },
     { label: 'Premier plan', fn: () => act('zFront') }, { label: 'Arrière-plan', fn: () => act('zBack') },
     { label: im.locked ? 'Déverrouiller' : 'Verrouiller', fn: () => imgAct('imgLock') },
     '-',
@@ -789,7 +842,7 @@ function cmRelief(in3d) {
   L.push(
     { label: 'Parcours de profil (détourer)', fn: () => tpNew('profile') },
     { label: 'Créer le contour', ico: 'traceOutline', fn: () => relOutline(it) },
-    ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', ico: 'traceOutline', fn: () => relLevels(it) }] : []),
+    ...(it.kind === 'stl' && relMesh[it.id] ? [{ label: 'Contours par niveau (pièce plate)', ico: 'traceOutline', fn: () => relLevels(it) }, { label: 'Trancher le modèle…', fn: () => { S.relSel = it.id; slOpen(); } }] : []),
     '-');
   if (relSelIds().length > 1) L.push({ label: 'Grouper la sélection', ico: 'group', kbd: kbL('group', 'Ctrl+G'), fn: () => relGroup() }, '-'); else if (it.grp) L.push({ label: 'Dégrouper', ico: 'ungroup', kbd: kbL('ungroup', 'Ctrl+Maj+G'), fn: () => relUngroup(it.grp) }, '-');
   if (in3d) L.push({ label: 'Déplacer', fn: () => { RV.tool = 'move'; rvToolsSync(); rvReq(); } }, { label: 'Tourner', fn: () => { RV.tool = 'rotate'; rvToolsSync(); rvReq(); } }, { label: 'Redimensionner', fn: () => { RV.tool = 'scale'; rvToolsSync(); rvReq(); } }, { label: 'Poser au fond du brut', fn: () => act('rvDropB') }, { label: 'Aligner sur le dessus du brut', fn: () => act('rvDropT') }, '-');
@@ -799,7 +852,7 @@ function cmRelief(in3d) {
 function cm2D(e) {
   const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, p = [wx(X), wy(Y)];
   const h = hitShape(p) || hitSelInside(p);
-  if (h) { if (!S.sel.has(h.id)) { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel) { S.relSel = null; relPanel(); } S.sel.clear(); groupIds(h).forEach(id => S.sel.add(id)); renderSel(); dRefresh(); draw(); } const [t, L] = cmVector(false); cmOpen(L, e.clientX, e.clientY, t); return; }
+  if (h) { if (!S.sel.has(h.id)) { S.selDim = null; if (S.imgSel) { S.imgSel = null; renderImgPanel(); } if (S.relSel) { S.relSel = null; relPanel(); } S.sel.clear(); groupIds(h).forEach(id => S.sel.add(id)); renderSel(); dRefresh(); draw(); } const [t, L] = cmVector(false); cmOpen(L.concat(['-'], orgCmItems(p)), e.clientX, e.clientY, t); return; }
   const hi = imgHit(p); if (hi) { if (S.imgSel !== hi.id) selectImg(hi.id); const c = cmImage(); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
   const hr = relHit(p); if (hr) { if (relCmPick(hr.id, e)) return; const c = cmRelief(false); if (c) cmOpen(c[1], e.clientX, e.clientY, c[0]); return; }
   const hl = hitLocked(p); if (hl) { const nL = S.shapes.filter(x => x.locked).length; cmOpen([{ label: 'Déverrouiller', ico: 'lock', fn: () => vecLock([hl], false) }, { label: trf('Déverrouiller tous les vecteurs ({n})', { n: nL }), fn: () => vecLock(S.shapes.filter(x => x.locked), false), off: nL < 2 }], e.clientX, e.clientY, tr('Vecteur verrouillé')); return; }
@@ -832,7 +885,7 @@ function previewShape(D) {
 
 // ---------- historique ----------
 let hist = [], hi = -1;
-const snapObj = () => ({ meta: S.meta || {}, stock: S.stock, shapes: S.shapes.map(({ pts, map, ...r }) => r), tps: S.tps.map(tpDef), tools: S.tools, layers: S.layers, layerActive: S.layerActive, guides: S.guides, dims: S.dims, dimsOff: !!S.dimsOff, images: S.images, relief: S.relief, probe: S.probe && S.probe.grids && S.probe.grids.length ? S.probe : undefined });
+const snapObj = () => ({ meta: S.meta || {}, stock: S.stock, shapes: S.shapes.map(({ pts, map, ...r }) => r), tps: S.tps.map(tpDef), tools: S.tools, layers: S.layers, layerActive: S.layerActive, guides: S.guides, dims: S.dims, dimsOff: !!S.dimsOff, images: S.images, relief: S.relief, probe: S.probe && S.probe.grids && S.probe.grids.length ? S.probe : undefined, joints: S.joints && S.joints.length ? S.joints : undefined });
 const snapState = () => JSON.stringify(snapObj());
 /* historique compact : un état est rangé en morceaux de texte (une forme, un parcours, un bloc...) dont la mise bout à bout redonne exactement le texte complet. Les morceaux inchangés sont partagés avec l'état précédent au lieu d'être recopiés. Si la mise bout à bout ne redonne pas le texte exact, on garde le texte complet (comme avant) */
 function snapParts(v, d, out, pool) {
@@ -856,7 +909,7 @@ const histText = e => e.p.length === 1 ? e.p[0] : e.p.join('');
 function histSame(a, b) { if (!a || !b) return false; if (a.p.length === b.p.length && a.p.every((x, i) => x === b.p[i])) return true; if (a.p.length > 1 && b.p.length > 1) return false; /* deux états découpés de la même façon : morceaux différents = états différents */ return (b.full || histText(b)) === (a.full || histText(a)); }
 function tpDef(t) { return { id: t.id, name: t.name, type: t.type, toolId: t.toolId, shapeIds: t.shapeIds, ...(t.org ? { org: t.org } : {}), ...(t.relIds && t.relIds.length ? { relIds: t.relIds } : {}), p: t.p, visible: t.visible, face: t.face === 2 ? 2 : 1,
   /* liens à garder (avant 1.467 ils étaient perdus à l'enregistrement et à l'annulation) : dégagement rattaché à sa gravure ou à sa poche, vecteurs créés par le parcours, nom figé */
-  ...(t.vclrOf ? { vclrOf: t.vclrOf, clrIdx: t.clrIdx || 0 } : {}), ...(t.ownShapes ? { ownShapes: true } : {}), ...(t.nameAuto === false ? { nameAuto: false } : {}) }; }
+  ...(t.vclrOf ? { vclrOf: t.vclrOf, clrIdx: t.clrIdx || 0 } : {}), ...(t.ownShapes ? { ownShapes: true } : {}), ...(t.nameAuto === false ? { nameAuto: false } : {}), ...(t.rep ? { rep: t.rep } : {}) }; }
 /* fichiers enregistrés avant 1.467 : les dégagements avaient perdu leur lien ; on les rattache au parcours qui les suit (même ordre que vclrSync) */
 function vclrRelink() { let n = 0;
   for (const par of S.tps) {
@@ -873,15 +926,22 @@ function restore(s) {
   const o = JSON.parse(s); S.meta = o.meta || {}; S.stock = { offX: 0, offY: 0, ...o.stock }; S.stock.originXY = originKey(S.stock); S.layers = o.layers && o.layers.length ? o.layers : DEFAULT_LAYERS(); S.layerActive = S.layers.find(l => l.id === o.layerActive) ? o.layerActive : S.layers[0].id;
   S.shapes = (o.shapes || []).map(migrateShape); if (o.tools && o.tools.length) S.tools = o.tools; S.tps = (o.tps || []).map(t => ({ ...t })); vclrRelink();
   S.relief = o.relief && Array.isArray(o.relief.items) ? { show: true, res: 0.3, ...o.relief, items: o.relief.items.map(i => ({ ...i })) } : { items: [], show: true, res: 0.3 };
-  for (const it of S.relief.items) { if (it.top === undefined) it.top = 0; if (it.kind === 'image' && it.src && it.linked !== false) { const im = S.images.find(x => x.id === it.src); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; S.images = S.images.filter(x => x !== im); } it.linked = false; delete it.src; } } if (S.relSel && !S.relief.items.some(i => i.id === S.relSel)) S.relSel = null; relDirty = true; if (typeof relPanel === 'function') relPanel();
+  for (const it of S.relief.items) { if (it.top === undefined) it.top = 0; if (it.kind === 'image' && it.src && it.linked !== false) { const im = S.images.find(x => x.id === it.src); if (im) { it.x = im.x; it.y = im.y; it.w = im.w; it.h = im.h; it.rot = im.rot || 0; it.fx = !!im.fx; it.fy = !!im.fy; S.images = S.images.filter(x => x !== im); } it.linked = false; delete it.src; } } if (S.relSel && !S.relief.items.some(i => i.id === S.relSel)) S.relSel = null; relDirty = true; if (typeof relPanel === 'function') relPanel();
   S.probe = o.probe && Array.isArray(o.probe.grids) ? { grids: o.probe.grids.map(g => ({ ...g })) } : { grids: [] }; /* palpages d'une surface */
+  S.joints = Array.isArray(o.joints) ? o.joints.map(j => ({ ...j })) : []; /* 1.718 : entures entre deux bords */
   S.guides = o.guides || { x: [], y: [] }; S.dims = o.dims || []; S.dimsOff = !!o.dimsOff; S.images = (o.images || []).map(i => ({ ...i })); if (S.imgSel && !imgById(S.imgSel)) S.imgSel = null; if (typeof renderImgPanel === 'function') renderImgPanel();
   for (const id of [...S.sel]) if (!shapeById(id)) S.sel.delete(id); if (S.ne && !shapeById(S.ne.sid)) S.ne = null;
   if (typeof libLinkProject === 'function') libLinkProject(); syncStock(); recomputeAll(); renderTools(); renderSel(); renderLayers(); renderGuides(); autosave();
 }
 function undo() { if (hi > 0) { hi--; restore(histText(hist[hi])); } }
 function redo() { if (hi < hist.length - 1) { hi++; restore(histText(hist[hi])); } }
-let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { LS.set(WKY('copeau.project'), snapState()); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
+/* 1.739 (audit du code) : projet trop gros pour le stockage local (~5 millions de caractères, environ 70 000 nœuds) : sauvegarde automatique dans IndexedDB ; avant, l'écriture échouait en silence et le rechargement rouvrait l'ancien état */
+let projBig = false;
+async function projBigGet(id) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('images').objectStore('images').get(id); q.onsuccess = () => res(q.result ? q.result.src : null); q.onerror = () => res(null); }); } catch { return null; } }
+async function projBigPut(t) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('proj_big'), src: t }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
+function projAutoSave() { const t = snapState(); if (LS.trySet(WKY('copeau.project'), t)) { if (projBig) { projBig = false; try { winIdbDel([WKY('proj_big')]); } catch { } } return; }
+  LS.trySet(WKY('copeau.project'), '{"__idb":1}'); projBig = true; projBigPut(t).then(ok => { if (!ok && !projAutoSave.warned) { projAutoSave.warned = true; toast(tr('Sauvegarde automatique impossible (stockage du navigateur plein) : enregistrez le projet (Ctrl+S) pour ne rien perdre.')); } }); }
+let asT = 0; function autosave() { clearTimeout(asT); asT = setTimeout(() => { projAutoSave(); tpIdbSave(); LS.set('copeau.machine', JSON.stringify(S.machine)); if (typeof machStore === 'function') machStore(); }, 400); }
 
 // ---------- calcul des parcours ----------
 function flipPt(q, st) { st = st || S.stock; return st.flip === 'y' ? [st.w - q[0], q[1]] : [q[0], st.h - q[1]]; }
@@ -910,7 +970,7 @@ function computeTP(tp) {
       const r = ilRelMale(tp, tool, S.machine); tp.moves = rapSafe(mvSimplify(r.moves, 0.01), S.machine, tool); /* 1.602 : grille de 0,1 mm : un point seulement là où la forme s'écarte de plus de 0,01 mm */ tp.warns = r.warns; tp.info = r.info; tp.dmoves = null; tp.loops = null; tp.holes = null; tp.narrow = null; tp.threads = null; tp.tabs = null; tp.relVer = S.relief.ver || 0; tp.stats = tpStatsOf(tp); return; }
     if (!shapes.length && shp0.length) throw new Error(tr('Ces vecteurs sont sur un calque de bridage : ils ne s’usinent pas (ils marquent les brides à éviter).'));
     if (!shapes.length && (tp.type !== 'relief' || tp.shapeIds.length)) throw new Error(tp.relIds && tp.relIds.length ? tr('Le relief de ce parcours a été supprimé ou n’a pas d’emprise sur le brut.') : 'Les vecteurs de ce parcours ont été supprimés.');
-    const fn = { profile: buildProfile, pocket: buildPocket, vcarve: buildVcarve, drill: buildDrill, thread: buildThread, chamfer: buildChamfer, relief: buildRelief }[tp.type];
+    const fn = { profile: buildProfile, pocket: buildPocket, vcarve: buildVcarve, drill: buildDrill, thread: buildThread, chamfer: buildChamfer, moulding: buildMoulding, flute: buildFlute, relief: buildRelief }[tp.type];
     const f2 = tp.face === 2, sh = f2 ? shapes.map(sp => ({ ...sp, pts: sp.pts.map(q => flipPt(q)) })) : shapes;
     let pp = f2 && tp.p.openSide && tp.p.openSide !== 'on' ? { ...tp.p, openSide: tp.p.openSide === 'left' ? 'right' : 'left' } : tp.p; if (f2) pp = { ...pp, f2: true };
     if (f2 && Array.isArray(pp.tabPts)) pp = { ...pp, tabPts: pp.tabPts.map(q => flipPt(q)) };
@@ -929,6 +989,7 @@ function computeTP(tp) {
       if (src && S.tps.indexOf(src) > S.tps.indexOf(tp) && S.tps.includes(tp)) tp._restLate = 1; else tp._restLate = 0; }
     if (tp.type === 'profile' && pp.dir === 'grain') { /* 1.641 : fil du bois : lignes du calque choisi ; face 2 : vue retournée */ if (pp.grain === 'layer') pp = { ...pp, grainLines: S.shapes.filter(x => x.layer === pp.grainLayer && x.pts && x.pts.length > 1).map(x => f2 ? x.pts.map(q => flipPt(q)) : x.pts) }; if (f2 && pp.grain === 'a') pp = { ...pp, grainA: -(+pp.grainA || 0) }; }
     const r = fn(pp, tool, sh, S.machine);
+    if (tp.type === 'relief' && S.stock.rotary && S.stock.rotary.on && pp.rlAround && pp.rlIdx && pp.rlIdxRest === true && !S.tps.slice(0, Math.max(0, S.tps.indexOf(tp))).some(t => t.type === 'relief' && t.p && t.p.rlAround && !t.p.rlIdx)) r.warns = (r.warns || []).concat([tr('Reprise après un tour complet : aucun parcours « tour complet » n’est placé avant celui-ci dans la liste, seuls les creux seront usinés. Décochez « Reprise après un tour complet » pour usiner toute la pièce en faces indexées.')]); /* 1.775 */
     if (tp._restLate) r.warns = (r.warns || []).concat([tr('Reprise : le parcours de départ est placé après celui-ci dans la liste. Remontez la reprise sous lui.')]);
     if (pp.proj && ['profile', 'pocket', 'vcarve'].includes(tp.type)) { // projection sur le relief : la fraise suit la surface (contact calculé avec sa forme)
       if (!S.relief.items.some(i => i.visible && relGrid[i.id] && relFace(i) === (f2 ? 2 : 1))) r.warns = (r.warns || []).concat([f2 ? tr('Projection sur le relief : aucun relief visible sur la face 2.') : tr('Projection sur le relief : aucun relief visible.')]);
@@ -941,7 +1002,7 @@ function computeTP(tp) {
     if (!tp.p.noClamp) { const k = clampApply(r.moves, f2 ? 2 : 1, tool, S.machine); if (k) { r.moves = k.moves; r.warns = (r.warns || []).concat([k.n ? trf('Brides : la fraise passe {n} fois au-dessus d’une bride (à {h} mm au-dessus du brut).', { n: k.n, h: fr(k.h, 1) }) : tr('Brides : aucune n’est sur le chemin de ce parcours.')]); } }
     r.moves = rapSafe(r.moves, S.machine, tool); /* 1.684 */
     tp.moves = tp.type === 'vcarve' || tp.type === 'pocket' ? mvSimplify(r.moves) : r.moves; tp.warns = r.warns; tp.info = r.info; if (tp.type === 'relief' || (tp.relIds && tp.relIds.length)) tp.relVer = S.relief.ver || 0;
-    tp.dmoves = f2 ? r.moves.map(m => { const q = flipPt([m.x, m.y]); return { ...m, x: q[0], y: q[1] }; }) : null;
+    tp.dmoves = f2 ? r.moves.map(m => { const q = flipPt([m.x, m.y]); return { ...m, x: q[0], y: q[1] }; }) : (r.dmoves || null); /* 1.714 : faces indexées : position du bout dans le cylindre déroulé (vue, simulation) ; moves = mouvements machine (A bloqué) */
     tp.loops = r.loops ? (f2 ? r.loops.map(l => l.map(q => flipPt(q))) : r.loops) : null;
     tp.holes = r.holes ? (f2 ? r.holes.map(q => flipPt(q)) : r.holes) : null;
     tp.seq = tp.type === 'profile' ? tpSeqOf(tp.dmoves || r.moves) : null;
@@ -974,7 +1035,7 @@ function vcAirOK(tp) { if (tp.type !== 'vcarve' || tp.p.ilRole === 'male' || tp.
   return S.tps.slice(0, Math.max(0, i)).some(c => c.type === 'pocket' && (c.face || 1) === fc && ids.has(c.toolId) && (c.vclrOf === tp.id || (tp.p.clrExt && +c.p.depth >= need - 0.05))); }
 function tpSig(tp) {
   const par = tp.vclrOf ? S.tps.find(x => x.id === tp.vclrOf) : null, src = par || tp, ids = src.shapeIds || []; let h = 0; for (const id of ids) { const sh = shapeById(id); h += sh ? shapeHash(sh) : 7.7; }
-  const rel = tp.type === 'relief' || src.p.proj || src.p.ilRel || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.prec || 1, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut, i.base, [relTwo(i) ? i.two.jz : 0, i.tabs && i.tabs.on ? i.tabs : 0]])]) : '';
+  const rel = tp.type === 'relief' || src.p.proj || src.p.ilRel || (src.relIds && src.relIds.length) ? JSON.stringify([S.relief.ver || 0, S.relief.prec || 1, S.relief.items.map(i => [i.id, i.x, i.y, i.w, i.h, i.rot, i.fx, i.fy, i.rx, i.ry, i.zH, i.top, relFace(i), i.visible, i.mode, i.invert, i.smooth, i.cut, ...(i.im ? [i.im] : []), i.base, [relTwo(i) ? i.two.jz : 0, i.tabs && i.tabs.on ? i.tabs : 0]])]) : '';
   const lh = lid => { let k = 0; for (const x of S.shapes) if (x.layer === lid) k += shapeHash(x); return k.toFixed(5); }; /* 1.644 : brides (calques de bridage) et lignes du fil du bois : le parcours se recalcule quand elles changent */
   const clp = S.layers.filter(l => l.clamp).map(l => [l.id, l.visible, l.face, l.clampH, lh(l.id)]), grn = src.p && src.p.dir === 'grain' && src.p.grain === 'layer' ? lh(src.p.grainLayer) : '';
   return JSON.stringify([tp.type === 'vcarve' ? vcAirOK(tp) : 0, clp.length ? clp : 0, grn, tp.type, tp.toolId, tp.face, tp.p, tp.relIds && tp.relIds.length ? tp.relIds : null, /* 1.623 : [] et absent, même signature (le résultat enregistré des parcours mâles n'était jamais repris) */ S.tools.find(t => t.id === tp.toolId), S.stock, S.machine, h.toFixed(5), ids.length, rel, par ? [par.p, par.toolId, par.face, S.tools.find(t => t.id === ((par.p || {}).clrTool || (par.p || {}).roughTool)), vcClrIds(par.p || {}).map(i => S.tools.find(t => t.id === i)), tp.clrIdx || 0] : 0, S.tools.find(t => t.id === (tp.p || {}).roughTool) || 0, (q => q ? [q.toolId, q.p.allow, q.p.finish, S.tools.find(t => t.id === q.toolId), S.tps.indexOf(q) > S.tps.indexOf(tp)] : 0)(tp.p && tp.p.restFrom && S.tps.find(x => x.id === tp.p.restFrom)), tp.p && tp.p.ilRel ? (f => f ? [tpSig(f), S.tps.filter(x => x.type === 'pocket' && x.p && x.p.proj && !x.p.ilRel && x.visible !== false).map(tpSig)] : 0)(S.tps.find(x => x !== tp && x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'fem')) : 0, tp.p && tp.p.ilRel && tp.p.ilRole === 'male' ? S.tps.filter(x => x.p && x.p.ilId === tp.p.ilId && x.p.ilRole === 'maleRough' && x.visible !== false && S.tps.indexOf(x) < S.tps.indexOf(tp)).map(x => [x.toolId, x.p.ilAllow, (S.tools.find(t => t.id === x.toolId) || {}).dia]) : 0]);
@@ -984,7 +1045,7 @@ const tpKeepN = r => ((r.moves || []).length + (r.dmoves || []).length > 50000 ?
 const TPC = new Map(), TPC_K = ['moves', 'dmoves', 'loops', 'holes', 'threads', 'tabs', 'stats', 'err', 'warns', 'info', 'relVer', 'grain', 'narrow', 'seq']; // 1.642 : flèches du fil du bois et zones étroites gardées avec le parcours (avant : perdues en reprenant un parcours déjà calculé)
 /* cache par parcours : les 6 derniers résultats (annuler / rétablir les retrouvent sans recalcul) */
 const tpHit = (tp, sig) => { const c = TPC.get(tp.id); return c ? c.list.find(x => x.sig === sig) : null; };
-function tpRun(tp) { const had = !!tp.moves, sig = tpSig(tp), h = tpHit(tp, sig); if (h) { for (const k of TPC_K) tp[k] = h.r[k]; tp.stale = false; tp._sig = sig; return; } const t0 = performance.now(); computeTP(tp); const sg = tpSig(tp), r = {}; for (const k of TPC_K) r[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = performance.now() - t0; c.list = [{ sig: sg, r }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(r)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; if (had) tpSlowNote(tp, c.ms); }
+function tpRun(tp) { if (typeof flCurveSync === 'function') flCurveSync(tp); const had = !!tp.moves, sig = tpSig(tp), h = tpHit(tp, sig); if (h) { for (const k of TPC_K) tp[k] = h.r[k]; tp.stale = false; tp._sig = sig; tpRepApply(tp); return; } const t0 = performance.now(); computeTP(tp); const sg = tpSig(tp), r = {}; for (const k of TPC_K) r[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = performance.now() - t0; c.list = [{ sig: sg, r }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(r)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; tpRepApply(tp); if (had) tpSlowNote(tp, c.ms); }
 const tpTodo = force => S.tps.filter(tp => force || !tp.moves || tp._sig !== tpSig(tp));
 const tpManual = () => LS.get('copo.tpAuto') === 'manual';
 let TP_BUSY = 0;
@@ -1024,7 +1085,7 @@ function tpSlowNote(tp, ms) {
    Le travailleur reprend au démarrage, dans ce même script, les fonctions de calcul dont il a besoin (analyse avec lib/acorn.min.js) : un seul code, donc des résultats identiques.
    Si le travailleur ne peut pas démarrer (navigateur, fichier ouvert en local…), tout se calcule comme avant sur le fil principal. */
 const WK = { w: null, ready: null, off: false, n: 0, cb: new Map(), sent: new WeakSet() };
-const WK_ROOTS = ['computeTP', 'tpSig', 'moveStats', 'simSeg'];
+const WK_ROOTS = ['computeTP', 'tpSig', 'moveStats', 'simSeg', 'texRun'];
 function wkBoot() {
   self.window = self;
   const build = (src, roots) => { /* déclarations de premier niveau utiles aux fonctions de départ, de proche en proche ; const/let deviennent var (initialisation protégée) */
@@ -1048,8 +1109,10 @@ function wkBoot() {
     tp(m) { /* état du projet, langue, grilles de relief (seulement celles qui ont changé) ; le parcours est calculé dans la copie du projet */
       if (m.ld) self.LDICT[m.lang] = m.ld;
       S = m.S; LANG = m.lang; for (const id of Object.keys(relGrid)) if (!m.gridIds.includes(id)) delete relGrid[id];
-      for (const id in m.grids) { relGrid[id] = m.grids[id]; relSm.delete(id); } relDirty = true; relCache = null;
+      for (const id in m.grids) { relGrid[id] = m.grids[id]; relSm.delete(id); } relDirty = true; relCache = null; if (m.meshes) for (const id in m.meshes) relMesh[id] = m.meshes[id]; /* 1.707 : modèles 3D (usinage autour de l'axe) */
       const tp = S.tps.find(t => t.id === m.tid), t0 = performance.now(); computeTP(tp); const r = {}; for (const k of m.keys) r[k] = tp[k]; return { r, ms: performance.now() - t0 }; },
+    tex(m) { /* 1.747 (issue 84) : carte d'une texture de relief (images citées par image("…") reçues avec la tâche) */ if (m.imgs) for (const k in m.imgs) TEXIMG.map.set(k, m.imgs[k]); if (typeof S === 'undefined' || !S) S = {}; if (m.images) S.images = m.images;
+      const R = texRun(m.src, m.opt); return { f: R.f, nx: R.nx, ny: R.ny, W: R.W, H: R.H, haut: R.haut }; },
     sim(m) { /* segments reçus sous forme compacte (extrémités, outil, face) ; même passage complet que simTo jusqu'à la fin */
       const S3 = { w: m.w, h: m.h, t: m.t, nx: m.nx, ny: m.ny, cx: m.cx, cy: m.cy, ox: m.ox, oy: m.oy, floor: m.floor, H: new Float32Array(m.nx * m.ny), B: new Float32Array(m.nx * m.ny).fill(-m.t), last: null, idx: 0, frac: 0 }, A = m.A, n = m.F.length;
       for (let i = 0; i < n; i++) { const o = i * 6; simSeg(S3, { a: [A[o], A[o + 1], A[o + 2]], b: [A[o + 3], A[o + 4], A[o + 5]], K: m.Ks[m.KI[i]], face: m.F[i] }, 0, 1); }
@@ -1068,7 +1131,7 @@ function wkStart() {
   try {
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || LS.get('copo.noWorker') === '1') throw 0;
     /* code de COPO donné à la tâche de fond : les scripts de la page dans l'ordre (intégrés, ou fichiers js/ et lang/ relus), sans les bibliothèques */
-    const own = [...document.scripts].filter(s => !s.src || /\/(js|lang)\/[^/]+\.js(\?|$)/.test(s.src)), libs = [...document.scripts].filter(s => s.src && /clipper|delaunay|vor-wasm|adaptive-wasm/i.test(s.src)).map(s => s.src);
+    const own = [...document.scripts].filter(s => !s.src || /\/(js|lang|data)\/[^/]+\.js(\?|$)/.test(s.src)), libs = [...document.scripts].filter(s => s.src && /clipper|delaunay|vor-wasm|adaptive-wasm/i.test(s.src)).map(s => s.src);
     const srcP = Promise.all(own.map(s => s.src ? fetch(s.src).then(r => { if (!r.ok) throw new Error(s.src + ' : ' + r.status); return r.text(); }) : s.textContent)).then(L => L.join('\n;\n'));
     const url = URL.createObjectURL(new Blob(['(' + wkBoot.toString() + ')();'], { type: 'text/javascript' })), w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), 30000);
     WK.w = w; WK.ld = new Set(); w.onmessage = e => { const m = e.data, c = WK.cb.get(m.id); if (!c) return; WK.cb.delete(m.id); if (!WK.cb.size) wkIdle(); if (m.err) c.rej(new Error(m.err)); else c.res(m.r); };
@@ -1097,12 +1160,13 @@ function tpRunWorker(tp) {
   const S2 = {}; for (const k of ['stock', 'shapes', 'tools', 'images', 'relief', 'layers', 'machine', 'ui', 'meta', 'font', 'guides']) S2[k] = S[k]; S2.tps = S.tps.map(t => t === tp || t.id !== par ? wkStrip(t) : t);
   const pill = !TP_BUSY; if (pill) busyOn(trf('Calcul du parcours « {n} »…', { n: tp.name || '' }), true); const done = () => { if (pill) busyOff(); }; /* pendant « Calcul des parcours : n / t », la barre suffit (pas de roue en plus) */
   const ld = LANG !== 'fr' && LANG !== 'en' && LDICT[LANG] && !(WK.ld || (WK.ld = new Set())).has(LANG) ? LDICT[LANG] : null; if (ld) WK.ld.add(LANG); // dictionnaire envoyé une fois par langue
-  return wkCall('tp', { S: S2, lang: LANG, ld, gridIds, grids, tid: tp.id, keys: TPC_K.concat(['p', 'toolId', 'face']) }).finally(done).then(res => {
-    for (const id in grids) WK.sent.add(grids[id]);
+  const meshes = {}; if (tp.type === 'relief' && tp.p && tp.p.rlAround) for (const it of S.relief.items) { const T = relMesh[it.id]; if (it.kind === 'stl' && T && !WK.sent.has(T)) meshes[it.id] = T; }
+  return wkCall('tp', { S: S2, lang: LANG, ld, gridIds, grids, meshes, tid: tp.id, keys: TPC_K.concat(['p', 'toolId', 'face']) }).finally(done).then(res => {
+    for (const id in grids) WK.sent.add(grids[id]); for (const id in meshes) WK.sent.add(meshes[id]);
     if (!S.tps.includes(tp)) return;
     if (tpSig(tp) !== sig) { tp.stale = true; if (!tpManual()) tpLater(); return; } /* modifié pendant le calcul : refait plus tard */
     const r = res.r; for (const k of TPC_K) tp[k] = r[k]; tp.toolId = r.toolId; tp.face = r.face; if (tp.vclrOf) tp.p = r.p; else Object.assign(tp.p, r.p);
-    const sg = tpSig(tp), o = {}; for (const k of TPC_K) o[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = res.ms; c.list = [{ sig: sg, r: o }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(o)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; if (had) tpSlowNote(tp, c.ms);
+    const sg = tpSig(tp), o = {}; for (const k of TPC_K) o[k] = tp[k]; const c = TPC.get(tp.id) || { list: [], ms: 0 }; c.ms = res.ms; c.list = [{ sig: sg, r: o }, ...c.list.filter(x => x.sig !== sg)].slice(0, tpKeepN(o)); TPC.set(tp.id, c); tp.stale = false; tp._sig = sg; tpRepApply(tp); if (had) tpSlowNote(tp, c.ms);
   }, e => { if (e && e.message === 'abort') { tp.stale = true; return; } if (e && e.message !== 'off') console.warn('COPO : calcul en tâche de fond impossible, calcul direct', e.message); if (S.tps.includes(tp)) tpRun(tp); });
 }
 function tpRunAsync(todo) { const run = ++TP_BUSY, bar = $('#tpProg'), tot = todo.reduce((a, tp) => a + Math.max(30, (TPC.get(tp.id) || {}).ms || 300), 0); let done = 0, k = 0; bar.hidden = false;

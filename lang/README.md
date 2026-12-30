@@ -23,4 +23,5 @@ To list untranslated texts: run `copoLangMissing('xx')` in the browser console.
 
 | Langue / Language | Fichier / File | Traduction / Translation |
 |---|---|---|
+| Deutsch | `de.js` | Claude (Anthropic), pour COPO, GPLv3 — relecture bienvenue / review welcome |
 | 中文（简体） | `zh.js` | [ker0491](https://github.com/ker0491) (PR #18), GPLv3 |

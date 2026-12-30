@@ -1,0 +1,50 @@
+# Essai (issue 108) : compile le solveur d'esquisse de SolidCraft (crates/sketch, MIT OR Apache-2.0) en WebAssembly
+# pour la version test de COPO. Le résultat est un artefact à télécharger ; il n'entre pas dans la version officielle.
+name: Solveur d'esquisse (essai)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/esquisse-wasm/**', '.github/workflows/esquisse-wasm.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: SolidCraft (commit figé)
+        uses: actions/checkout@v4
+        with:
+          repository: tangency-labs/solidcraft
+          ref: 6786bda688adcccff353277c31714fe068b4bb48
+          path: tools/solidcraft-src
+          fetch-depth: 1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.131
+      - name: Essai natif (platine de référence)
+        working-directory: tools/esquisse-wasm
+        run: cargo run --release --example platine
+      - name: Compilation WebAssembly
+        working-directory: tools/esquisse-wasm
+        run: |
+          cargo build --release --target wasm32-unknown-unknown --lib
+          mkdir -p ../../lib/esquisse
+          wasm-bindgen --target web --no-typescript --out-dir ../../lib/esquisse target/wasm32-unknown-unknown/release/copo_esquisse.wasm
+          ls -l ../../lib/esquisse
+          echo "wasm gzip : $(gzip -9 -c ../../lib/esquisse/copo_esquisse_bg.wasm | wc -c) octets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esquisse-wasm
+          path: lib/esquisse
+      - name: Publier sur la branche esquisse-wasm-build (relue puis copiée à la main dans lib/esquisse)
+        run: |
+          cd lib/esquisse
+          git init -q -b esquisse-wasm-build && git add . 
+          git -c user.name=ci -c user.email=ci@copo commit -q -m "Solveur d'esquisse compilé depuis SolidCraft 6786bda6 (run ${{ github.run_id }})"
+          git push -f -q "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" esquisse-wasm-build

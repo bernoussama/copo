@@ -14,7 +14,10 @@ rep('<title>COPO</title>\n', '<title>COPO — version test</title>\n<meta name="
 rep('<link rel="canonical" href="https://copo-cnc.fr/copo/">\n', '');
 rep('</head>', '<style>.testbadge{margin-left:8px;padding:2px 7px;border-radius:5px;background:#d9480f;color:#fff;font:700 11px/1.4 inherit;letter-spacing:.06em;align-self:center}</style>\n</head>');
 rep('      <b>COPO</b>\n', '      <b>COPO</b>\n<span class="testbadge" title="Version test : ses réglages sont gardés à part de la version normale.">TEST</span>\n');
-rep('<script src="lang/en.js', '<script>window.COPO_TEST = true;</script>\n<script src="lang/en.js');
+rep('<script src="lang/en.js', '<script src="js/version-test.js"></script>\n<script src="lang/en.js'); // un fichier : la règle de sécurité (CSP) refuse les scripts écrits dans la page
 for (const [a, b] of Object.entries(TEST_FILES)) rep('src="' + a + '?', 'src="' + b + '?');
+// essais réservés à la version test (scripts en plus, entrées de menu en plus)
+const TEST_EXTRA = []; // exemple : { after: '</body>', before: true, html: '<script src="js/essai.js"></script>' }
+for (const x of TEST_EXTRA) rep(x.after, x.before ? x.html + x.after : x.after + x.html);
 fs.writeFileSync(path.join(R, 'test.html'), s);
 console.log('test.html écrit');

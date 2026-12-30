@@ -224,7 +224,8 @@ function ilOpen() {
   ilFill('#ilTool', 'v', o.tool); ilClrIds = (o.clrTools || (o.clrTool ? [o.clrTool] : [])).filter(id => S.tools.some(t => t.id === id)); ilClrRender();
   $('#ilD').value = o.D; $('#ilGap').value = o.gap; $('#ilB').value = +(+o.Sg).toFixed(3); $('#ilName').value = o.name && o.name !== tr('Incrustation V') ? o.name : ''; $('#ilClr').checked = !!o.clr; $('#ilMargin').value = o.margin === '' || o.margin == null ? '' : o.margin; $('#ilTp').checked = o.tp !== false; $('#ilRel').checked = !!o.rel; ilShape = o.shape === 'follow' ? 'follow' : 'rect'; ilShapeUi();
   $('#ilSel').textContent = trf('{n} vecteur(s) sélectionné(s) comme motif.', { n: ss.length });
-  gadSec('il'); ilInfo();
+  $('#ilPrepH').value = o.prepH != null ? o.prepH : +(o.D / 2).toFixed(2); $('#ilPrepJ').value = o.prepJ != null ? o.prepJ : 0.05; ilPrepMark = null;
+  gadSec('il'); ilInfo(); ilPrepInfo();
 }
 let ilClrIds = [], ilShape = 'rect';
 function ilShapeUi() { document.querySelectorAll('#ilShapeB button').forEach(b => b.classList.toggle('on', b.dataset.v === ilShape)); }
@@ -391,7 +392,7 @@ function ipMake() {
   toast(err ? err : tr(wantTp ? 'Incrustation créée : poche femelle et pièce rapportée (calque à part), les deux parcours sont visibles.' : 'Incrustation créée : contours de la poche et de la pièce rapportée, sans parcours (calques « Incrustation en poche »).') + (mb.x1 > S.stock.w ? ' ' + tr('La pièce rapportée dépasse du brut : déplacez-la si besoin.') : ''));
 }
 // ---------- signaler un bug ----------
-const COPO_VERSION = '1.704', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
+const COPO_VERSION = '1.791', BUG_REPO = 'https://github.com/gbulleryahen-hash/copo';
 const ERRLOG = [];
 window.addEventListener('error', e => { ERRLOG.push((e.message || 'Erreur') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (ERRLOG.length > 5) ERRLOG.shift(); });
 window.addEventListener('unhandledrejection', e => { ERRLOG.push('Promise : ' + ((e.reason && e.reason.message) || e.reason)); if (ERRLOG.length > 5) ERRLOG.shift(); });
@@ -466,11 +467,11 @@ const mvUnpack = P => { if (!P) return P;
     const q = P.q[ki], u = u8of(P.c[ki]), nul = P.z[ki] ? u8of(P.z[ki]) : null; let p = 0, prev = 0;
     for (let i = 0; i < P.n; i++) { let zz = 0, mul = 1, b; do { b = u[p++]; zz += (b & 127) * mul; mul *= 128; } while (b & 128); const t = zz % 2 ? -(zz + 1) / 2 : zz / 2; if (nul && (nul[i >> 3] >> (i & 7)) & 1) continue; prev += t; M[i][k] = prev / q; } });
   return M; };
-function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves || tp.err || !tp._sig || tp.stale || tp._sig !== tpSig(tp)) continue; const r = {}; for (const k of TPC_K) if (tp[k] !== undefined) r[k] = k === 'moves' || k === 'dmoves' ? mvPack(tp[k]) : tp[k]; out[tp.id] = { sig: tp._sig, r }; } return Object.keys(out).length ? out : null; }
+function tpPackAll() { const out = {}; for (const tp of S.tps) { if (!tp.moves || tp.err || !tp._sig || tp.stale || tp._sig !== tpSig(tp)) continue; const r = {}, B = tp._rb ? tpRepBase(tp) : null; for (const k of TPC_K) { const v = B && k in B ? B[k] : tp[k]; if (v !== undefined) r[k] = k === 'moves' || k === 'dmoves' ? mvPack(v) : v; } /* 1.750 : mouvements de base, sans la répétition */ out[tp.id] = { sig: tp._sig, r }; } return Object.keys(out).length ? out : null; }
 // parcours calculés gardés aussi par le navigateur avec le projet en cours (repris au prochain démarrage sans recalcul) ; écrits seulement s'ils ont changé
 function tpIdbSave() { if (tpBoot || TP_BUSY) return; const key = S.tps.map(t => t.id + ':' + (t.moves ? t.moves.length : 0) + ':' + (t._sig ? t._sig.length : 0) + ':' + (t.stale ? 1 : 0)).join('|'); if (key === tpIdbKey) return; tpIdbKey = key; clearTimeout(tpIdbSave.t); tpIdbSave.t = setTimeout(async () => { try { const d = tpPackAll() || {}; const db = await idb(); const tx = db.transaction('images', 'readwrite'); tx.objectStore('images').put({ id: WKY('tp_data'), src: d, key }); } catch { } }, 1500); }
 function tpUnpackAll(D) { if (!D) return; for (const [id, e] of Object.entries(D)) { if (!e || !e.r || !e.sig) continue; const r = {}; for (const k of TPC_K) r[k] = k === 'moves' || k === 'dmoves' ? mvUnpack(e.r[k]) : e.r[k]; TPC.set(id, { list: [{ sig: e.sig, r }], ms: 0 }); } }
-function projJSON() { const o = JSON.parse(snapState()); { const td = tpPackAll(); if (td) o.tpData = td; } const d = {}; for (const im of S.images) if (imgData[im.id]) d[im.id] = imgData[im.id]; if (Object.keys(d).length) o.imgData = d; { const rd = {}; for (const it of S.relief.items) if (relGrid[it.id] && !(it.kind === 'gen' && it.gen && it.gen.polys && it.gen.gv === REL_GEN_V) && !(relPrecK() > 1 && it.kind === 'stl' && relMesh[it.id])) rd[it.id] = relPack(relGrid[it.id]); /* dôme, raccord, extrusion, lissage : grille refaite à l'ouverture depuis les vecteurs (fichier plus léger) */ if (Object.keys(rd).length) o.relData = rd; const rm = {}; for (const it of S.relief.items) if (it.kind === 'stl' && relMesh[it.id]) rm[it.id] = f32ToB64(relMesh[it.id]); if (Object.keys(rm).length) o.relMesh = rm; } return JSON.stringify(o); } // le maillage STL voyage avec le projet
+function projJSON() { const o = JSON.parse(snapState()); { const td = tpPackAll(); if (td) o.tpData = td; } const d = {}; for (const im of S.images) if (imgData[im.id]) d[im.id] = imgData[im.id]; if (Object.keys(d).length) o.imgData = d; { const rd = {}; for (const it of S.relief.items) if (relGrid[it.id] && it.kind !== 'tex' && !(it.kind === 'gen' && it.gen && it.gen.polys && it.gen.gv === REL_GEN_V) && !(relPrecK() > 1 && it.kind === 'stl' && relMesh[it.id])) rd[it.id] = relPack(relGrid[it.id]); /* dôme, raccord, extrusion, lissage : grille refaite à l'ouverture depuis les vecteurs (fichier plus léger) */ if (Object.keys(rd).length) o.relData = rd; const rm = {}; for (const it of S.relief.items) if (it.kind === 'stl' && relMesh[it.id]) rm[it.id] = f32ToB64(relMesh[it.id]); if (Object.keys(rm).length) o.relMesh = rm; } return JSON.stringify(o); } // le maillage STL voyage avec le projet
 /* 1.588 : « Enregistrer sous » renomme aussi le projet (nom affiché dans Projet et la fiche de gamme) s'il portait le nom de l'ancien fichier ou aucun nom */
 function projRenameAs(newFile) { const b = n => String(n || '').replace(/^.*[\\/]/, '').replace(/\.(copo|json)$/i, '').trim(), nb = b(newFile); if (!nb || !S.meta) return false; const old = String(S.meta.name || '').trim(); if (old && old !== b(curFile) && old !== b(projFileName())) return false; if (old === nb) return false; S.meta.name = nb; try { const e = document.getElementById('shName'); if (e) e.value = nb; } catch { } return true; }
 async function projSave(as) {
@@ -592,3 +593,255 @@ function histRender() {
 $('#histQ').addEventListener('input', () => { HIST.q = $('#histQ').value; histRender(); $('#histList').scrollTop = 0; });
 $('#histQ').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); if ($('#histQ').value) { $('#histQ').value = HIST.q = ''; histRender(); } else $('#histDlg').hidden = true; } });
 $('#histDlg').addEventListener('click', e => { if (e.target.id === 'histDlg') e.target.hidden = true; });
+
+// ---------- 1.718 (issue 72) : entures entre deux bords de pièces quelconques ----------
+/* On clique un bord droit d'une pièce fermée (A), puis le bord de l'autre pièce (B). Sur la longueur commune (la plus courte des deux), le bord est découpé en
+   tronçons impairs : A garde les tronçons pairs (doigts aux deux bouts), B les impairs ; chaque creux a la profondeur de l'épaisseur du matériau (affleurant),
+   élargi du jeu aux frontières. Creux en coin : le bord voisin est recoupé à la profondeur. Dégagements dogbone / T-bone au fond des creux (rayon de la fraise).
+   Chaque enture garde la forme d'origine des deux pièces : on peut la retirer, et toutes se recalculent quand l'épaisseur du brut change (épaisseur « auto »). */
+const JT_DEF = () => ({ t: '', jw: 20, m: 0, gap: 0.1, dog: 'dogbone', tool: null, inv: false });
+let JT = { a: null, b: null };
+function jtLoad() { let o = JT_DEF(); try { o = { ...o, ...JSON.parse(LS.get('copo.joint') || '{}') }; } catch { } return o; }
+function jtRead() { const v = id => $(id).value; return { t: v('#jtT') === '' ? '' : Math.max(0.1, +v('#jtT')), jw: Math.max(1, +v('#jtJ') || 20), m: Math.max(0, +v('#jtM') || 0), gap: Math.max(0, +v('#jtG') || 0), dog: v('#jtDog'), tool: v('#jtTool'), inv: $('#jtInv').checked }; }
+function jtFill(o) { $('#jtT').value = o.t; $('#jtT').placeholder = fr(+S.stock.t) + ' (' + tr('brut') + ')'; $('#jtJ').value = o.jw; $('#jtM').value = o.m; $('#jtG').value = o.gap; $('#jtDog').value = o.dog; $('#jtInv').checked = !!o.inv;
+  const sel = $('#jtTool'); sel.innerHTML = ''; for (const t of S.tools.filter(t => t.type === 'flat' || t.type === 'ball')) { const op = document.createElement('option'); op.value = t.id; op.textContent = t.name; sel.appendChild(op); } if (o.tool && [...sel.options].some(x => x.value === o.tool)) sel.value = o.tool; }
+const jtTh = o => +o.t > 0 ? +o.t : +S.stock.t;
+const jtDia = o => { const t = S.tools.find(x => x.id === o.tool); return t ? +t.dia : 6; };
+function jtArea(N) { let a = 0; for (let i = 0; i < N.length; i++) { const p = N[i], q = N[(i + 1) % N.length]; a += p.x * q.y - q.x * p.y; } return a / 2; }
+function jtSegLine(N, k) { const a = N[k], b = N[(k + 1) % N.length]; return !a.o && !b.i; }
+function jtBounds(L, o) { const m = Math.min(o.m, L / 3), jw = Math.max(1, o.jw); let n = Math.max(1, Math.round((L - 2 * m) / jw)); if (n % 2 === 0) n = (L - 2 * m) / jw > n ? n + 1 : Math.max(1, n - 1); const w = (L - 2 * m) / n, B = [0]; for (let i = 1; i < n; i++) B.push(m + i * w); B.push(L); return { n, w, B }; }
+/* nouveaux nœuds de la pièce (N = nœuds avant l'enture), bord k, longueur commune L ; keepEven : A ; fromEnd : motif compté depuis la fin du bord */
+function jtNodes(N, k, L, o, keepEven, fromEnd) {
+  const n = N.length, P0 = N[k], P1 = N[(k + 1) % n], Le = Math.hypot(P1.x - P0.x, P1.y - P0.y); if (Le < 1e-6) return null;
+  const u = [(P1.x - P0.x) / Le, (P1.y - P0.y) / Le], sg = jtArea(N) > 0 ? 1 : -1, ni = [-u[1] * sg, u[0] * sg], T = jtTh(o), P = (s, d) => [P0.x + u[0] * s + ni[0] * d, P0.y + u[1] * s + ni[1] * d], eps = 1e-6;
+  const { n: nb, B } = jtBounds(Math.min(L, Le), o), cuts = [];
+  for (let i = 0; i < nb; i++) { const kept = keepEven ? i % 2 === 0 : i % 2 === 1; if (kept) continue; let a = B[i], b = B[i + 1]; if (i > 0) a -= o.gap / 2; if (i < nb - 1) b += o.gap / 2; a = Math.max(0, a); b = Math.min(Le, b); if (fromEnd) [a, b] = [Le - b, Le - a]; cuts.push([a, b]); }
+  cuts.sort((x, y) => x[0] - y[0]);
+  const inner = (pa, pb) => { /* intersection de la droite pa-pb avec la parallèle au bord à la profondeur T */ const d = [pb[0] - pa[0], pb[1] - pa[1]], q = P(0, T), den = d[0] * u[1] - d[1] * u[0]; if (Math.abs(den) < 1e-9) return null; const t = ((q[0] - pa[0]) * u[1] - (q[1] - pa[1]) * u[0]) / den; return [pa[0] + d[0] * t, pa[1] + d[1] * t]; };
+  const mid = [], dogs = []; let Q0 = null, Q1 = null;
+  for (const [a, b] of cuts) {
+    if (a <= eps) { const pv = N[(k - 1 + n) % n]; Q0 = jtSegLine(N, (k - 1 + n) % n) ? inner([pv.x, pv.y], [P0.x, P0.y]) : null; if (!Q0) Q0 = P(0, T); }
+    else { mid.push(P(a, 0), P(a, T)); dogs.push(P(a, T)); }
+    if (b >= Le - eps) { const nx = N[(k + 2) % n]; Q1 = jtSegLine(N, (k + 1) % n) ? inner([P1.x, P1.y], [nx.x, nx.y]) : null; if (!Q1) Q1 = P(Le, T); }
+    else { mid.push(P(b, T), P(b, 0)); dogs.push(P(b, T)); } }
+  const out = N.map(nd => ({ ...nd })); const k1 = (k + 1) % n;
+  if (Q1) out[k1] = { ...out[k1], x: Q1[0], y: Q1[1], i: null }; if (Q0) out[k] = { ...out[k], x: Q0[0], y: Q0[1], o: null };
+  out.splice(k + 1, 0, ...mid.map(q => NODE(q[0], q[1])));
+  return { nodes: out.filter((nd, i, A) => { const q = A[(i + 1) % A.length]; return Math.hypot(nd.x - q.x, nd.y - q.y) > 1e-7; }), dogs };
+}
+function jtApplyTo(s, N, k, L, o, keepEven, fromEnd) { const r = jtNodes(N, k, L, o, keepEven, fromEnd); if (!r) return false; s.nodes = r.nodes; refresh(s);
+  if (o.dog && o.dog !== 'none') { const D = jtDia(o), idx = r.dogs.map(q => s.nodes.findIndex(nd => Math.hypot(nd.x - q[0], nd.y - q[1]) < 1e-6)).filter(i => i >= 0).sort((a, b) => b - a); for (const i of idx) applyDog(s, i, o.dog, D); }
+  return true; }
+const jtSig = s => JSON.stringify(s.nodes.map(n => [+n.x.toFixed(4), +n.y.toFixed(4)]));
+function jtLen(N, k) { const a = N[k], b = N[(k + 1) % N.length]; return Math.hypot(b.x - a.x, b.y - a.y); }
+/* rejoue une liste d'entures depuis la forme d'origine de chaque pièce ; renvoie les nœuds calculés par pièce (sans toucher aux formes) */
+function jtReplay(list) { const cur = new Map();
+  for (const j of list) { const NA = cur.get(j.a.sid) || j.origA, NB = cur.get(j.b.sid) || j.origB; if (!NA || !NB) continue; const L = Math.min(jtLen(NA, j.a.k), jtLen(NB, j.b.k)), sa = { nodes: [], closed: true }, sb = { nodes: [], closed: true };
+    jtApplyTo(sa, NA, j.a.k, L, j.o, true, false); jtApplyTo(sb, NB, j.b.k, L, j.o, false, !!j.o.inv); cur.set(j.a.sid, sa.nodes.map(n => ({ ...n }))); cur.set(j.b.sid, sb.nodes.map(n => ({ ...n }))); }
+  return cur; }
+function jtPreview() { if (!JT.a || !JT.b) return null; const o = jtRead(), A = shapeById(JT.a.sid), B = shapeById(JT.b.sid); if (!A || !B || A === B) return null;
+  const L = Math.min(jtLen(A.nodes, JT.a.k), jtLen(B.nodes, JT.b.k)), sa = { nodes: [], closed: true }, sb = { nodes: [], closed: true };
+  jtApplyTo(sa, A.nodes, JT.a.k, L, o, true, false); jtApplyTo(sb, B.nodes, JT.b.k, L, o, false, !!o.inv); return { a: sa, b: sb, L, o }; }
+function jtInfo() { const el = $('#jtInfo'); if (!el) return; const pa = JT.a ? '✓ ' + tr('Bord 1 choisi') : tr('Bord 1 : à choisir'), pb = JT.b ? '✓ ' + tr('Bord 2 choisi') : tr('Bord 2 : à choisir'); let t = pa + ' · ' + pb;
+  const pv = jtPreview(); if (pv) { const { n, w } = jtBounds(pv.L, pv.o); t += ' · ' + trf('{n} tronçons de {w} mm sur {l} mm, profondeur {t} mm', { n, w: fr(w, 2), l: fr(pv.L, 1), t: fr(jtTh(pv.o), 2) }); if (jtDia(pv.o) > w - 1e-6) t += ' · ' + tr('Tronçons plus étroits que la fraise : élargissez-les.'); }
+  el.textContent = t; $('#jtMake').disabled = !pv; jtList(); }
+function jtList() { const el = $('#jtList'); if (!el) return; const L = S.joints || []; el.innerHTML = L.length ? L.map((j, i) => '<div class="row" style="align-items:center;gap:6px"><span class="hint" style="flex:1">' + (trf('Enture {i} · épaisseur {t} mm{a}', { i: i + 1, t: fr(jtTh(j.o), 2), a: +j.o.t > 0 ? '' : ' (' + tr('brut') + ')' })) + '</span><button type="button" data-act="jtDel" data-i="' + i + '">' + tr('Retirer') + '</button></div>').join('') : '<p class="hint">' + tr('Aucune enture dans ce projet.') + '</p>'; }
+function jtOpen() { JT = { a: null, b: null }; jtFill(jtLoad()); fwOpen('joint'); jtInfo(); draw(); }
+function jtPickStart(w) { jtPick = w; setTool('select'); toast(tr(w === 1 ? 'Cliquez le bord de la première pièce (un segment droit d’un vecteur fermé).' : 'Cliquez le bord de la seconde pièce, celui qui vient contre le premier.')); draw(); }
+function jtHit(p) { let best = null; for (const s of S.shapes) { if (!s.closed || !editable(s)) continue; const N = s.nodes, n = N.length; for (let k = 0; k < n; k++) { if (!jtSegLine(N, k)) continue; const a = N[k], b = N[(k + 1) % n], d = segDist(p, [a.x, a.y], [b.x, b.y]); if (d * S.view.s < 10 && (!best || d < best.d)) best = { sid: s.id, k, d }; } } return best; }
+function jtPickClick(p) { const h = jtHit(p); if (!h) return toast(tr('Cliquez sur un bord droit d’un vecteur fermé.')); if (jtPick === 2 && JT.a && h.sid === JT.a.sid) return toast(tr('Choisissez un bord d’une autre pièce.'));
+  if (jtPick === 1) { JT.a = { sid: h.sid, k: h.k }; jtPick = JT.b ? 0 : 2; if (jtPick) toast(tr('Cliquez le bord de la seconde pièce, celui qui vient contre le premier.')); } else { JT.b = { sid: h.sid, k: h.k }; jtPick = 0; }
+  jtInfo(); draw(); }
+function jtMake() { const pv = jtPreview(); if (!pv) return; const o = jtRead(); try { LS.set('copo.joint', JSON.stringify(o)); } catch { }
+  const A = shapeById(JT.a.sid), B = shapeById(JT.b.sid), j = { id: uid(), a: { ...JT.a }, b: { ...JT.b }, o, origA: A.nodes.map(n => ({ ...n })), origB: B.nodes.map(n => ({ ...n })) };
+  A.nodes = pv.a.nodes; refresh(A); B.nodes = pv.b.nodes; refresh(B); j.sigA = jtSig(A); j.sigB = jtSig(B); (S.joints = S.joints || []).push(j);
+  JT = { a: null, b: null }; commit(); draw(); jtInfo(); toast(trf('Enture créée : {n} tronçons. Usinez les pièces en profil extérieur.', { n: jtBounds(pv.L, o).n })); }
+/* dernière signature connue de chaque pièce, d'après les entures (la plus récente l'emporte) */
+function jtLastSig(list) { const m = new Map(); for (const j of list) { m.set(j.a.sid, { j, k: 'sigA' }); m.set(j.b.sid, { j, k: 'sigB' }); } return m; }
+function jtWrite(list, cur, touched) { const last = jtLastSig(S.joints || []), bad = [];
+  for (const sid of touched) { const s = shapeById(sid), L = last.get(sid); if (!s) continue; if (L && jtSig(s) !== L.j[L.k]) { bad.push(sid); continue; } }
+  if (bad.length) return bad;
+  const firstOrig = new Map(); for (const j of S.joints || []) { if (!firstOrig.has(j.a.sid)) firstOrig.set(j.a.sid, j.origA); if (!firstOrig.has(j.b.sid)) firstOrig.set(j.b.sid, j.origB); }
+  for (const sid of touched) { const s = shapeById(sid); if (!s) continue; s.nodes = (cur.get(sid) || firstOrig.get(sid)).map(n => ({ ...n })); refresh(s); }
+  for (const j of list) { const a = shapeById(j.a.sid), b = shapeById(j.b.sid); if (a) j.sigA = jtSig(a); if (b) j.sigB = jtSig(b); }
+  return null; }
+function jtDel(i) { const L = S.joints || [], j = L[i]; if (!j) return; const rest = L.filter((_, k) => k !== i), touched = new Set([j.a.sid, j.b.sid, ...rest.flatMap(x => [x.a.sid, x.b.sid]).filter(sid => sid === j.a.sid || sid === j.b.sid)]);
+  const cur = jtReplay(rest.filter(x => touched.has(x.a.sid) || touched.has(x.b.sid))); const bad = jtWrite(rest, cur, touched); if (bad) return toast(tr('Une des pièces a été modifiée depuis : l’enture ne peut pas être retirée automatiquement (Ctrl+Z, ou redessinez le bord).'));
+  S.joints = rest; commit(); draw(); jtInfo(); toast(tr('Enture retirée : les bords ont repris leur forme d’origine.')); }
+/* épaisseur du brut changée : les entures en épaisseur « brut » se recalculent */
+function jtStock() { const L = S.joints || []; if (!L.some(j => !(+j.o.t > 0))) return; const touched = new Set(L.flatMap(j => [j.a.sid, j.b.sid])), cur = jtReplay(L), bad = jtWrite(L, cur, touched);
+  if (bad) toast(tr('Épaisseur changée : certaines pièces à entures ont été modifiées depuis, leurs entures n’ont pas été mises à jour.')); else { draw(); toast(trf('{n} enture(s) mises à l’épaisseur {t} mm.', { n: L.length, t: fr(+S.stock.t, 2) })); } }
+['#jtT', '#jtJ', '#jtM', '#jtG', '#jtDog', '#jtTool', '#jtInv'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', () => { jtInfo(); draw(); }); el.addEventListener('change', () => { jtInfo(); draw(); }); } });
+
+/* ---------- 1.719 (issues 73 et 74) : trancher un modèle 3D ----------
+   couches à chants droits (empilage, issue 73) : sections planes du maillage, évidement, tourillons, numéros, imbrication, parcours ;
+   tranches 3D (issue 74) : un relief par tranche (dessus et dessous coupés aux plans), en deux faces si le dessous n'est pas plat, contour et tourillons */
+const SL_DEF = { mode: 'flat', by: 't', t: '', n: 3, last: 'top', list: '', sec: 'max', hollow: false, wall: 12, num: true, dow: true, dd: 8, dp: 12, tool: '', tp: true };
+let SL = null; // { id : relief tranché }
+function slLoad() { try { return { ...SL_DEF, ...JSON.parse(LS.get('copo.slice') || '{}') }; } catch { return { ...SL_DEF }; } }
+function slRead() { const v = id => $(id).value, c = id => $(id).checked; return { mode: v('#slMode'), by: v('#slBy'), t: v('#slT') === '' ? '' : Math.max(0.5, +v('#slT')), n: Math.max(2, Math.min(200, Math.round(+v('#slN') || 3))), last: v('#slLast'), list: v('#slList'), sec: v('#slSec'), hollow: c('#slHollow'), wall: Math.max(1, +v('#slWall') || 12), num: c('#slNum'), dow: c('#slDow'), dd: Math.max(1, +v('#slDD') || 8), dp: Math.max(0.5, +v('#slDP') || 12), tool: v('#slTool'), tp: c('#slTp') }; }
+function slFill(o) { const set = (id, x) => { $(id).value = x; }, chk = (id, x) => { $(id).checked = !!x; };
+  set('#slMode', o.mode); set('#slBy', o.by); set('#slT', o.t); set('#slN', o.n); set('#slLast', o.last); set('#slList', o.list); set('#slSec', o.sec); set('#slWall', o.wall); set('#slDD', o.dd); set('#slDP', o.dp); chk('#slHollow', o.hollow); chk('#slNum', o.num); chk('#slDow', o.dow); chk('#slTp', o.tp);
+  const sel = $('#slTool'); sel.innerHTML = ''; for (const t of S.tools.filter(t => t.type === 'flat' || t.type === 'ball')) { const op = document.createElement('option'); op.value = t.id; op.textContent = t.name; sel.appendChild(op); } if (o.tool && [...sel.options].some(x => x.value === o.tool)) sel.value = o.tool; }
+function slIt() { return SL && S.relief.items.find(i => i.id === SL.id && i.kind === 'stl' && relMesh[i.id]) || null; }
+function slThick(o) { return +o.t > 0 ? +o.t : Math.max(0.5, +S.stock.t || 18); }
+/* plans de coupe : liste de [bas, haut] en mm depuis le bas du modèle (hauteur H) */
+function slPlan(H, o) { if (!(H > 0)) return [];
+  let cuts = [];
+  if (o.by === 'n') { for (let k = 1; k < o.n; k++) cuts.push(H * k / o.n); }
+  else if (o.by === 'list') { cuts = String(o.list || '').split(/[;\s]+/).map(x => +x.replace(',', '.')).filter(x => x > 0.2 && x < H - 0.2).sort((a, b) => a - b).filter((x, i, A) => !i || x - A[i - 1] > 0.2); }
+  else { const t = slThick(o), n = Math.ceil(H / t - 1e-6); for (let k = 1; k < n; k++) cuts.push(o.last === 'bot' ? H - t * (n - k) : t * k); }
+  const z = [0, ...cuts, H], out = []; for (let k = 0; k + 1 < z.length; k++) out.push([z[k], z[k + 1]]); return out; }
+/* maillage dans le repère du projet : x, y en mm sur le dessin, z en mm depuis le bas du modèle */
+function slMesh(it) { const T = relMesh[it.id]; if (!T || !T.length) return null;
+  const f0 = STL_OR[it.orient || 'z'] || STL_OR.z, ax = (+it.rx || 0) * Math.PI / 180, ay = (+it.ry || 0) * Math.PI / 180, cxr = Math.cos(ax), sxr = Math.sin(ax), cyr = Math.cos(ay), syr = Math.sin(ay);
+  const f = (ax || ay) ? (x, y, z) => { let [a, b, c] = f0(x, y, z); [b, c] = [b * cxr - c * sxr, b * sxr + c * cxr]; [a, c] = [a * cyr + c * syr, -a * syr + c * cyr]; return [a, b, c]; } : f0;
+  const n = T.length / 9, P = new Float64Array(n * 9); let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < n * 3; i++) { const q = f(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2]; x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
+  const W = x1 - x0, Hh = y1 - y0, Z = z1 - z0; if (!(W > 0 && Hh > 0 && Z > 0)) return null;
+  const r = (it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), kz = (+it.zH || Z) / Z;
+  for (let i = 0; i < n * 3; i++) { const lu = ((P[i * 3] - x0) / W - 0.5) * it.w, lv = ((P[i * 3 + 1] - y0) / Hh - 0.5) * it.h; P[i * 3] = it.x + lu * cs - lv * sn; P[i * 3 + 1] = it.y + lu * sn + lv * cs; P[i * 3 + 2] = (P[i * 3 + 2] - z0) * kz; }
+  return { P, n, H: Z * kz }; }
+/* section du maillage par le plan z = h : boucles fermées (règle pair-impair, trous compris) */
+function slSection(M, h) { const P = M.P, key = i => Math.round(P[i * 3] * 1e4) + ',' + Math.round(P[i * 3 + 1] * 1e4) + ',' + Math.round(P[i * 3 + 2] * 1e4);
+  const hz = h + 1.234e-7, segs = [], at = new Map(), pt = new Map();
+  const edge = (a, b) => { const ka = key(a), kb = key(b), k = ka < kb ? ka + '|' + kb : kb + '|' + ka; if (!pt.has(k)) { const za = P[a * 3 + 2], zb = P[b * 3 + 2], t = (hz - za) / (zb - za); pt.set(k, [P[a * 3] + (P[b * 3] - P[a * 3]) * t, P[a * 3 + 1] + (P[b * 3 + 1] - P[a * 3 + 1]) * t]); } return k; };
+  for (let t = 0; t < M.n; t++) { const v = [t * 3, t * 3 + 1, t * 3 + 2], up = v.map(i => P[i * 3 + 2] > hz); if (up[0] === up[1] && up[1] === up[2]) continue;
+    const E = []; for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3]; if (up[k] !== up[(k + 1) % 3]) E.push(edge(a, b)); } if (E.length !== 2 || E[0] === E[1]) continue;
+    const s = segs.length; segs.push(E); for (const e of E) { const l = at.get(e); if (l) l.push(s); else at.set(e, [s]); } }
+  const used = new Uint8Array(segs.length), loops = [];
+  for (let s0 = 0; s0 < segs.length; s0++) { if (used[s0]) continue; used[s0] = 1; const L = [pt.get(segs[s0][0])], start = segs[s0][0]; let e = segs[s0][1], guard = 0;
+    while (e !== start && guard++ < 1e7) { L.push(pt.get(e)); const nx = (at.get(e) || []).find(s => !used[s]); if (nx === undefined) break; used[nx] = 1; e = segs[nx][0] === e ? segs[nx][1] : segs[nx][0]; }
+    if (L.length > 2) loops.push(L); }
+  if (!loops.length) return [];
+  const c = new ClipperLib.Clipper(); c.AddPaths(loops.map(toCP), ClipperLib.PolyType.ptSubject, true); const r = []; c.Execute(ClipperLib.ClipType.ctUnion, r, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd);
+  return loopsOf(ClipperLib.Clipper.CleanPolygons(r, 0.005 * SC)); }
+const slU = (a, b) => !a.length ? b : !b.length ? a : cBool2(ClipperLib.ClipType.ctUnion, a, b), slI = (a, b) => !a.length || !b.length ? [] : cBool2(ClipperLib.ClipType.ctIntersection, a, b), slD = (a, b) => !a.length ? [] : !b.length ? a : cBool2(ClipperLib.ClipType.ctDifference, a, b);
+const slArea = L => L.reduce((s, l) => s + area(l), 0);
+/* îlots : chaque boucle extérieure avec ses trous */
+function slIslands(L) { const out = L.filter(l => area(l) > 0), hol = L.filter(l => area(l) < 0); return out.map(o => [o, ...hol.filter(h => pip(h[0], o) && !out.some(o2 => o2 !== o && area(o2) < area(o) && pip(h[0], o2) && pip(o2[0], o)))]); }
+/* points de tourillons dans une zone (déjà rétrécie du rayon et de la marge) : les deux points les plus éloignés de chaque îlot, un seul s'il est petit */
+function slDowPts(Z, dd, F) { const pts = []; F = F || Z; const free = slIslands(F);
+  for (const isl of slIslands(Z)) { if (slArea(isl) < 1e-3) continue; const mine = free.filter(f => slArea(slI(f, isl)) > slArea(f) * 0.5); let V = mine.flatMap(f => f[0]); if (!V.length) continue; if (V.length > 300) { const st = V.length / 300; V = Array.from({ length: 300 }, (_, k) => V[Math.floor(k * st)]); }
+    let best = null; for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) { const d = hyp(V[i], V[j]); if (!best || d > best.d) best = { d, a: V[i], b: V[j] }; }
+    const inF = c => mine.some(f => pipSet(c, f));
+    if (best && best.d >= 3 * dd) { const pull = (p, q) => { const u = nrm(sub(q, p)), m = Math.min(best.d * 0.15, dd); const c = [p[0] + u[0] * m, p[1] + u[1] * m]; return inF(c) ? c : p; }; pts.push(pull(best.a, best.b), pull(best.b, best.a)); }
+    else { const c = centroid(mine[0][0]); pts.push(inF(c) ? c : mine[0][0][0]); } }
+  return pts; }
+/* couches à chants droits */
+function slFlatGeom(M, o, D) { const plan = slPlan(M.H, o), fr5 = o.sec === 'max' ? [0.02, 0.25, 0.5, 0.75, 0.98] : [0.5], L = [];
+  for (const [lo, hi] of plan) { const S5 = fr5.map(f => slSection(M, lo + (hi - lo) * f)); let out = [], inn = null; for (const s of S5) { out = slU(out, s); inn = inn === null ? s : slI(inn, s); } L.push({ lo, hi, out, inn: inn || [], holes: [] }); }
+  const n = L.length;
+  const mrg = Math.max(1.5, o.dd * 0.2), wall = o.dow ? Math.max(o.wall, o.dd + 2 * mrg + 1) : o.wall; if (o.hollow) for (let k = 1; k < n - 1; k++) { const h = offLoops(L[k].inn, -wall); L[k].holes = slIslands(h).filter(isl => slArea(isl) > Math.pow(Math.max(3 * D, 10), 2)).flat(); }
+  const r = o.dd / 2 + mrg, pairs = [];
+  if (o.dow) for (let k = 0; k + 1 < n; k++) { const m0 = slD(L[k].out, L[k].holes), m1 = slD(L[k + 1].out, L[k + 1].holes), prev = (pairs[k - 1] || []).map(q => ellipseNodes(q, o.dd * 1.5 + mrg, o.dd * 1.5 + mrg)).map(nd => refresh({ nodes: nd, closed: true }).pts.map(q => [q[0], q[1]])), Z0 = offLoops(slI(m0, m1), -r), Z = slD(Z0, prev); pairs.push(Z.length ? slDowPts(Z0, o.dd, Z) : []); } /* loin des tourillons de la paire du dessous, qui sont aussi dans cette couche */
+  for (let k = 0; k < n; k++) { const isl = slIslands(L[k].out); L[k].small = isl.filter(x => !offLoops(x, -2 * D).length).length; L[k].nIsl = isl.length; L[k].dn = (pairs[k - 1] || []); L[k].up = (pairs[k] || []); }
+  return { L, plan, pairs }; }
+function slReliefGeom(it, M, o) { const plan = slPlan(M.H, o), pairs = [];
+  if (o.dow) for (let k = 0; k + 1 < plan.length; k++) { const Z = offLoops(slSection(M, plan[k][1]), -(o.dd / 2 + Math.max(3, o.dd * 0.5))); pairs.push(Z.length ? slDowPts(Z, o.dd) : []); }
+  return { plan, pairs }; }
+function slInfo() { const el = $('#slInfo'); if (!el) return; const it = slIt(), o = slRead();
+  $('#slTRow').hidden = o.by !== 't'; $('#slLastRow').hidden = o.by !== 't'; $('#slNRow').hidden = o.by !== 'n'; $('#slListRow').hidden = o.by !== 'list'; $('#slFlat').hidden = o.mode !== 'flat'; $('#slDowRow').hidden = !o.dow; $('#slWall').disabled = !o.hollow;
+  $('#slWho').textContent = it ? trf('Modèle : {n} · hauteur {h} mm', { n: it.name || 'STL', h: fr(+it.zH || 0, 2) }) : tr('Sélectionnez d’abord un relief tiré d’un modèle 3D (STL).');
+  $('#slMake').disabled = !it; if (!it) { el.textContent = ''; return; }
+  const plan = slPlan(+it.zH || 0, o); if (plan.length < 2) { el.textContent = tr('Le modèle tient dans une seule tranche : rien à trancher.'); $('#slMake').disabled = true; return; }
+  const th = plan.map(p => p[1] - p[0]), mx = Math.max(...th), mn = Math.min(...th);
+  let t = trf('{n} tranches de {a} mm', { n: plan.length, a: fr(mx, 2) }) + (mx - mn > 0.01 ? ' · ' + trf('la plus fine : {b} mm', { b: fr(mn, 2) }) : '');
+  if (o.mode === 'flat' && mx > (+S.stock.t || 0) + 1e-6) t += ' · ' + tr('plus épaisses que le brut');
+  if (o.mode === 'relief' && mx > (+S.stock.t || 0) + 1e-6) t += ' · ' + tr('plus épaisses que le brut : augmentez le nombre de tranches');
+  el.textContent = t; }
+function slOpen() { const it = relCur(); if (!it || it.kind !== 'stl' || !relMesh[it.id]) return toast(tr('Sélectionnez d’abord un relief tiré d’un modèle 3D (STL).'));
+  SL = { id: it.id }; slFill(slLoad()); fwOpen('slice'); slInfo(); }
+function slLay(name, color, face) { let l = S.layers.find(x => x.name === name); if (!l) { l = { id: uid(), name, visible: true, locked: false, color }; if (face === 2) l.face = 2; S.layers.push(l); } return l; }
+function slShape(loop, layer, g, fit) { const pts = dedupe(loop, true); if (pts.length < 3) return null; const F = fit && typeof fitShape === 'function' ? fitShape({ pts, closed: true }, { type: 'arc', tol: 0.01, corner: true, ang: 20 }) : null; return mkShape(F ? F.nodes : pts.map(q => NODE(q[0], q[1])), true, { layer: layer.id, g }); }
+function slCircle(c, d, layer, g) { return mkShape(ellipseNodes(c, d / 2, d / 2), true, { layer: layer.id, g }); }
+async function slMake() { const it = slIt(); if (!it) return; const o = slRead(); if (o.num && !S.font) await copoFonts(); try { LS.set('copo.slice', JSON.stringify(o)); } catch { }
+  const M = slMesh(it); if (!M) return toast(tr('Maillage du modèle absent : réimportez le fichier STL.'));
+  const tool = S.tools.find(x => x.id === o.tool) || S.tools.find(x => x.type === 'flat'); if (!tool) return toast(tr('Ajoutez d’abord une fraise droite à la bibliothèque.'));
+  if (o.mode === 'relief') return slMakeRelief(it, M, o, tool);
+  const D = tool.dia, G = slFlatGeom(M, o, D), L = G.L, n = L.length, t = slThick(o); if (n < 2) return toast(tr('Le modèle tient dans une seule tranche : rien à trancher.'));
+  const lyO = slLay(tr('Couches · détourage'), '#2f7fd4'), lyH = slLay(tr('Couches · évidements'), '#3c9a4a'), lyB = slLay(tr('Couches · tourillons borgnes'), '#a352c7'), lyT = slLay(tr('Couches · tourillons traversants'), '#c79a1e'), lyN = slLay(tr('Couches · numéros'), '#2a9d9d'), lyS = slLay(tr('Couches · pièces trop petites'), '#d42a2a');
+  /* face des tourillons : couche du bas, trous dessus (borgnes) ; couche du haut retournée (miroir), trous de sa face de dessous, borgnes ; couches intérieures : trous traversants */
+  const parts = [], blind = Math.min(o.dp, t), thru = o.dp >= t - 1e-6;
+  const S0 = new Set(S.shapes.map(s => s.id));
+  L.forEach((Lk, k) => { const g = uid(), mir = k === n - 1 && n > 1, cx = (() => { let a = Infinity, b = -Infinity; for (const l of Lk.out) for (const q of l) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); } return (a + b) / 2; })(), f = mir ? q => [2 * cx - q[0], q[1]] : q => q;
+    const sh = { out: [], holes: [], blind: [], thru: [], num: [] };
+    for (const isl of slIslands(Lk.out)) { const small = !offLoops(isl, -2 * D).length; for (const l of isl) { const s = slShape(l.map(f), small ? lyS : lyO, g, true); if (s) sh.out.push(s); } }
+    for (const l of Lk.holes) { const s = slShape(l.map(f), lyH, g, true); if (s) sh.holes.push(s); }
+    const inner = k > 0 && k < n - 1, dl = [...Lk.dn, ...Lk.up];
+    for (const p of dl) { const s = slCircle(f(p), o.dd, inner || thru ? lyT : lyB, g); if (s) (inner || thru ? sh.thru : sh.blind).push(s); }
+    const fnt = S.font || (typeof VF !== 'undefined' && VF.length ? vfFont(VF[0]) : null); if (o.num && fnt) { const f0 = S.font; S.font = fnt; const h = Math.max(4, Math.min(12, D * 1.5)), Z = offLoops(slD(Lk.out, Lk.holes).map(l => l.map(f)), -(h * 0.8 + D)); const isl = slIslands(Z).sort((a, b) => slArea(b) - slArea(a))[0];
+      if (isl) { const c0 = centroid(isl[0]), c = pipSet(c0, isl) ? c0 : isl[0][0], lab = String(k + 1); try { const T = textNodes(lab, h, [0, 0]); let a = Infinity, b = -Infinity, u = Infinity, v = -Infinity; for (const l of T) for (const q of l) { a = Math.min(a, q.x); b = Math.max(b, q.x); u = Math.min(u, q.y); v = Math.max(v, q.y); }
+        for (const l of T) { const nd = l.map(q => ({ ...q, x: q.x - (a + b) / 2 + c[0], y: q.y - (u + v) / 2 + c[1] })), s = mkShape(nd, !l.open, { layer: lyN.id, g }); if (s) sh.num.push(s); } } catch { } } S.font = f0; }
+    parts.push({ k, g, sh, mir }); });
+  /* imbrication sur le brut ; ce qui ne tient pas se range à droite */
+  const st = S.stock, sp = Math.max(4, D * 2 + 2), cell = Math.max(0.5, Math.min(6, Math.sqrt(st.w * st.h) / 400)), all = p => [...p.sh.out, ...p.sh.holes, ...p.sh.blind, ...p.sh.thru, ...p.sh.num];
+  const NP = parts.map(p => ({ id: String(p.k), loops: p.sh.out.map(s => s.pts.map(q => [q[0], q[1]])), lines: [] })).filter(p => p.loops.length);
+  let R = { placed: [], failed: NP.map(p => ({ id: p.id })) }; try { R = nestParts(NP, { x0: 0, y0: 0, w: st.w, h: st.h }, { cell, spacing: sp, margin: Math.max(2, D), angles: [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2] }); } catch { }
+  const done = new Set(); for (const pl of R.placed) { const p = parts[+pl.id], co = Math.cos(pl.ang), si = Math.sin(pl.ang); for (const s of all(p)) transformShape(s, q => [q[0] * co - q[1] * si + pl.tx, q[0] * si + q[1] * co + pl.ty]); done.add(+pl.id); }
+  let x = st.w + sp * 2, y = 0, rowH = 0; for (const p of parts) { if (done.has(p.k)) continue; const ss = all(p); if (!ss.length) continue; const b = bbox(ss); if (y + b.h > st.h + 1e-6 && y > 0) { y = 0; x += rowH + sp; rowH = 0; } const dx = x - b.x0, dy = y - b.y0; for (const s of ss) transformShape(s, q => [q[0] + dx, q[1] + dy]); y += b.h + sp; rowH = Math.max(rowH, b.w); }
+  const out = parts.flatMap(p => p.sh.out), holes = parts.flatMap(p => p.sh.holes), bl = parts.flatMap(p => p.sh.blind), th = parts.flatMap(p => p.sh.thru), nm = parts.flatMap(p => p.sh.num), list = [], nf = newForm();
+  if (o.tp) { const mk = (name, type, ss, p) => { if (!ss.length) return; list.push({ ownShapes: true, id: uid(), name, type, toolId: tool.id, shapeIds: ss.map(s => s.id), p: { ...nf, type, vstart: 0, zrel: 1, allow: 0, ...p }, visible: true, face: 1 }); };
+    mk(tr('Couches · numéros'), 'profile', nm, { side: 'on', depth: 0.5 });
+    mk(tr('Couches · tourillons borgnes'), 'drill', bl, { depth: blind });
+    mk(tr('Couches · tourillons traversants'), 'drill', th, { depth: t });
+    mk(tr('Couches · évidements'), 'profile', holes, { side: 'in', depth: t });
+    mk(tr('Couches · détourage'), 'profile', out, { side: 'out', depth: t, tabs: true, tabMode: 'auto', tabN: 3, tabL: Math.max(4, D), tabH: Math.min(2, t / 3) });
+    list.forEach(tp => { tp.stale = true; }); S.tps.push(...list); }
+  it.visible = false; /* le modèle laisse la place aux couches (il reste dans la liste des reliefs) */
+  { const used = new Set(S.shapes.map(s => s.layer)); S.layers = S.layers.filter(l => ![lyO, lyH, lyB, lyT, lyN, lyS].includes(l) || used.has(l.id)); }
+  S.sel = new Set(out.map(s => s.id)); slSum({ mode: 'flat', L, t, dd: o.dd, blind, thru, parts }); commit(); gcDirty = true; renderLayers(); if (typeof renderTpList === 'function') renderTpList(); renderSel(); setTab('dessin'); draw();
+  const small = L.reduce((a, l) => a + l.small, 0), nd = G.pairs.reduce((a, p) => a + p.length, 0), miss = parts.length - done.size;
+  toast(trf('{n} couches créées (modèle caché)', { n }) + (nd ? ' · ' + trf('{d} tourillons Ø{dd}', { d: nd, dd: fr(o.dd, 1) }) : '') + (small ? ' · ' + trf('{s} pièce(s) trop petite(s) pour être tenue(s), en rouge', { s: small }) : '') + (miss ? ' · ' + trf('{m} couche(s) hors du brut, à droite', { m: miss }) : '') + (o.num && !parts.some(p => p.sh.num.length) ? ' · ' + tr('numéros non gravés : pas de police ou pas la place') : '') + '.');
+  fwClose('slice'); }
+/* tranches 3D : un relief par tranche, côte à côte */
+function slMakeRelief(it, M, o, tool) { const Gm = slReliefGeom(it, M, o), plan = Gm.plan, n = plan.length; if (n < 2) return toast(tr('Le modèle tient dans une seule tranche : rien à trancher.'));
+  const H = M.H, gap = Math.max(10, tool.dia * 3 + 4), made = [], T = relMesh[it.id], base = JSON.parse(JSON.stringify(it)); delete base.id; delete base.two; delete base.tabs; delete base.grp; base.face = 1; base.top = 0; base.mode = 'add'; base.invert = false;
+  const B0 = relBox(it), bw = B0.x1 - B0.x0, bh = B0.y1 - B0.y0, st = S.stock, cols = Math.max(1, Math.floor((st.w - gap) / (bw + gap))), sel0 = S.relSel;
+  const at = k => { const c = k % cols, r = Math.floor(k / cols); return [gap + bw / 2 + c * (bw + gap), st.h - gap - bh / 2 - r * (bh + gap)]; }; /* grille sur le brut, de gauche à droite et de haut en bas */
+  plan.forEach(([lo, hi], k) => { const c = JSON.parse(JSON.stringify(base)); c.slc = [lo / H, hi / H]; c.zH = hi - lo; delete c.nat; c.name = trf('{n} · tranche {k}/{t}', { n: it.name || 'STL', k: k + 1, t: n }); const P = at(k); c.x = P[0]; c.y = P[1]; c.visible = true;
+    const R = stlRaster(T, c.orient || 'z', c.rx, c.ry, null, c.slc); c.nat = [R.W, R.H, R.Z]; relAdd(c, R.g); relMesh[c.id] = T; idbPutImg('relm_' + c.id, T).catch(() => { });
+    if (R.low > 0.01) { c.two = { jz: 0.5, user: false, v: 2 }; c.face = 1; relTwinRaster(c, true); }
+    made.push({ c, k, dx: P[0] - it.x, dy: P[1] - it.y, two: !!c.two }); });
+  relTwinSync(); it.visible = false;
+  /* contours et tourillons (face 1 : dessus de la tranche du dessous ; face 2 : dessous de la tranche du dessus) */
+  const lyO = slLay(tr('Tranches · contours'), '#2f7fd4'), lyA = slLay(tr('Tranches · tourillons dessus'), '#a352c7'), lyB = slLay(tr('Tranches · tourillons dessous'), '#c79a1e', 2), outS = [], dA = [], dB = [];
+  for (const m of made) { const g = uid(); for (const l of relOutLoops(m.c)) { const s = slShape(l, lyO, g, true); if (s) outS.push(s); }
+    for (const p of Gm.pairs[m.k] || []) { const s = slCircle([p[0] + m.dx, p[1] + m.dy], o.dd, lyA, g); if (s) dA.push(s); }
+    for (const p of Gm.pairs[m.k - 1] || []) { const s = slCircle([p[0] + m.dx, p[1] + m.dy], o.dd, lyB, g); if (s) dB.push(s); } }
+  if (o.tp) { const nf = newForm(), mk = (name, ss, face) => { if (!ss.length) return; const tp = { ownShapes: true, id: uid(), name, type: 'drill', toolId: tool.id, shapeIds: ss.map(s => s.id), p: { ...nf, type: 'drill', vstart: 0, zrel: 1, allow: 0, depth: o.dp }, visible: true, face, stale: true }; S.tps.push(tp); };
+    mk(tr('Tranches · tourillons dessus'), dA, 1); mk(tr('Tranches · tourillons dessous'), dB, 2); }
+  S.relSel = made[0] ? made[0].c.id : sel0; slSum({ mode: 'relief', plan, made, dd: o.dd, dp: o.dp }); relDirty = true; commit(); gcDirty = true; renderLayers(); if (typeof renderTpList === 'function') renderTpList(); relPanel(); draw();
+  const nTwo = made.filter(m => m.two).length, out = made.some(m => { const b = relBox(m.c); return b.x1 > st.w + 1e-6 || b.y0 < -1e-6; });
+  toast(trf('{n} tranches créées sur le brut (modèle caché)', { n }) + (nTwo ? ' · ' + trf('{t} en deux faces', { t: nTwo }) : '') + ' · ' + trf('{c} contour(s)', { c: outS.length }) + (dA.length ? ' · ' + trf('{d} tourillons Ø{dd}', { d: dA.length, dd: fr(o.dd, 1) }) : '') + (out ? ' · ' + tr('elles dépassent du brut : agrandissez-le ou déplacez-les') : '') + '.');
+  fwClose('slice'); }
+/* récapitulatif pour l'assemblage (fenêtre de texte, à copier ou imprimer) */
+function slSum(R) { const F = v => fr(v, 2), lines = [];
+  if (R.mode === 'flat') { lines.push(tr('Empilage de bas en haut (couche 1 = en bas) :')); R.L.forEach((l, k) => lines.push(trf('Couche {k} : de {a} à {b} mm', { k: k + 1, a: F(l.lo), b: F(l.hi) }) + (l.hi - l.lo < R.t - 0.01 ? ' · ' + trf('épaisseur {e} mm (à raboter)', { e: F(l.hi - l.lo) }) : '') + (l.holes.length ? ' · ' + tr('évidée') : '') + (k === R.L.length - 1 && R.L.length > 1 ? ' · ' + tr('découpée retournée (miroir) : ses trous sont sur sa face de dessous') : '') + (l.small ? ' · ' + trf('{s} pièce(s) trop petite(s)', { s: l.small }) : '')));
+    lines.push(trf('Tourillons Ø{d} : trous borgnes de {p} mm dans la couche du bas et celle du haut, traversants dans les couches intérieures.', { d: F(R.dd), p: F(R.blind) })); }
+  else { lines.push(tr('Tranches de bas en haut (tranche 1 = en bas) :')); R.made.forEach(m => lines.push(trf('Tranche {k} : de {a} à {b} mm', { k: m.k + 1, a: F(R.plan[m.k][0]), b: F(R.plan[m.k][1]) }) + (m.two ? ' · ' + tr('deux faces') : ' · ' + tr('une face, dessous plat'))));
+    lines.push(trf('Tourillons Ø{d} : trous de {p} mm sur le dessus de chaque tranche (face 1) et sur le dessous de la suivante (face 2).', { d: F(R.dd), p: F(R.dp) })); }
+  setTimeout(() => showText(tr('Notice d’assemblage'), lines.join('\n'), tr('À copier ou imprimer : l’ordre et le sens des pièces au collage.')), 0); }
+['#slMode', '#slBy', '#slT', '#slN', '#slLast', '#slList', '#slSec', '#slHollow', '#slWall', '#slNum', '#slDow', '#slDD', '#slDP', '#slTool', '#slTp'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', slInfo); el.addEventListener('change', slInfo); } });
+/* ---------- 1.721 (issue 116) : préparer le dessin d'une incrustation en V ----------
+   largeur de la fraise à la profondeur minimale (+ jeu) : ouverture (pointes trop fines arrondies) puis fermeture (fentes trop étroites comblées) */
+let ilPrepMark = null; // zones retouchées (boucles en mm), montrées en rouge tant que la section est ouverte
+function ilPrepW() { const tool = S.tools.find(t => t.id === $('#ilTool').value), h = Math.max(0, +$('#ilPrepH').value || 0), j = Math.max(0, +$('#ilPrepJ').value || 0); if (!tool || !(h > 0)) return null;
+  const a = (+tool.angle || 90) * Math.PI / 360, w = Math.min(+tool.dia || Infinity, 2 * Math.tan(a) * h + (+tool.flat || 0) + 2 * (+tool.tipR || 0) * (1 - Math.sin(a))); return { tool, h, j, w: w + j, wt: w }; }
+function ilPrepInfo() { const el = $('#ilPrepInfo'); if (!el) return; const P = ilPrepW(); el.textContent = P ? trf('Largeur minimale : {w} mm (fraise {t} mm à {h} mm de profondeur, plus le jeu)', { w: fr(P.w, 3), t: fr(P.wt, 3), h: fr(P.h, 2) }) : tr('Indiquez la profondeur minimale.'); }
+function ilPrepGeom(ss, w) { const R = loopsOf(cUnion(ss.map(s => toCP(s.pts)))), r = w / 2 + 1e-4;
+  const op = offLoops(offLoops(R, -r), r), cl = offLoops(offLoops(op, r), -r);
+  const diff = cBool2(ClipperLib.ClipType.ctXor, R, cl).filter(l => Math.abs(area(l)) > 1e-4);
+  return { R, out: cl, diff }; }
+function ilPrep() { const ss = ilSel(); if (!ss.length) return toast(tr('Sélectionnez d’abord le motif à incruster (formes fermées).')); const P = ilPrepW(); if (!P) return toast(tr('Indiquez la profondeur minimale.'));
+  try { const q = JSON.parse(LS.get('copo.inlay') || '{}'); q.prepH = P.h; q.prepJ = P.j; LS.set('copo.inlay', JSON.stringify(q)); } catch { }
+  const G = ilPrepGeom(ss, P.w); if (!G.out.length) return toast(tr('Tout le motif est plus fin que la fraise à cette profondeur : réduisez la profondeur minimale.'));
+  if (Math.abs(G.diff.reduce((a, l) => a + area(l), 0)) < Math.max(1e-3, P.w * P.w * 0.01)) { ilPrepMark = null; draw(); return toast(trf('Rien à retoucher : aucune partie plus fine que {w} mm.', { w: fr(P.w, 3) })); }
+  const lid = ss[0].layer, face = faceOf(ss[0]); let lo = S.layers.find(l => l.name === tr('Incrustation V · dessin d’origine')); if (!lo) { lo = { id: uid(), name: tr('Incrustation V · dessin d’origine'), visible: false, locked: false, color: '#9a9a9a' }; if (face === 2) lo.face = 2; S.layers.push(lo); }
+  for (const s of ss) { s.layer = lo.id; S.sel.delete(s.id); }
+  const g = G.out.length > 1 ? uid() : null, made = [];
+  for (const l of G.out) { const pts = dedupe(l, true); if (pts.length < 3) continue; const F = typeof fitShape === 'function' ? fitShape({ pts, closed: true }, { type: 'arc', tol: Math.min(0.01, P.w / 20), corner: true, ang: 20 }) : null; const s = mkShape(F ? F.nodes : pts.map(q => NODE(q[0], q[1])), true, { layer: lid, g }); if (s) made.push(s); }
+  ilPrepMark = G.diff; S.sel = new Set(made.map(s => s.id)); commit(); renderLayers(); renderSel(); ilInfo(); draw();
+  const da = Math.abs(G.diff.reduce((a, l) => a + area(l), 0)), nz = G.diff.filter(l => area(l) > 0).length;
+  toast(trf('Dessin préparé pour {w} mm : zones retouchées en rouge ({a} mm²). L’original est sur le calque masqué « {l} » ; le nouveau dessin est sélectionné.', { w: fr(P.w, 3), a: fr(da, 1), l: lo.name })); }
+['#ilPrepH', '#ilPrepJ', '#ilTool'].forEach(id => { const el = document.querySelector(id); if (el) { el.addEventListener('input', ilPrepInfo); el.addEventListener('change', ilPrepInfo); } });

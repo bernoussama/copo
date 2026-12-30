@@ -23,6 +23,8 @@
   --muted:#a8a8a8;
   --line:#4a4a4a;
   --accent:#4f7cff;
+  --accent-link:#9db4ff; /* 1.738 : petits liens et mentions bleus sur fond gris (5,4:1) */
+  --accent-bg:#3f66e6; /* 1.738 (audit) : fond des boutons principaux et des choix sélectionnés sous texte blanc : 4,9:1 (le bleu #4f7cff des traits et icônes ne donnait que 3,7:1) */
   --accent-ink:#ffffff;
   --accent-soft:#34406a;
   --canvas:#535353;
@@ -39,6 +41,8 @@
   --th:#c2410c;
   --ch:#d4a514;
   --rl:#0f9b8e;
+  --ml:#b5651d;
+  --fl:#c2416b;
   --danger:#ff6b5b;
   --warn:#f0b43c;
   --guide:#00a8d8;
@@ -64,6 +68,8 @@
   --muted:#5C564C;
   --line:#E6DFD3;
   --accent:#3D6A9E;
+  --accent-bg:#3D6A9E;
+  --accent-link:#2C5482;
   --accent-ink:#FFFDF8;
   --accent-soft:#D8DEE3;
   --accent-text:#2C5482;
@@ -83,6 +89,8 @@
   --th:#ae3a0b;
   --ch:#9c7608;
   --rl:#0b877c;
+  --ml:#8f4c12;
+  --fl:#9e2a52;
   --danger:#c9402f;
   --warn:#d68a12;
   --guide:#0089b0;
