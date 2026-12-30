@@ -225,12 +225,13 @@ function makeSim(stock, tps, tools, rapid, target) {
       p = [m.x, m.y, m.z];
     }
   }
-  const B = new Float32Array(nx * ny); B.fill(-t); return { w, h, t, ox: X0, oy: Y0, nx, ny, cx, cy, H: new Float32Array(nx * ny), B, floor: -t - 0.01, segs, cum, thr, total: T, idx: 0, frac: 0, has2: segs.some(q => q.face === 2), coll: [], hasHold: segs.some(q => q.C) };
+  const B = new Float32Array(nx * ny); B.fill(-t); return { w, h, t, ox: X0, oy: Y0, nx, ny, cx, cy, H: new Float32Array(nx * ny), B, floor: -t - 0.01, segs, cum, thr, total: T, idx: 0, frac: 0, has2: segs.some(q => q.face === 2), coll: [], hasHold: segs.some(q => q.C), wj: !!(stock.rotary && stock.rotary.on && stock.rotary.axis !== 'y'), wi: !!(stock.rotary && stock.rotary.on && stock.rotary.axis === 'y') }; /* 1.791 : rotatif : l'empreinte de la fraise passe la couture 0°/360° (avant : coupée au bord de la grille, bande non finie le long de l'axe) */
 }
 /* petite empreinte (quelques dizaines de points) : le calcul direct est plus rapide */
 function simStampD(S3, x, y, z, K, face) {
   const { nx, ny, cx, cy, H, B, floor, t } = S3, ci = Math.round((x - (S3.ox || 0)) / cx), cj = Math.round((y - (S3.oy || 0)) / cy), { di, dj, dz, n } = K;
   if (face === 2) { for (let k = 0; k < n; k++) { const i = ci + di[k], j = cj + dj[k]; if (i < 0 || j < 0 || i >= nx || j >= ny) continue; const q = j * nx + i, v = -t - (z + dz[k]); if (v > B[q]) B[q] = v > 0.01 ? 0.01 : v; } return; }
+  if (S3.wj || S3.wi) { const Pj = ny - 1, Pi = nx - 1; for (let k = 0; k < n; k++) { let i = ci + di[k], j = cj + dj[k]; if (S3.wj) j = ((j % Pj) + Pj) % Pj; else if (j < 0 || j >= ny) continue; if (S3.wi) i = ((i % Pi) + Pi) % Pi; else if (i < 0 || i >= nx) continue; const v0 = z + dz[k], v = v0 < floor ? floor : v0, q = j * nx + i; if (v < H[q]) H[q] = v; if (S3.wj && j === 0) { const q2 = Pj * nx + i; if (v < H[q2]) H[q2] = v; } if (S3.wi && i === 0) { const q2 = j * nx + Pi; if (v < H[q2]) H[q2] = v; } } return; }
   for (let k = 0; k < n; k++) { const i = ci + di[k], j = cj + dj[k]; if (i < 0 || j < 0 || i >= nx || j >= ny) continue; const q = j * nx + i, v = z + dz[k]; if (v < H[q]) H[q] = v < floor ? floor : v; }
 }
 function simSegD(S3, s, f0, f1) {
@@ -264,18 +265,18 @@ function simStampC(S3, ci, cj, z, K, face) {
     if (lim >= 0 || ci !== L.ci || cj !== L.cj) { sh = kShift(K, ci - L.ci, cj - L.cj); const LV = sh.LV; let tl = -1; for (let q = LV.length - 1; q >= 0; q--) if (LV[q] <= lim) { tl = q; break; } if (tl < 0) sh = null; else base = tl * R.nr; }
   }
   if (L) { L.K = K; L.face = face; L.ci = ci; L.cj = cj; L.z = z; } else S3.last = { K, face, ci, cj, z };
-  for (let r = 0; r < R.nr; r++) {
-    const j = cj + R.J[r]; if (j < 0 || j >= ny) continue;
+  const Pj = ny - 1; for (let r = 0; r < R.nr; r++) {
+    let j = cj + R.J[r]; if (S3.wj && face !== 2) j = ((j % Pj) + Pj) % Pj; else if (j < 0 || j >= ny) continue;
     let a = 0, b = R.N[r] - 1; if (sh) { a = sh.lo[base + r]; b = sh.hi[base + r]; if (b < a) continue; }
     const i0 = ci + R.I0[r]; if (i0 + a < 0) a = -i0; if (i0 + b > nx - 1) b = nx - 1 - i0; if (b < a) continue;
     const row = j * nx + i0, s0 = R.S0[r];
     if (face === 2) { for (let u = a; u <= b; u++) { const q = row + u, v = -t - (z + dz[s0 + u]); if (v > B[q]) B[q] = v > 0.01 ? 0.01 : v; } }
-    else for (let u = a; u <= b; u++) { const q = row + u, v = z + dz[s0 + u]; if (v < H[q]) H[q] = v < floor ? floor : v; }
+    else { for (let u = a; u <= b; u++) { const q = row + u, v = z + dz[s0 + u]; if (v < H[q]) H[q] = v < floor ? floor : v; } if (S3.wj && j === 0) { const row2 = Pj * nx + i0; for (let u = a; u <= b; u++) { const v = H[row + u]; if (v < H[row2 + u]) H[row2 + u] = v; } } }
   }
 }
 /* dans un même appel, l'ordre des tampons ne change rien (on garde toujours le plus bas) : les échantillons successifs sur la même maille sont fusionnés (seul le plus bas compte), et un segment qui descend est parcouru à l'envers, du point le plus bas au plus haut, pour que chaque tampon soit presque entièrement couvert par le précédent. L'état à la fin de l'appel est identique */
 function simSeg(S3, s, f0, f1) {
-  if (s.K.n < 30) return simSegD(S3, s, f0, f1);
+  if (s.K.n < 30 || S3.wi) return simSegD(S3, s, f0, f1);
   const a = s.a, b = s.b; if (a[2] >= 0 && b[2] >= 0) return;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * (f1 - f0), st = Math.max(1, Math.ceil(len / (Math.min(S3.cx, S3.cy) * 0.5))), ox = S3.ox || 0, oy = S3.oy || 0;
   let pi = 0, pj = 0, pz = 0, has = false;

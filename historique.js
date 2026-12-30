@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-30T14:39:12+01:00","m":"panneau Relief plus large que la colonne de gauche","v":"1.790","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.790"},
+{"d":"2026-12-30T15:28:11+01:00","m":"rotatif — dépasser le bout du brut (face du bout finie), ébauche spirale en lignes sur les couches presque vides, simulation qui passe la couture 0/360","v":"1.791","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.791"},
+{"d":"2026-12-30T14:39:12+01:00","m":"panneau Relief plus large que la colonne de gauche","v":"1.790","u":"https://github.com/gbulleryahen-hash/copo/commit/66c9de81a804"},
 {"d":"2026-12-30T14:08:27+01:00","m":"machine virtuelle d'après un fichier $$","v":"1.789","u":"https://github.com/gbulleryahen-hash/copo/commit/2f429830d59a"},
 {"d":"2026-12-30T12:28:39+01:00","m":"réglages du 4ᵉ axe nommés et expliqués","v":"1.788","u":"https://github.com/gbulleryahen-hash/copo/commit/b5d36f64317d"},
 {"d":"2026-12-30T11:32:30+01:00","m":"panneau des faces indexées fermable, masqué dans Usiner","v":"1.787","u":"https://github.com/gbulleryahen-hash/copo/commit/ec4d47b93cc6"},

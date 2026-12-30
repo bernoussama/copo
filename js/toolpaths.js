@@ -957,7 +957,7 @@ function buildRot3d(p, tool, M) {
   for (let k = 0; k < n * 3; k++) { U[k] = uc + (V[k * 3 + ia] - ca) * sc; P[k] = (V[k * 3 + ip] - cp) * sc; Q[k] = (V[k * 3 + 2] - cq) * sc; const r = Math.hypot(P[k], Q[k]); if (r > Rm) Rm = r; }
   const um0 = uc - (b[ia + 3] - b[ia]) * sc / 2, um1 = uc + (b[ia + 3] - b[ia]) * sc / 2;
   if (Rm > Rs + 1e-6) warns.push(trf('Le modèle dépasse le brut : Ø {m} mm pour un brut de Ø {d} mm (il sera rogné). Réduisez le relief ou agrandissez le diamètre du brut.', { m: fr(2 * Rm, 1), d: fr(Dw, 1) }));
-  const u0 = Math.max(0, um0 - R0), u1 = Math.min(Lax, um1 + R0); if (!(u1 > u0)) throw new Error(tr('Le modèle est en dehors de la longueur du brut.'));
+  const u0 = Math.max(0, um0 - R0), uW = um1 + R0, u1 = uW <= Lax ? uW : p.rlPastEnd !== false ? Math.min(uW, Lax + R0) + 1 : Lax; /* 1.791 : la fraise peut dépasser le bout du brut (côté X ou Y maxi, dans le vide) pour finir la face du bout ; le côté 0 (mandrin) reste borné */ if (!(u1 > u0)) throw new Error(tr('Le modèle est en dehors de la longueur du brut.'));
   /* grille : pas le long de l'axe, bande latérale de la largeur de la fraise */
   const c = Math.max(0.08, Math.min(0.35, R0 / 6, step / 2)), nu = Math.max(2, Math.ceil((u1 - u0) / c) + 1), cu = (u1 - u0) / (nu - 1), nl = Math.ceil((R0 + c) / c), NL = 2 * nl + 1, latMax = (nl + 0.5) * c;
   const OFF = []; for (let dl = -nl; dl <= nl; dl++) for (let di = -Math.ceil(R0 / cu); di <= Math.ceil(R0 / cu); di++) { const d = Math.hypot(di * cu, dl * c); if (d <= R0 + 1e-9) OFF.push([di, dl, g.h(d)]); }
@@ -1045,7 +1045,7 @@ function buildRot3d(p, tool, M) {
   const uAt = i => u0 + i * cu; let rmin = Infinity;
   if (p.rlSpiral) { /* 1.775 : enroulement en spirale : A tourne sans s'arrêter pendant que la fraise avance le long de l'axe (un tour = un pas latéral) ; ébauche : une spirale par niveau, A dans un sens puis dans l'autre */
     const spd = step, lerpU = (a, uu) => { const x = (uu - u0) / cu, i = Math.max(0, Math.min(nu - 2, Math.floor(x))), f = Math.max(0, Math.min(1, x - i)); return a[i] * (1 - f) + a[i + 1] * f; };
-    let nT = 0, v = 0;
+    let nT = 0, v = 0, nLin = 0;
     if (fin) { const K = Math.max(nA, Math.ceil((u1 - u0) / spd * nA)); nT = K / nA;
       for (let k = 0; k <= K; k++) { const uu = u0 + (u1 - u0) * k / K, r = lerpU(RR[k % nA], uu); v = k * dv; if (!k) goTo(uu, v, r); else g1(uu, v, r, feed); if (r < rmin) rmin = r; } }
     else { const pass = Math.max(0.1, p.pass === '' || p.pass == null ? (+tool.pass || D / 2) : +p.pass); let lo = Infinity; for (const a of RR) for (const r of a) if (r + allow < lo) lo = r + allow;
@@ -1053,14 +1053,25 @@ function buildRot3d(p, tool, M) {
       let sA = 1, jc = 0, fw = true;
       for (let k = 0; k < lv.length; k++) { const rk = lv[k], rp = k ? lv[k - 1] : Rs; let iA = nu, iB = -1;
         for (let j = 0; j < nA; j++) { const a = RR[j]; for (let i = 0; i < nu; i++) if (Math.max(rk, a[i] + allow) < Math.max(rp, a[i] + allow) - 0.01) { if (i < iA) iA = i; if (i > iB) iB = i; } }
-        if (iB < iA) continue; const ua = uAt(iA), ub = uAt(iB), K = Math.max(nA, Math.ceil((ub - ua) / spd * nA)); nT += K / nA;
+        if (iB < iA) continue;
+        { let nc = 0, ns = 0; for (let j = 0; j < nA; j++) { const a = RR[j]; let w = false; for (let i = 0; i < nu; i++) { const c_ = Math.max(rk, a[i] + allow) < Math.max(rp, a[i] + allow) - 0.01; if (c_) nc++; if (c_ && !w) ns++; w = c_; } }
+          const cS = Math.max(nA, (uAt(iB) - uAt(iA)) / spd * nA) * dv, cL = nc * cu + ns * (2 * (Rs + top - rk) + 2 * D) + nA * dv; /* longueurs estimées : spirale sur toute la bande contre lignes seulement où il y a à couper (+ remontées) */
+          if (cL < cS) { /* 1.791 : couche où il reste peu de matière (creux étroits) : en lignes le long de l'axe, seulement là où il y a à couper ; la spirale ferait le tour pour rien */ let lastJ = 0; nLin++;
+            for (let jj = 0; jj < nA; jj++) { const j = (jc + jj) % nA, a = RR[j], vv = v + jj * dv, fw2 = (k + jj) % 2 === 0, segs = []; let s0 = -1;
+              for (let kk = 0; kk <= nu; kk++) { const i = fw2 ? kk : nu - 1 - kk, cut = kk < nu && Math.max(rk, a[i] + allow) < Math.max(rp, a[i] + allow) - 0.01; if (cut && s0 < 0) s0 = kk; if (!cut && s0 >= 0) { segs.push([s0, kk - 1]); s0 = -1; } }
+              if (!segs.length) continue; const idx = kk => fw2 ? kk : nu - 1 - kk;
+              segs.forEach(([a0, a1], si) => { const i0 = idx(a0); if (si && (a0 - segs[si - 1][1]) * cu < 2 * D) { let hi = 0; for (let kk = segs[si - 1][1]; kk <= a0; kk++) { const i = idx(kk); hi = Math.max(hi, Math.max(rp, a[i] + allow)); } g1(uAt(idx(segs[si - 1][1])), vv, Math.min(Rs + top, hi + 0.3), plunge); g1(uAt(i0), vv, Math.min(Rs + top, hi + 0.3), feed); g1(uAt(i0), vv, Math.max(rk, a[i0] + allow), plunge); }
+                else goTo(uAt(i0), vv, Math.max(rk, a[i0] + allow));
+                for (let kk = a0; kk <= a1; kk++) { const i = idx(kk), r = Math.max(rk, a[i] + allow); g1(uAt(i), vv, r, feed); if (r < rmin) rmin = r; } }); lastJ = jj; }
+            v += lastJ * dv; jc = (jc + lastJ) % nA; continue; } }
+        const ua = uAt(iA), ub = uAt(iB), K = Math.max(nA, Math.ceil((ub - ua) / spd * nA)); nT += K / nA;
         for (let kk = 0; kk <= K; kk++) { const uu = fw ? ua + (ub - ua) * kk / K : ub - (ub - ua) * kk / K, j = ((jc + sA * kk) % nA + nA) % nA, r = Math.max(rk, lerpU(RR[j], uu) + allow), vv = v + sA * kk * dv;
           if (!kk) goTo(uu, vv, r); else g1(uu, vv, r, feed); if (r < rmin) rmin = r; }
         jc = ((jc + sA * K) % nA + nA) % nA; v += sA * K * dv; sA = -sA; fw = !fw; } }
     mb.up(M.safeZ); if (!mb.m.length) throw new Error(tr('Rien à usiner autour de l’axe.'));
     warns.push(tr('Spirale : X et A bougent ensemble. Selon le contrôleur, l’avance F est appliquée à un mélange de mm et de degrés : vérifiez la vitesse réelle au premier essai.'));
     if (fin && p.rlFStrat && p.rlFStrat !== 'raster') warns.push(tr('Autour de l’axe : la finition se fait en spirale (stratégie choisie ignorée).'));
-    const info = trf('Autour de l’axe en spirale : {t} tours au pas de {s} mm, {l} mm le long de l’axe · modèle Ø {m} mm · noyau Ø {c} mm.', { t: Math.round(nT), s: fr(spd, 2), l: fr(u1 - u0, 1), m: fr(2 * Rm, 1), c: fr(2 * core, 1) });
+    const info = trf('Autour de l’axe en spirale : {t} tours au pas de {s} mm, {l} mm le long de l’axe · modèle Ø {m} mm · noyau Ø {c} mm.', { t: Math.round(nT), s: fr(spd, 2), l: fr(u1 - u0, 1), m: fr(2 * Rm, 1), c: fr(2 * core, 1) }) + (nLin ? ' ' + trf('{n} couche(s) presque vides faites en lignes, seulement là où il reste de la matière.', { n: nLin }) : '');
     return { moves: mb.m, dmoves: rotWrapDm(mb.m, alongX, Lc, top), warns, info, stats: { min: rmin - Rs } }; }
   if (fin) {
     for (let j = 0; j < nA; j++) { const a = RR[j], v = j * dv, fw = j % 2 === 0, idx = i => fw ? i : nu - 1 - i;
