@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-30T10:02:25+01:00","m":"repérer un parcours dans la liste et dans les vues","v":"1.784","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.784"},
+{"d":"2026-12-30T10:35:29+01:00","m":"faces indexées dessinées en droites dans la vue 3D","v":"1.785","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.785"},
+{"d":"2026-12-30T10:02:25+01:00","m":"repérer un parcours dans la liste et dans les vues","v":"1.784","u":"https://github.com/gbulleryahen-hash/copo/commit/7ed7e1c5d21b"},
 {"d":"2026-12-30T09:11:41+01:00","m":"parcours masqué vraiment masqué, inspection des faces indexées","v":"1.783","u":"https://github.com/gbulleryahen-hash/copo/commit/e6e2dcd8ec9b"},
 {"d":"2026-12-30T01:30:35+01:00","m":"25 post-processeurs de plus","v":"1.782","u":"https://github.com/gbulleryahen-hash/copo/commit/364794c6c3b4"},
 {"d":"2026-12-30T01:11:46+01:00","m":"import des post-processeurs ArtCAM / Carveco (.con)","v":"1.781","u":"https://github.com/gbulleryahen-hash/copo/commit/88750e0106f7"},
