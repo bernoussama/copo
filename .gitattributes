@@ -1,0 +1,3 @@
+# Left out of GitHub's archive zip, which Workshop OS builds from: not needed at run time, and too big to generate.
+/bibliotheque/reliefs export-ignore
+/bibliotheque/bibliotheque-copo.copolib export-ignore
