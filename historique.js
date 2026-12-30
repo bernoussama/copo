@@ -1,6 +1,7 @@
 // Historique des versions de COPO (menu Aide), écrit par tools/historique.js à partir de git : ne pas modifier à la main.
 window.COPO_HIST = [
-{"d":"2026-12-30T12:28:39+01:00","m":"réglages du 4ᵉ axe nommés et expliqués","v":"1.788","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.788"},
+{"d":"2026-12-30T14:08:27+01:00","m":"machine virtuelle d'après un fichier $$","v":"1.789","u":"https://github.com/gbulleryahen-hash/copo/releases/tag/v1.789"},
+{"d":"2026-12-30T12:28:39+01:00","m":"réglages du 4ᵉ axe nommés et expliqués","v":"1.788","u":"https://github.com/gbulleryahen-hash/copo/commit/b5d36f64317d"},
 {"d":"2026-12-30T11:32:30+01:00","m":"panneau des faces indexées fermable, masqué dans Usiner","v":"1.787","u":"https://github.com/gbulleryahen-hash/copo/commit/ec4d47b93cc6"},
 {"d":"2026-12-30T10:56:40+01:00","m":"survol d'un parcours qui restait collé","v":"1.786","u":"https://github.com/gbulleryahen-hash/copo/commit/03330c8a6901"},
 {"d":"2026-12-30T10:35:29+01:00","m":"faces indexées dessinées en droites dans la vue 3D","v":"1.785","u":"https://github.com/gbulleryahen-hash/copo/commit/1adb4821ca67"},
