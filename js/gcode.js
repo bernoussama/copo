@@ -17,18 +17,66 @@ function vpParse(txt) {
     const line = raw.trim(); if (!line || line[0] === '+') continue; let m;
     if (line[0] === '"') { const q = /^"(.*)"\s*$/.exec(line); if (cur && q) d.blocks[cur].push(q[1]); continue; }
     if ((m = /^begin\s+(\w+)/i.exec(line))) { cur = m[1].toUpperCase(); d.blocks[cur] = d.blocks[cur] || []; continue; }
-    if ((m = /^VAR\s+\w+\s*=\s*\[([^\]]*)\]/i.exec(line))) { const f = m[1].split('|'), k = (f[0] || '').trim().toUpperCase(); if (!k) continue; const pp = String(f[3] || '1.0').trim().split('.');
-      d.vars[k] = { mode: (f[1] || 'A').trim().toUpperCase() === 'C' ? 'C' : 'A', pre: f[2] || '', dec: +(pp[1] || 0) || 0, pad: /^0\d/.test(pp[0]) ? +pp[0] : 0, mul: f[4] !== undefined && String(f[4]).trim() !== '' ? (+f[4] || 1) : 1 }; continue; }
+    if ((m = /^VAR\s+\w+\s*=\s*\[([^\]]*)\]/i.exec(line))) { const f = m[1].split('|'), k = (f[0] || '').trim().toUpperCase(); if (!k) continue; const fs = String(f[3] || '1.0').trim(), pp = fs.replace(/^\+/, '').split(/[.,]/);
+      d.vars[k] = { mode: (f[1] || 'A').trim().toUpperCase() === 'C' ? 'C' : 'A', pre: f[2] || '', dec: +(pp[1] || 0) || 0, pad: /^0\d/.test(pp[0]) ? +pp[0] : 0, mul: f[4] !== undefined && String(f[4]).trim() !== '' ? (+f[4] || 1) : 1, plus: /^\+/.test(fs), comma: /,/.test(fs) }; continue; } /* 1.781 : « +1,3 » (signe toujours écrit, virgule décimale) des posts ArtCAM/Carveco */
     if ((m = /^(\w+)\s*=\s*"?([^"]*)"?\s*$/.exec(line))) { const k = m[1].toUpperCase(), v = m[2].trim();
-      if (k === 'POST_NAME') d.name = v; else if (k === 'FILE_EXTENSION') d.ext = v.replace(/[^\w]/g, ''); else if (k === 'UNITS') d.inch = /^inch/i.test(v); else if (k === 'RAPID_PLUNGE_TO_STARTZ') d.rapidPlunge = !/^no/i.test(v); else if (k === 'ROTARY_WRAP_X' || k === 'ROTARY_WRAP_Y') { if (!/^no/i.test(v)) d.wrap = { axis: k.slice(-1), sign: /^-/.test(v) ? -1 : 1, letter: /^-?A$/i.test(v) ? 'A' : /^-?B$/i.test(v) ? 'B' : '' }; } else if (k === 'SUBSTITUTE') d.subst = v; else if (k === 'LINE_ENDING') d.eol = codes(v) || '\r\n';
+      if (k === 'POST_NAME') d.name = v; else if (k === 'FILE_EXTENSION') d.ext = v.replace(/[^\w]/g, ''); else if (k === 'UNITS') d.inch = /^inch/i.test(v); else if (k === 'RAPID_PLUNGE_TO_STARTZ') d.rapidPlunge = !/^no/i.test(v); else if (k === 'ROTARY_WRAP_X' || k === 'ROTARY_WRAP_Y') { if (!/^no/i.test(v)) d.wrap = { axis: k.slice(-1), sign: /^-/.test(v) ? -1 : 1, letter: /^-?A$/i.test(v) ? 'A' : /^-?B$/i.test(v) ? 'B' : '' }; } else if (k === 'SUBSTITUTE') d.subst = v; else if (k === 'RAPID_FEED_RATE') d.rapidF = +v || 0; else if (k === 'LINE_ENDING') d.eol = codes(v) || '\r\n';
       else if (k === 'LINE_NUMBER_START') d.ln.start = +v || 0; else if (k === 'LINE_NUMBER_INCREMENT') d.ln.inc = +v || 1; else if (k === 'LINE_NUMBER_MAXIMUM') d.ln.max = +v || 999999; }
   }
   d.ignored = Object.keys(d.blocks).filter(b => !VP_BLOCKS.includes(b));
   d.ok = !!(d.blocks.RAPID_MOVE && (d.blocks.FEED_MOVE || d.blocks.FIRST_FEED_MOVE));
   return d;
 }
+/* 1.781 : post-processeur ArtCAM / Carveco (.con) → texte .pp que le moteur ci-dessus applique.
+   FORMAT = [VAR|@ toujours / # si changé|préfixe|format|échelle] ; blocs START, END, TOOLCHANGE, FIRST_TOOLCHANGE, NEW_SEGMENT_PRE/POST_TOOLCHANGE,
+   (FIRST_)RAPID_RATE_MOVE, (FIRST_)FEED_RATE_MOVE, (FIRST_)PLUNGE_RATE_MOVE, RETRACT_MOVE, (FIRST_)CW/CCW_ARC_MOVE, FEED_RATE_CHANGE ; ROTARY_AXIS (variable R = angle) */
+function conToPP(txt, fname) {
+  const K = {}, F = [], warn = new Set(), add = (k, v) => (K[k] = K[k] || []).push(v);
+  for (const raw of String(txt || '').replace(/^\uFEFF/, '').split(/\r?\n/)) { const line = raw.trim(); if (!line || line[0] === ';') continue; let m;
+    if ((m = /^FORMAT\s*=\s*\[([^\]]*)\]/i.exec(line))) { F.push(m[1]); continue; }
+    if ((m = /^([A-Za-z_0-9]+)\s*=\s*"(.*)"\s*(;.*)?$/.exec(line))) { add(m[1].toUpperCase(), m[2]); continue; }
+    if ((m = /^([A-Za-z_0-9]+)\s*=\s*([^;]*)/.exec(line))) add(m[1].toUpperCase(), m[2].trim()); }
+  const one = k => (K[k] || [])[0], q = s => '"' + s + '"', out = [];
+  const rotA = (one('ROTARY_AXIS') || '').toUpperCase().replace(/[^XY]/g, ''), vars = {};
+  for (const f of F) { const a = f.split('|'), k = (a[0] || '').trim().toUpperCase(); if (k) vars[k] = a; }
+  const VN = { TOOLDESC: 'TOOLNAME', TOOLDESCU: 'TOOLNAME', TOOL_DB_DESC: 'TOOLNAME', TOOL_DB_DESCU: 'TOOLNAME', FILENAME: 'TP_FILENAME', FILENAMEU: 'TP_FILENAME', PATHNAME: 'PATHNAME', PATHNAMEU: 'PATHNAME', TOOLPATHNAME: 'TOOLPATH_NAME', TOOLPATHNAMEU: 'TOOLPATH_NAME', PARENT_TOOLPATHNAME: 'TOOLPATH_NAME', PARENT_TOOLPATHNAMEU: 'TOOLPATH_NAME', FILEEXTENSION: 'TP_EXT', FILEEXTENSIONU: 'TP_EXT', FILEDIRECTORY: 'TP_DIR', FILEDIRECTORYU: 'TP_DIR', COMMENT: 'FILE_NOTES', COMMENTU: 'FILE_NOTES', XSIZE: 'XLENGTH', YSIZE: 'YLENGTH', ZSIZE: 'ZLENGTH', ZMATERIAL: 'ZLENGTH', ZMATERIAL_TOP: 'ZMAX', ZMATERIAL_BOTTOM: 'ZMIN', SZ: 'SAFEZ' };
+  if (rotA) { VN.R = rotA; VN.RH = rotA + 'H'; } else VN.R = 'RADIUS';
+  const KNOWN = new Set(['N', 'S', 'F', 'FC', 'FP', 'FR', 'X', 'Y', 'Z', 'XH', 'YH', 'ZH', 'I', 'J', 'IA', 'JA', 'RADIUS', 'SAFEZ', 'T', 'TP', 'TOOLNAME', 'TP_FILENAME', 'PATHNAME', 'TOOLPATH_NAME', 'TP_EXT', 'TP_DIR', 'FILE_NOTES', 'XLENGTH', 'YLENGTH', 'ZLENGTH', 'XMIN', 'XMAX', 'YMIN', 'YMAX', 'ZMIN', 'ZMAX', 'TOOL_DIA', 'TDIA']);
+  const tpl = t => { let s = String(t); if (rotA) s = s.replace(new RegExp('\\[' + rotA + '(H?)\\]', 'g'), ''); /* l'axe enroulé ne sort que sous la forme de l'angle R */
+    return s.replace(/\[([A-Za-z_0-9]+)\]/g, (m0, v) => { const k = v.toUpperCase(); if (/^\d{1,3}$/.test(k)) return m0; const n = VN[k] || k; if (!KNOWN.has(n)) { warn.add(k); return ''; } return '[' + n + ']'; }); };
+  out.push('POST_NAME = ' + q((one('DESCRIPTION') || fname || 'ArtCAM').replace(/"/g, '')));
+  out.push('FILE_EXTENSION = ' + q((one('FILE_EXTENSION') || 'nc').replace(/[^\w]/g, '')));
+  out.push('UNITS = ' + q(/^inch/i.test(one('UNITS') || '') ? 'INCHES' : 'MM'));
+  if (one('END_OF_LINE')) out.push('LINE_ENDING = ' + q(one('END_OF_LINE')));
+  for (const [a, b] of [['LINE_NUM_START', 'LINE_NUMBER_START'], ['LINE_NUM_INCREMENT', 'LINE_NUMBER_INCREMENT'], ['LINE_NUM_MAXIMUM', 'LINE_NUMBER_MAXIMUM']]) if (one(a) != null) out.push(b + ' = ' + one(a));
+  if (+one('RAPID_FEED_RATE') > 0) out.push('RAPID_FEED_RATE = ' + (+one('RAPID_FEED_RATE')));
+  if (rotA) { const r = vars.R, letter = r ? (String(r[2] || '').replace(/[^A-Za-z]/g, '').slice(-1) || 'A').toUpperCase() : 'A'; out.push('ROTARY_WRAP_' + rotA + ' = ' + q(letter)); }
+  /* « F[F] » avec une variable modale sans préfixe : la lettre passe dans le préfixe, sinon une ligne sans changement d'avance garderait un « F » seul */
+  const allT = Object.entries(K).filter(([k]) => /MOVE|START|END|TOOLCHANGE|SEGMENT/.test(k)).flatMap(([, v]) => v), lift = {};
+  for (const [k0, a] of Object.entries(vars)) { if (String(a[1] || '').trim() !== '#' || String(a[2] || '').trim()) continue; const re = new RegExp('([A-Za-z])\\[' + k0 + '\\]', 'gi'), Ls = new Set(); let bare = false;
+    for (const t of allT) { let m; re.lastIndex = 0; while ((m = re.exec(t))) Ls.add(m[1].toUpperCase()); if (new RegExp('(^|[^A-Za-z])\\[' + k0 + '\\]', 'i').test(t)) bare = true; }
+    if (Ls.size === 1 && !bare) { const Lt = [...Ls][0]; a[2] = Lt; lift[k0] = Lt; } }
+  for (const k0 of Object.keys(lift)) for (const k of Object.keys(K)) K[k] = K[k].map(t => typeof t === 'string' ? t.replace(new RegExp('[A-Za-z](\\[' + k0 + '\\])', 'gi'), '$1') : t);
+  for (const [k0, a] of Object.entries(vars)) { if (rotA && (k0 === rotA || k0 === rotA + 'H')) continue; const k = VN[k0] || k0; if (!KNOWN.has(k)) continue;
+    out.push('VAR ' + k + ' = [' + k + '|' + (String(a[1] || '').trim() === '#' ? 'C' : 'A') + '|' + (a[2] || '') + '|' + String(a[3] || '1.0').trim() + (a[4] !== undefined && String(a[4]).trim() !== '' ? '|' + String(a[4]).trim() : '') + ']'); }
+  const blk = (name, lines) => { if (!lines || !lines.length) return; out.push('', 'begin ' + name); for (const t of lines) out.push(q(tpl(t))); };
+  const L = k => K[k] && K[k].length ? K[k] : null;
+  blk('HEADER', [...(L('START') || []), ...(L('FIRST_TOOLCHANGE') || [])]);
+  blk('TOOLCHANGE', L('TOOLCHANGE') || L('NEW_SEGMENT_PRE_TOOLCHANGE') ? [...(L('NEW_SEGMENT_PRE_TOOLCHANGE') || []), ...(L('TOOLCHANGE') || [])] : null);
+  blk('NEW_SEGMENT', L('NEW_SEGMENT_POST_TOOLCHANGE'));
+  const ff = L('FIRST_FEED_RATE_MOVE') || L('FEED_RATE_MOVE'), rap = L('RAPID_RATE_MOVE') || L('FIRST_RAPID_RATE_MOVE') || ff;
+  blk('FIRST_RAPID_MOVE', L('FIRST_RAPID_RATE_MOVE') || (!L('RAPID_RATE_MOVE') ? ff : null)); blk('RAPID_MOVE', rap);
+  blk('FIRST_FEED_MOVE', L('FIRST_FEED_RATE_MOVE')); blk('FEED_MOVE', L('FEED_RATE_MOVE') || L('FIRST_FEED_RATE_MOVE'));
+  blk('PLUNGE_MOVE', L('FIRST_PLUNGE_RATE_MOVE') || L('PLUNGE_RATE_MOVE')); blk('RETRACT_MOVE', L('RETRACT_MOVE'));
+  for (const a of ['CW_ARC_MOVE', 'CCW_ARC_MOVE']) { blk('FIRST_' + a, L('FIRST_' + a)); blk(a, L(a) || L('FIRST_' + a)); }
+  blk('FEED_RATE_CHANGE', L('FEED_RATE_CHANGE')); blk('FOOTER', L('END'));
+  const notes = []; if (L('AUX_DLL')) notes.push(tr('ce post appelle un programme Windows (AUX_DLL) qui retouche le fichier : cette partie est ignorée')); if (L('ROTARY_A_INDEX')) notes.push(tr('rotations indexées (ROTARY_A_INDEX) ignorées')); if (L('DRILLBANK_ON') || L('DRILLPATTERN_START') || L('DRILLCHANGE')) notes.push(tr('perçage par tête multiple (drill bank) ignoré : les perçages sortent en mouvements simples')); if (L('CCOMP_LEFT')) notes.push(tr('compensation de rayon (G41/G42) ignorée'));
+  if (warn.size) notes.push(trf('variables inconnues laissées vides : {v}', { v: [...warn].join(', ') }));
+  return { text: '+ ' + tr('Converti par COPO depuis') + ' ' + (fname || 'ArtCAM .con') + '\n' + out.join('\n') + '\n', notes, rotary: rotA || '', centre: /^yes/i.test(one('ROTARY_ORIGIN_IS_CENTRE') || '') };
+}
+const isConPost = (t, n) => /\.con$/i.test(n || '') || (/^\s*FORMAT\s*=\s*\[/im.test(t) && /^\s*START\s*=/im.test(t) && !/^\s*begin\s+HEADER/im.test(t));
 const vpCache = new Map(), vpGet = t => { let d = vpCache.get(t); if (!d) { d = vpParse(t); vpCache.set(t, d); } return d; };
-function vpNum(v, sp) { let s = (v * (sp.mul || 1)).toFixed(sp.dec || 0); if (/^-0(\.0*)?$/.test(s)) s = s.slice(1); if (sp.pad) { const neg = s[0] === '-', [i, f] = (neg ? s.slice(1) : s).split('.'); s = (neg ? '-' : '') + i.padStart(sp.pad, '0') + (f !== undefined ? '.' + f : ''); } return s; }
+function vpNum(v, sp) { let s = (v * (sp.mul || 1)).toFixed(sp.dec || 0); if (/^-0(\.0*)?$/.test(s)) s = s.slice(1); if (sp.pad) { const neg = s[0] === '-', [i, f] = (neg ? s.slice(1) : s).split('.'); s = (neg ? '-' : '') + i.padStart(sp.pad, '0') + (f !== undefined ? '.' + f : ''); } if (sp.plus && s[0] !== '-') s = '+' + s; if (sp.comma) s = s.replace('.', ','); return s; }
 /* .pp : la broche est-elle démarrée ailleurs que dans les blocs JET_ ? (alors JET_ = module laser, à ne pas utiliser pour les fraises, comme Vectric) */
 function vpSpindle(B) { return Object.keys(B).some(k => !/^JET_/.test(k) && (B[k] || []).some(t => /\[S\]|\bM0?[34]\b/i.test(t))); }
 /* .pp en G-code (et non ShopBot, HPGL…) : on peut y écrire M5 / M0 */
@@ -36,13 +84,13 @@ function vpGcodeLike(B) { return Object.values(B).some(b => (b || []).some(t => 
 function makeGcodeVP(tps, tools, stock, M, d) {
   const [ox, oy] = originOf(stock), oz = !(stock.rotary && stock.rotary.on) && stock.originZ === 'bottom' ? +stock.t : 0, U = v => d.inch ? v / 25.4 : v, p = d.inch ? 4 : 3; // 1.585 : rotatif → le Z vient de zA seul (comme le post interne)
   const D0 = (pre, dec, mode) => ({ mode: mode || 'A', pre, dec, pad: 0, mul: 1 });
-  const DEF = { N: D0('N', 0), S: D0('S', 0), F: D0('F', 1, 'C'), FC: D0('F', 1, 'C'), FP: D0('F', 1, 'C'), X: D0('X', p, 'C'), Y: D0('Y', p, 'C'), Z: D0('Z', p, 'C'), XH: D0('X', p), YH: D0('Y', p), ZH: D0('Z', p), I: D0('I', p), J: D0('J', p), RADIUS: D0('R', p), SAFEZ: D0('Z', p), DWELL: D0('P', 2), POWER: D0('', 0), TOOL_DIA: D0('', p), TDIA: D0('', p), XMIN: D0('', p), XMAX: D0('', p), YMIN: D0('', p), YMAX: D0('', p), ZMIN: D0('', p), ZMAX: D0('', p), XLENGTH: D0('', p), YLENGTH: D0('', p), ZLENGTH: D0('', p), WRAP_DIA: D0('', p), X_ORIGIN_POS: D0('', p), Y_ORIGIN_POS: D0('', p) };
+  const DEF = { N: D0('N', 0), S: D0('S', 0), F: D0('F', 1, 'C'), FC: D0('F', 1, 'C'), FP: D0('F', 1, 'C'), X: D0('X', p, 'C'), Y: D0('Y', p, 'C'), Z: D0('Z', p, 'C'), XH: D0('X', p), YH: D0('Y', p), ZH: D0('Z', p), I: D0('I', p), J: D0('J', p), IA: D0('I', p), JA: D0('J', p), FR: D0('F', 1), RADIUS: D0('R', p), SAFEZ: D0('Z', p), DWELL: D0('P', 2), POWER: D0('', 0), TOOL_DIA: D0('', p), TDIA: D0('', p), XMIN: D0('', p), XMAX: D0('', p), YMIN: D0('', p), YMAX: D0('', p), ZMIN: D0('', p), ZMAX: D0('', p), XLENGTH: D0('', p), YLENGTH: D0('', p), ZLENGTH: D0('', p), WRAP_DIA: D0('', p), X_ORIGIN_POS: D0('', p), Y_ORIGIN_POS: D0('', p) };
   const V = k => d.vars[k] || DEF[k], B = d.blocks, L = [], last = {}; let ln = d.ln.start, ctx = {};
   const RT = stock.rotary || {}, Dw = +stock.t || 0, W = d.wrap, zA = RT.on && RT.z0 === 'axis' ? Dw / 2 : 0, ang = v => W.sign * v / (Math.PI * Dw) * 360;
   const SUB = t => { if (!d.subst) return t; let o = String(t); for (let i = 0; i + 1 < d.subst.length; i += 2) o = o.split(d.subst[i]).join(d.subst[i + 1]); return o; };
   const usesR = Object.values(B).some(b => b.some(t => /\[radius\]/i.test(t)));
   const reset = () => { for (const k of ['X', 'Y', 'Z', 'F', 'FC', 'FP']) delete last[k]; for (const k of Object.keys(last)) if (k[0] === '@') delete last[k]; };
-  const val = k => ({ X: () => W && W.axis === 'X' && Dw ? ang(ctx.x) : U(ctx.x), Y: () => W && W.axis === 'Y' && Dw ? ang(ctx.y) : U(ctx.y), Z: () => U(ctx.z + zA), XH: () => 0, YH: () => 0, ZH: () => U(M.safeZ + oz + zA), SAFEZ: () => U(M.safeZ + oz + zA), WRAP_DIA: () => U(Dw), X_ORIGIN_POS: () => U(ox), Y_ORIGIN_POS: () => U(oy), F: () => U(ctx.f || 0), FC: () => U(+ctx.tool.feed || 0), FP: () => U(+ctx.tool.plunge || 0), S: () => rpmClamp(+ctx.tool.rpm || 0), I: () => U(ctx.i || 0), J: () => U(ctx.j || 0), RADIUS: () => U(ctx.r || 0), DWELL: () => +ctx.dwell || 0, POWER: () => +ctx.tool.power || 100, TOOL_DIA: () => U(+ctx.tool.dia || 0), TDIA: () => U(+ctx.tool.dia || 0),
+  const val = k => ({ X: () => W && W.axis === 'X' && Dw ? ang(ctx.x) : U(ctx.x), Y: () => W && W.axis === 'Y' && Dw ? ang(ctx.y) : U(ctx.y), Z: () => U(ctx.z + zA), XH: () => 0, YH: () => 0, ZH: () => U(M.safeZ + oz + zA), SAFEZ: () => U(M.safeZ + oz + zA), WRAP_DIA: () => U(Dw), X_ORIGIN_POS: () => U(ox), Y_ORIGIN_POS: () => U(oy), F: () => U(ctx.f || 0), FC: () => U(+ctx.tool.feed || 0), FP: () => U(+ctx.tool.plunge || 0), S: () => rpmClamp(+ctx.tool.rpm || 0), I: () => U(ctx.i || 0), J: () => U(ctx.j || 0), IA: () => U(ctx.ia || 0), JA: () => U(ctx.ja || 0), FR: () => U(d.rapidF || M.rapid || 0), RADIUS: () => U(ctx.r || 0), DWELL: () => +ctx.dwell || 0, POWER: () => +ctx.tool.power || 100, TOOL_DIA: () => U(+ctx.tool.dia || 0), TDIA: () => U(+ctx.tool.dia || 0),
     XMIN: () => U(-ox), XMAX: () => U(stock.w - ox), YMIN: () => U(-oy), YMAX: () => U(stock.h - oy), ZMIN: () => U(oz - stock.t), ZMAX: () => U(oz), XLENGTH: () => U(stock.w), YLENGTH: () => U(stock.h), ZLENGTH: () => U(stock.t) }[k] || (() => null))();
   const rend = t => { let nTok = '', nv = 0, nvOut = 0; const s = t.replace(/\[([^\]]*)\]/g, (m, raw) => { const k = raw.trim().toUpperCase();
       if (k === 'N') { const sp = V('N'); nTok = sp.pre + vpNum(ln, { ...sp, mul: 1 }); return nTok; }
@@ -75,8 +123,8 @@ function makeGcodeVP(tps, tools, stock, M, d) {
       const xyS = pos && Math.hypot(x - pos[0], y - pos[1]) < 1e-6, dz = pos ? z - pos[2] : 0; let blk;
       if (m.g === 2 || m.g === 3) { const hx = Math.abs(dz) > 1e-6, H = m.g === 2 ? 'CW_HELICAL_ARC_MOVE' : 'CCW_HELICAL_ARC_MOVE', useH = hx && (B[H] || B['FIRST_' + H] || B['PLUNGE_' + H]), k = (m.g === 2 ? 'cw' : 'ccw') + (useH ? 'h' : ''), A = useH ? H : m.g === 2 ? 'CW_ARC_MOVE' : 'CCW_ARC_MOVE';
         blk = useH && dz < 0 && B['PLUNGE_' + H] ? 'PLUNGE_' + H : prev === k && m.f === ctx.fSeq ? pick(A, 'FIRST_' + A) : pick('FIRST_' + A, A); if (!B[blk]) blk = pick(A, pick('FIRST_' + A, 'PLUNGE_' + A)); prev = k; ctx.fSeq = m.f;
-        ctx.i = m.i; ctx.j = m.j; const cx = pos[0] + m.i, cy = pos[1] + m.j, r = Math.hypot(m.i, m.j); let sw = Math.atan2(y - cy, x - cx) - Math.atan2(pos[1] - cy, pos[0] - cx); if (m.g === 2) sw = -sw; sw = ((sw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); ctx.r = !usesR && sw > Math.PI + 1e-9 ? -r : r; }
-      else if (m.g === 0) { blk = xyS && dz > 0 && B.RETRACT_MOVE ? 'RETRACT_MOVE' : first && B.INITIAL_RAPID_MOVE ? 'INITIAL_RAPID_MOVE' : prev !== 'rapid' && B.FIRST_RAPID_MOVE ? 'FIRST_RAPID_MOVE' : 'RAPID_MOVE'; prev = 'rapid'; ctx.f = M.rapid; }
+        ctx.i = m.i; ctx.j = m.j; const cx = pos[0] + m.i, cy = pos[1] + m.j; ctx.ia = cx; ctx.ja = cy; const r = Math.hypot(m.i, m.j); let sw = Math.atan2(y - cy, x - cx) - Math.atan2(pos[1] - cy, pos[0] - cx); if (m.g === 2) sw = -sw; sw = ((sw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); ctx.r = !usesR && sw > Math.PI + 1e-9 ? -r : r; }
+      else if (m.g === 0) { blk = xyS && dz > 0 && B.RETRACT_MOVE ? 'RETRACT_MOVE' : first && B.INITIAL_RAPID_MOVE ? 'INITIAL_RAPID_MOVE' : prev !== 'rapid' && B.FIRST_RAPID_MOVE ? 'FIRST_RAPID_MOVE' : 'RAPID_MOVE'; prev = 'rapid'; ctx.f = d.rapidF || M.rapid; }
       else if (xyS && dz < 0 && B.PLUNGE_MOVE) { blk = 'PLUNGE_MOVE'; prev = 'plunge'; }
       else if (xyS && dz > 0 && B.RETRACT_MOVE) { blk = 'RETRACT_MOVE'; prev = 'retract'; }
       else { blk = prev === 'feed' && m.f === ctx.fSeq ? pick('FEED_MOVE', 'FIRST_FEED_MOVE') : pick('FIRST_FEED_MOVE', 'FEED_MOVE'); prev = 'feed'; ctx.fSeq = m.f; }
